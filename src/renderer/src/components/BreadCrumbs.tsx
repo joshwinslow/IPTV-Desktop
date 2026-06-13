@@ -1,6 +1,6 @@
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbSeparator, BreadcrumbPage, BreadcrumbList } from "@/components/ui/breadcrumb";
 import { upperCaseFirstLetter } from "@renderer/lib/stringUtil";
-import { Link, useLocation } from "@tanstack/react-router"; 
+import { useLocation } from "@tanstack/react-router";
 import { Fragment } from "react/jsx-runtime";
 
 type Props = {

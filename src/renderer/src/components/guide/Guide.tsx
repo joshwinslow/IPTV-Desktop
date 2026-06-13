@@ -1,254 +1,317 @@
-import React, { useMemo, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { getStreamElectronicProgramGuide, Stream } from '@renderer/api/xtream-service';
+import React, { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef } from 'react'
+import { useQueries } from '@tanstack/react-query'
+import { getStreamElectronicProgramGuide, type ElectonicProgramGuide, type Stream } from '@renderer/api/xtream-service'
+import { buildShortDate } from '@renderer/lib/dateUtil'
+import { Clock } from 'lucide-react'
 
-type ElectronicProgramGuide = {
-  id: string;
-  epg_id: string;
-  channel_id: string;
-  start: string;
-  end: string;
-  lang: string;
-  title: string;
-  description: string;
-  start_timestamp: number;
-  stop_timestamp: number;
-  now_playing: number;
-  has_archive: number;
-};
+// ─── Constants ────────────────────────────────────────────────────────────────
 
-interface ChannelRowProps {
-  stream: Stream;
-  minTime: number;
-  pixelsPerHour: number;
+const CHANNEL_COL_WIDTH = 200
+const PX_PER_HALF_HOUR = 200
+const ROW_HEIGHT = 64
+const TIME_HEADER_HEIGHT = 48
+const MIN_HOURS = 6
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function formatHour(date: Date): string {
+  const h = date.getHours()
+  const m = date.getMinutes()
+  const period = h >= 12 ? 'PM' : 'AM'
+  const display = h % 12 || 12
+  return m === 0 ? `${display}:00 ${period}` : `${display}:30 ${period}`
 }
 
-const ChannelRow: React.FC<ChannelRowProps> = ({ stream, minTime, pixelsPerHour }) => {
-  const { data: programs = [], isLoading } = useQuery({
-    queryKey: ['epg', stream.stream_id],
-    queryFn: () => getStreamElectronicProgramGuide(stream.stream_id),
-    staleTime: Infinity,
-  });
+// ─── Program row ──────────────────────────────────────────────────────────────
 
-  const getProgramStyle = (program: ElectronicProgramGuide) => {
-    const startOffset = (program.start_timestamp - minTime) / 3600; // hours from start
-    const duration = (program.stop_timestamp - program.start_timestamp) / 3600; // duration in hours
+interface ProgramRowProps {
+  stream: Stream
+  programs: ElectonicProgramGuide[]
+  isLoading: boolean
+  startTimestamp: number
+  totalWidth: number
+  setStream: Dispatch<SetStateAction<number | null>>
+}
 
-    return {
-      left: `${startOffset * pixelsPerHour}px`,
-      width: `${duration * pixelsPerHour}px`,
-    };
-  };
-
+const ProgramRow = React.memo(function ProgramRow({
+  stream,
+  programs,
+  isLoading,
+  startTimestamp,
+  totalWidth,
+  setStream,
+}: ProgramRowProps) {
   if (isLoading) {
     return (
-      <div className="h-24 border-b border-border bg-background/50 flex items-center px-4">
-        <div className="text-sm text-muted-foreground">Loading...</div>
+      <div
+        className="border-b border-outline-variant flex items-center gap-3 px-3 bg-background/50"
+        style={{ height: ROW_HEIGHT, width: totalWidth }}
+      >
+        {[120, 200, 160, 240].map((w, i) => (
+          <div key={i} className="h-8 rounded bg-muted animate-pulse flex-shrink-0" style={{ width: w }} />
+        ))}
       </div>
-    );
+    )
   }
 
   return (
-    <div className="h-24 border-b border-border bg-background/50 relative">
+    <div
+      className="relative border-b border-outline-variant"
+      style={{ height: ROW_HEIGHT, width: totalWidth }}
+    >
       {programs.map((program) => {
-        const style = getProgramStyle(program);
-        const width = parseFloat(style.width);
-        const showDetails = width > 120;
+        const left = ((program.start_timestamp - startTimestamp) / 1800) * PX_PER_HALF_HOUR
+        const width = Math.max(
+          ((program.stop_timestamp - program.start_timestamp) / 1800) * PX_PER_HALF_HOUR,
+          2,
+        )
+        const showDetails = width > 140
+        const isNow = program.now_playing === 1
 
         return (
           <div
             key={program.id}
-            className={`
-              absolute top-2 bottom-2 px-3 py-2 rounded-md border transition-colors cursor-pointer
-              overflow-hidden
-              ${program.now_playing
+            className={[
+              'absolute top-1.5 bottom-1.5 rounded px-3 py-1.5 border cursor-pointer overflow-hidden transition-colors',
+              isNow
                 ? 'bg-primary text-primary-foreground border-primary/50 shadow-sm'
-                : 'bg-card text-card-foreground border-border hover:bg-accent hover:text-accent-foreground'
-              }
-            `}
-            style={style}
-            title={`${program.title}\n${program.start} - ${program.end}${program.description ? '\n' + program.description : ''}`}
+                : 'bg-surface-container-lowest text-foreground border-outline-variant hover:bg-surface-container-high',
+            ].join(' ')}
+            style={{ left, width }}
+            title={`${program.title}\n${buildShortDate(program.start_date)} – ${buildShortDate(program.end_date)}${program.description ? '\n' + program.description : ''}`}
+            onClick={() => setStream(stream.stream_id)}
           >
-            <div className="font-semibold text-sm truncate">
-              {program.title}
-            </div>
+            <div className="font-semibold text-[13px] truncate leading-5">{program.title}</div>
             {showDetails && (
               <>
-                <div className="text-xs opacity-70 truncate mt-0.5">
+                <div className="text-[12px] opacity-70 truncate mt-0.5">
                   {program.description || 'No description'}
                 </div>
-                <div className="text-xs opacity-60 mt-1">
-                  {program.start} - {program.end}
+                <div className="text-[11px] opacity-60 mt-0.5">
+                  {buildShortDate(program.start_date)} – {buildShortDate(program.end_date)}
                 </div>
               </>
             )}
+            {isNow && (() => {
+              const now = Date.now() / 1000
+              const pct = Math.min(
+                100,
+                ((now - program.start_timestamp) / (program.stop_timestamp - program.start_timestamp)) * 100,
+              )
+              return (
+                <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary-foreground/20 rounded-b">
+                  <div className="h-full bg-primary-foreground/60 rounded-b" style={{ width: `${pct}%` }} />
+                </div>
+              )
+            })()}
           </div>
-        );
+        )
       })}
     </div>
-  );
-};
+  )
+})
+
+// ─── Main EPG viewer ──────────────────────────────────────────────────────────
 
 interface EPGViewerProps {
-  streams: Stream[];
+  streams: Stream[]
+  categoryName?: string
+  setStream: Dispatch<SetStateAction<number | null>>
 }
 
-const EPGViewer: React.FC<EPGViewerProps> = ({ streams }) => {
-  const timelineRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
+const EPGViewer: React.FC<EPGViewerProps> = ({ streams, categoryName, setStream }) => {
+  const gridRef = useRef<HTMLDivElement>(null)
+  const timelineRef = useRef<HTMLDivElement>(null)
+  const channelColRef = useRef<HTMLDivElement>(null)
 
-  // Calculate 48-hour timeline starting from current hour
-  const { startTime, hours, totalHours, pixelsPerHour, currentTimeOffset } = useMemo(() => {
-    const now = new Date();
-    // Round down to current hour
-    const startHour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0, 0);
-    const startTimestamp = Math.floor(startHour.getTime() / 1000);
+  const epgResults = useQueries({
+    queries: streams.map((stream) => ({
+      queryKey: ['epg', stream.stream_id],
+      queryFn: () => getStreamElectronicProgramGuide(stream.stream_id),
+      staleTime: Infinity,
+    })),
+  })
 
-    // Generate 48 hours worth of time slots
-    const hourSlots: Date[] = [];
-    for (let i = 0; i <= 48; i++) {
-      const time = new Date(startHour.getTime() + (i * 3600 * 1000));
-      hourSlots.push(time);
+  const { startTimestamp, halfHourSlots, currentOffset, totalWidth } = useMemo(() => {
+    const now = new Date()
+    const startHour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0)
+    const startTs = Math.floor(startHour.getTime() / 1000)
+
+    let maxEndTs = startTs + MIN_HOURS * 3600
+    for (const result of epgResults) {
+      if (!result.data) continue
+      for (const epg of result.data) {
+        if (epg.stop_timestamp > maxEndTs) maxEndTs = epg.stop_timestamp
+      }
     }
 
-    // Calculate pixels per hour (adjustable for zoom)
-    const pxPerHour = 200;
+    const totalHalfHours = Math.ceil((maxEndTs - startTs) / 1800)
+    const slots: Date[] = []
+    for (let i = 0; i < totalHalfHours; i++) {
+      slots.push(new Date(startHour.getTime() + i * 30 * 60 * 1000))
+    }
 
-    // Calculate current time position for the red line
-    const currentTimestamp = Math.floor(Date.now() / 1000);
-    const offsetHours = (currentTimestamp - startTimestamp) / 3600;
-    const currentOffset = offsetHours * pxPerHour;
+    const currentTs = Math.floor(Date.now() / 1000)
+    const offset = Math.round(((currentTs - startTs) / 1800) * PX_PER_HALF_HOUR)
 
     return {
-      startTime: startTimestamp,
-      hours: hourSlots,
-      totalHours: 48,
-      pixelsPerHour: pxPerHour,
-      currentTimeOffset: currentOffset,
-    };
-  }, []);
-
-  // Sync horizontal scroll between timeline and content
-  const handleTimelineScroll = () => {
-    if (timelineRef.current && contentRef.current) {
-      contentRef.current.scrollLeft = timelineRef.current.scrollLeft;
+      startTimestamp: startTs,
+      halfHourSlots: slots,
+      currentOffset: offset,
+      totalWidth: totalHalfHours * PX_PER_HALF_HOUR,
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [epgResults.map((r) => r.dataUpdatedAt).join(',')])
 
-  const handleContentScroll = () => {
-    if (timelineRef.current && contentRef.current) {
-      timelineRef.current.scrollLeft = contentRef.current.scrollLeft;
+  // Sync timeline header + channel column from the main grid scroll
+  const handleGridScroll = useCallback(() => {
+    if (timelineRef.current && gridRef.current) {
+      timelineRef.current.scrollLeft = gridRef.current.scrollLeft
     }
-  };
+    if (channelColRef.current && gridRef.current) {
+      channelColRef.current.scrollTop = gridRef.current.scrollTop
+    }
+  }, [])
 
-  const formatTime = (date: Date) => {
-    const hours = date.getHours();
-    const period = hours >= 12 ? 'PM' : 'AM';
-    const displayHours = hours % 12 || 12;
-    return `${displayHours}:00 ${period}`;
-  };
+  const jumpToNow = useCallback(() => {
+    if (gridRef.current) {
+      gridRef.current.scrollLeft = Math.max(0, currentOffset - 120)
+    }
+  }, [currentOffset])
 
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  };
-
-  const gridWidth = totalHours * pixelsPerHour;
+  useEffect(() => {
+    const timer = setTimeout(jumpToNow, 100)
+    return () => clearTimeout(timer)
+  }, [jumpToNow])
 
   return (
-    <div className="h-full bg-background flex flex-col">
-      {/* Header */}
-      <div className="p-6 pb-4 flex-shrink-0">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">TV Guide</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              {formatDate(new Date())} - 48 Hour View
-            </p>
-          </div>
-          <div className="text-sm text-muted-foreground">
-            {new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
-          </div>
+    <div className="flex flex-col h-full bg-background overflow-hidden">
+      {/* Sub-header */}
+      <div className="px-8 py-3 flex items-center justify-between bg-surface-bright border-b border-outline-variant flex-shrink-0">
+        <div className="flex items-center gap-2 text-[13px]">
+          <span className="text-on-surface-variant">Live TV</span>
+          <span className="text-outline">›</span>
+          <span className="text-primary font-semibold">{categoryName ?? 'Channel Guide'}</span>
         </div>
+        <button
+          onClick={jumpToNow}
+          className="flex items-center gap-2 px-4 py-1.5 bg-primary text-primary-foreground rounded text-[14px] font-medium hover:opacity-90 transition-opacity"
+        >
+          <Clock size={16} />
+          Jump to Now
+        </button>
       </div>
 
-      {/* Guide Container */}
-      <div className="flex-1 flex flex-col overflow-hidden mx-6 mb-6 border border-border rounded-lg bg-card shadow-sm">
-        {/* Timeline Header */}
-        <div className="flex border-b border-border bg-muted/50 flex-shrink-0">
-          {/* Channel Label Space */}
-          <div className="w-48 flex-shrink-0 border-r border-border px-4 py-3 font-semibold text-sm">
-            Channel
-          </div>
+      <div className="flex flex-1 min-h-0 overflow-hidden">
 
-          {/* Scrollable Timeline */}
-          <div className="flex-1 overflow-hidden relative">
+        {/* Channel column — fixed left, outside both scroll containers */}
+        <div
+          className="flex flex-col flex-shrink-0 border-r border-outline-variant z-20"
+          style={{ width: CHANNEL_COL_WIDTH }}
+        >
+          {/* Corner cell */}
+          <div
+            className="flex-shrink-0 bg-surface-container-high border-b border-outline-variant flex items-center px-4"
+            style={{ height: TIME_HEADER_HEIGHT }}
+          >
+            <span className="text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
+              Channels
+            </span>
+          </div>
+          {/* Channel names — scrollTop driven by gridRef */}
+          <div ref={channelColRef} className="flex-1 overflow-hidden bg-background">
+            {streams.map((stream) => (
+              <div
+                key={stream.stream_id}
+                className="border-b border-outline-variant flex items-center gap-3 px-4"
+                style={{ height: ROW_HEIGHT }}
+                title={stream.name}
+              >
+                {stream.stream_icon ? (
+                  <img
+                    src={stream.stream_icon}
+                    alt=""
+                    className="w-8 h-8 rounded object-contain flex-shrink-0 bg-muted"
+                    onError={(e) => {
+                      ;(e.currentTarget as HTMLImageElement).style.display = 'none'
+                    }}
+                  />
+                ) : (
+                  <div className="w-8 h-8 rounded bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
+                    {stream.name.slice(0, 3)}
+                  </div>
+                )}
+                <span className="text-[13px] font-medium line-clamp-2 text-foreground leading-tight">
+                  {stream.name}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right side: stacked timeline header + program grid */}
+        <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+
+          {/* Timeline header — own scroll container, scrollLeft driven by gridRef */}
+          <div
+            className="flex-shrink-0 overflow-hidden border-b border-outline-variant bg-surface-container-high"
+            style={{ height: TIME_HEADER_HEIGHT }}
+          >
             <div
               ref={timelineRef}
-              className="overflow-x-auto overflow-y-hidden scrollbar-thin"
-              onScroll={handleTimelineScroll}
+              className="overflow-x-auto overflow-y-hidden h-full"
+              style={{ scrollbarWidth: 'none' }}
             >
-              <div className="flex h-12" style={{ width: `${gridWidth}px` }}>
-                {hours.map((hour, idx) => (
+              <div className="flex h-full" style={{ width: totalWidth }}>
+                {halfHourSlots.map((slot, idx) => (
                   <div
                     key={idx}
-                    className="border-r border-border px-3 py-2 flex-shrink-0"
-                    style={{ width: `${pixelsPerHour}px` }}
+                    className="flex-shrink-0 border-r border-outline-variant/40 flex items-center px-3"
+                    style={{ width: PX_PER_HALF_HOUR }}
                   >
-                    <div className="text-sm font-semibold">{formatTime(hour)}</div>
-                    {idx % 6 === 0 && (
-                      <div className="text-xs text-muted-foreground">{formatDate(hour)}</div>
-                    )}
+                    <span className="text-[12px] font-medium text-foreground">{formatHour(slot)}</span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Content Area */}
-        <div className="flex flex-1 overflow-hidden">
-          {/* Channel Names */}
-          <div className="w-48 flex-shrink-0 border-r border-border overflow-y-auto bg-muted/30">
-            {streams.map((stream) => (
-              <div
-                key={stream.stream_id}
-                className="h-24 border-b border-border flex items-center px-4"
-                title={stream.name}
-              >
-                <div className="text-sm font-medium line-clamp-2">{stream.name}</div>
-              </div>
-            ))}
-          </div>
-
-          {/* Program Grid */}
+          {/* Program grid — the single source of scroll truth */}
           <div
-            ref={contentRef}
-            className="flex-1 overflow-auto scrollbar-thin relative"
-            onScroll={handleContentScroll}
+            ref={gridRef}
+            className="flex-1 overflow-auto epg-scrollbar"
+            onScroll={handleGridScroll}
           >
-            {/* Current Time Indicator Line */}
-            <div
-              className="absolute top-0 bottom-0 w-0.5 bg-red-500 z-10 pointer-events-none"
-              style={{ left: `${currentTimeOffset}px` }}
-            >
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 bg-red-500 rounded-full" />
-            </div>
+            <div className="relative" style={{ width: totalWidth }}>
+              {/* Now-line */}
+              <div
+                className="absolute top-0 bottom-0 z-10 pointer-events-none"
+                style={{ left: currentOffset, width: 2, background: 'var(--now-line)' }}
+              >
+                <div
+                  className="absolute top-0 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-background"
+                  style={{ background: 'var(--now-line)' }}
+                />
+              </div>
 
-            <div style={{ width: `${gridWidth}px` }}>
-              {streams.map((stream) => (
-                <ChannelRow
+              {streams.map((stream, i) => (
+                <ProgramRow
                   key={stream.stream_id}
                   stream={stream}
-                  minTime={startTime}
-                  pixelsPerHour={pixelsPerHour}
+                  programs={epgResults[i]?.data ?? []}
+                  isLoading={epgResults[i]?.isLoading ?? true}
+                  startTimestamp={startTimestamp}
+                  totalWidth={totalWidth}
+                  setStream={setStream}
                 />
               ))}
             </div>
           </div>
+
         </div>
       </div>
     </div>
-  );
-};
+  )
+}
 
-export default EPGViewer;
+export default EPGViewer

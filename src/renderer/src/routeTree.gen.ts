@@ -46,7 +46,7 @@ export interface FileRoutesByFullPath {
   '/favorites': typeof FavoritesRoute
   '/settings': typeof SettingsRoute
   '/categories/$categoryId': typeof CategoriesCategoryIdRoute
-  '/categories': typeof CategoriesIndexRoute
+  '/categories/': typeof CategoriesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,7 +70,7 @@ export interface FileRouteTypes {
     | '/favorites'
     | '/settings'
     | '/categories/$categoryId'
-    | '/categories'
+    | '/categories/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -121,7 +121,7 @@ declare module '@tanstack/react-router' {
     '/categories/': {
       id: '/categories/'
       path: '/categories'
-      fullPath: '/categories'
+      fullPath: '/categories/'
       preLoaderRoute: typeof CategoriesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }

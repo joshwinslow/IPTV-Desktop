@@ -1,94 +1,117 @@
+const LS_SERVER_URL = 'lumina-server-url'
+const LS_USERNAME = 'lumina-username'
+const LS_PASSWORD = 'lumina-password'
+
+export class NoCredentialsError extends Error {
+  constructor() {
+    super('No credentials configured. Please go to Settings.')
+    this.name = 'NoCredentialsError'
+  }
+}
+
+function getCredentials(): { baseUrl: string; username: string; password: string } {
+  const baseUrl = localStorage.getItem(LS_SERVER_URL)
+  const username = localStorage.getItem(LS_USERNAME)
+  const password = localStorage.getItem(LS_PASSWORD)
+
+  if (!baseUrl || !username || !password) {
+    throw new NoCredentialsError()
+  }
+
+  return { baseUrl, username, password }
+}
+
+function buildApiUrl(action: string, extra?: Record<string, string>): string {
+  const { baseUrl, username, password } = getCredentials()
+  const url = new URL(`${baseUrl}/player_api.php`)
+  url.searchParams.set('username', username)
+  url.searchParams.set('password', password)
+  url.searchParams.set('action', action)
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      url.searchParams.set(k, v)
+    }
+  }
+  return url.toString()
+}
+
 export type Category = {
-  category_id: string;
-  category_name: string;
+  category_id: string
+  category_name: string
 }
 
 export const getAllCategories = async (): Promise<Array<Category>> => {
-  const url = new URL(`https://freedom4all.pro:443/player_api.php?username=REDACTED-USERNAME&password=REDACTED-PASSWORD&action=get_live_categories`);
-
-  const response = await fetch(url,
-    {
-      method: 'GET',
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error('Unable to fetch all categories')
-  }
-
-  const data = await response.json() as Array<Category>;
-
-  return data;
+  const url = buildApiUrl('get_live_categories')
+  const response = await fetch(url, { method: 'GET' })
+  if (!response.ok) throw new Error('Unable to fetch all categories')
+  return response.json() as Promise<Array<Category>>
 }
 
 export type Stream = {
-  num: number;
-  name: string;
-  stream_type: string;
-  stream_id: number;
-  stream_icon: string;
-  epg_channel_id: string;
-  added: string;
-  is_adult: string;
-  category_id: string;
-  custom_sid: string;
-  tv_archive: number;
-  direct_source: string;
-  tv_archive_duration: number;
+  num: number
+  name: string
+  stream_type: string
+  stream_id: number
+  stream_icon: string
+  epg_channel_id: string
+  added: string
+  is_adult: string
+  category_id: string
+  custom_sid: string
+  tv_archive: number
+  direct_source: string
+  tv_archive_duration: number
 }
 
 export const getStreamsByCategory = async (categoryId: string): Promise<Array<Stream>> => {
-  const url = new URL(`https://freedom4all.pro:443/player_api.php?username=REDACTED-USERNAME&password=REDACTED-PASSWORD&action=get_live_streams&category_id=${categoryId}`);
-
-  const response = await fetch(url,
-    {
-      method: 'GET',
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(`Unable to fetch streams for category ${categoryId}`)
-  }
-
-  const data = await response.json() as Array<Stream>;
-
-  return data;
+  const url = buildApiUrl('get_live_streams', { category_id: categoryId })
+  const response = await fetch(url, { method: 'GET' })
+  if (!response.ok) throw new Error(`Unable to fetch streams for category ${categoryId}`)
+  return response.json() as Promise<Array<Stream>>
 }
 
 export type ElectonicProgramGuide = {
-  id: string;
-  epg_id: string;
-  channel_id: string;
-  start: string;
-  end: string;
-  lang: string;
-  title: string;
-  description: string;
-  start_timestamp: number;
-  stop_timestamp: number;
-  now_playing: number;
-  has_archive: number;
+  id: string
+  epg_id: string
+  channel_id: string
+  start: string
+  end: string
+  lang: string
+  title: string
+  description: string
+  start_timestamp: number
+  stop_timestamp: number
+  now_playing: number
+  has_archive: number
+  start_date: Date
+  end_date: Date
 }
 
-export const getStreamElectronicProgramGuide = async (streamId: number): Promise<Array<ElectonicProgramGuide>> => {
-  const url = new URL(`https://freedom4all.pro:443/player_api.php?username=REDACTED-USERNAME&password=REDACTED-PASSWORD&action=get_simple_data_table&stream_id=${streamId}`);
+export const getStreamElectronicProgramGuide = async (
+  streamId: number,
+): Promise<Array<ElectonicProgramGuide>> => {
+  const { baseUrl, username, password } = getCredentials()
+  const url = new URL(`${baseUrl}/player_api.php`)
+  url.searchParams.set('username', username)
+  url.searchParams.set('password', password)
+  url.searchParams.set('action', 'get_simple_data_table')
+  url.searchParams.set('stream_id', String(streamId))
 
-  const response = await fetch(url,
-    {
-      method: 'GET',
-    }
-  );
+  const response = await fetch(url.toString(), { method: 'GET' })
+  if (!response.ok) throw new Error(`Unable to fetch EPG for stream ${streamId}`)
 
-  if (!response.ok) {
-    throw new Error(`Unable to fetch streams for stream ID ${streamId}`)
-  }
+  const data = (await response.json()) as { epg_listings: Array<ElectonicProgramGuide> }
 
-  const data = await response.json() as { epg_listings: Array<ElectonicProgramGuide> };
-
-  // Decode base64 encoded title and description fields
-  return data.epg_listings.map(epg => ({
+  return data.epg_listings.map((epg) => ({
     ...epg,
     title: epg.title ? atob(epg.title) : epg.title,
     description: epg.description ? atob(epg.description) : epg.description,
-  }));
+    start_date: new Date(epg.start_timestamp * 1000),
+    end_date: new Date(epg.stop_timestamp * 1000),
+  }))
+}
+
+export function getStreamUrl(streamId: number): string {
+  const { baseUrl, username, password } = getCredentials()
+  return `${baseUrl}/live/${username}/${password}/${streamId}.m3u8`
 }

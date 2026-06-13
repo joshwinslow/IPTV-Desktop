@@ -1,7 +1,7 @@
 import Hls from "hls.js";
 import { useEffect } from "react";
 
-type Props ={
+type Props = {
   id: number
 }
 
