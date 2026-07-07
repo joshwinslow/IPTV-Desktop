@@ -1,6 +1,6 @@
 import React, { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef } from 'react'
-import { useQueries } from '@tanstack/react-query'
-import { getStreamElectronicProgramGuide, type ElectonicProgramGuide, type Stream } from '@renderer/api/xtream-service'
+import { useQuery } from '@tanstack/react-query'
+import { getBulkElectronicProgramGuide, type ElectonicProgramGuide, type Stream } from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { Clock } from 'lucide-react'
@@ -130,12 +130,15 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, categoryName, setStream 
   const timelineRef = useRef<HTMLDivElement>(null)
   const channelColRef = useRef<HTMLDivElement>(null)
 
-  const epgResults = useQueries({
-    queries: streams.map((stream) => ({
-      queryKey: ['epg', stream.stream_id],
-      queryFn: () => getStreamElectronicProgramGuide(stream.stream_id),
-      staleTime: Infinity,
-    })),
+  const channelIds = useMemo(
+    () => [...new Set(streams.map((s) => s.epg_channel_id).filter(Boolean))].sort(),
+    [streams],
+  )
+
+  const { data: epgByChannel, isLoading: epgIsLoading, dataUpdatedAt } = useQuery({
+    queryKey: ['epg', channelIds],
+    queryFn: () => getBulkElectronicProgramGuide(channelIds),
+    staleTime: Infinity,
   })
 
   const { startTimestamp, halfHourSlots, currentOffset, totalWidth } = useMemo(() => {
@@ -144,9 +147,8 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, categoryName, setStream 
     const startTs = Math.floor(startHour.getTime() / 1000)
 
     let maxEndTs = startTs + MIN_HOURS * 3600
-    for (const result of epgResults) {
-      if (!result.data) continue
-      for (const epg of result.data) {
+    for (const programs of Object.values(epgByChannel ?? {})) {
+      for (const epg of programs) {
         if (epg.stop_timestamp > maxEndTs) maxEndTs = epg.stop_timestamp
       }
     }
@@ -167,7 +169,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, categoryName, setStream 
       totalWidth: totalHalfHours * PX_PER_HALF_HOUR,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [epgResults.map((r) => r.dataUpdatedAt).join(',')])
+  }, [dataUpdatedAt])
 
   // Sync timeline header + channel column from the main grid scroll
   const handleGridScroll = useCallback(() => {
@@ -306,12 +308,12 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, categoryName, setStream 
                 />
               </div>
 
-              {streams.map((stream, i) => (
+              {streams.map((stream) => (
                 <ProgramRow
                   key={stream.stream_id}
                   stream={stream}
-                  programs={epgResults[i]?.data ?? []}
-                  isLoading={epgResults[i]?.isLoading ?? true}
+                  programs={epgByChannel?.[stream.epg_channel_id] ?? []}
+                  isLoading={epgIsLoading}
                   startTimestamp={startTimestamp}
                   totalWidth={totalWidth}
                   setStream={setStream}

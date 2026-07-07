@@ -1,0 +1,177 @@
+import { ipcMain } from 'electron'
+
+// Bulk EPG via xtream's xmltv.php: one request returns the guide for every
+// channel (~16 MB gzipped for ~280k programmes), unlike player_api.php's
+// per-stream actions which 503 past ~12 concurrent requests. Parsed here in
+// the main process so the 90 MB decompressed XML never crosses into the
+// renderer — only the requested channels' programmes go over IPC.
+
+export type EpgProgram = {
+  channel_id: string
+  start_timestamp: number
+  stop_timestamp: number
+  title: string
+  description: string
+}
+
+type EpgIndex = Map<string, EpgProgram[]>
+
+type CacheEntry = {
+  fetchedAt: number
+  byChannel: EpgIndex
+}
+
+const CACHE_TTL_MS = 12 * 60 * 60 * 1000
+
+const cache = new Map<string, CacheEntry>()
+const inFlight = new Map<string, Promise<CacheEntry>>()
+
+// XMLTV timestamps look like "20260707140000 +0000"
+function parseXmltvTimestamp(raw: string): number {
+  const m = raw.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\s*([+-])(\d{2})(\d{2}))?/)
+  if (!m) return 0
+  const [, y, mo, d, h, mi, s, sign, offH, offM] = m
+  let ts = Date.UTC(+y, +mo - 1, +d, +h, +mi, +s) / 1000
+  if (sign) {
+    ts -= (sign === '+' ? 1 : -1) * (+offH * 3600 + +offM * 60)
+  }
+  return ts
+}
+
+function decodeXmlEntities(text: string): string {
+  if (!text.includes('&')) return text
+  return text
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
+function readAttr(tag: string, name: string): string | null {
+  const m = tag.match(new RegExp(`${name}="([^"]*)"`))
+  return m ? m[1] : null
+}
+
+function readInnerText(body: string, element: string): string {
+  const m = body.match(new RegExp(`<${element}[^>]*>([\\s\\S]*?)</${element}>`))
+  return m ? decodeXmlEntities(m[1]) : ''
+}
+
+function parseProgramme(block: string, byChannel: EpgIndex): void {
+  const tagEnd = block.indexOf('>')
+  if (tagEnd === -1) return
+  const tag = block.slice(0, tagEnd)
+  const channel = readAttr(tag, 'channel')
+  const start = readAttr(tag, 'start')
+  const stop = readAttr(tag, 'stop')
+  if (!channel || !start || !stop) return
+
+  const body = block.slice(tagEnd + 1)
+  const program: EpgProgram = {
+    channel_id: channel,
+    start_timestamp: parseXmltvTimestamp(start),
+    stop_timestamp: parseXmltvTimestamp(stop),
+    title: readInnerText(body, 'title'),
+    description: readInnerText(body, 'desc'),
+  }
+
+  let list = byChannel.get(channel)
+  if (!list) byChannel.set(channel, (list = []))
+  list.push(program)
+}
+
+// Consume every complete <programme>…</programme> in the buffer and return
+// the unconsumed tail (a programme may be split across network chunks).
+function drainProgrammes(buffer: string, byChannel: EpgIndex): string {
+  let pos = 0
+  while (true) {
+    const open = buffer.indexOf('<programme', pos)
+    if (open === -1) {
+      // Keep a tag-length tail in case "<programme" itself straddles chunks
+      return buffer.slice(Math.max(pos, buffer.length - 16))
+    }
+    const close = buffer.indexOf('</programme>', open)
+    if (close === -1) return buffer.slice(open)
+    parseProgramme(buffer.slice(open, close), byChannel)
+    pos = close + '</programme>'.length
+  }
+}
+
+async function downloadEpg(baseUrl: string, username: string, password: string): Promise<EpgIndex> {
+  const url = new URL(`${baseUrl}/xmltv.php`)
+  url.searchParams.set('username', username)
+  url.searchParams.set('password', password)
+
+  const response = await fetch(url.toString())
+  if (!response.ok || !response.body) {
+    throw new Error(`xmltv.php responded with ${response.status}`)
+  }
+
+  const byChannel: EpgIndex = new Map()
+  const decoder = new TextDecoder()
+  const reader = response.body.getReader()
+  let buffer = ''
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    buffer = drainProgrammes(buffer, byChannel)
+  }
+  drainProgrammes(buffer + decoder.decode(), byChannel)
+
+  for (const programs of byChannel.values()) {
+    programs.sort((a, b) => a.start_timestamp - b.start_timestamp)
+  }
+  return byChannel
+}
+
+async function getEpgIndex(baseUrl: string, username: string, password: string): Promise<CacheEntry> {
+  const key = `${baseUrl}|${username}`
+  const cached = cache.get(key)
+  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached
+
+  let pending = inFlight.get(key)
+  if (!pending) {
+    pending = downloadEpg(baseUrl, username, password)
+      .then((byChannel) => {
+        const entry: CacheEntry = { fetchedAt: Date.now(), byChannel }
+        cache.set(key, entry)
+        return entry
+      })
+      .finally(() => inFlight.delete(key))
+    inFlight.set(key, pending)
+  }
+
+  try {
+    return await pending
+  } catch (err) {
+    // Serve an expired guide over no guide at all
+    if (cached) return cached
+    throw err
+  }
+}
+
+export type EpgRequest = {
+  baseUrl: string
+  username: string
+  password: string
+  channelIds: string[]
+}
+
+export function registerEpgService(): void {
+  ipcMain.handle('epg:get-programs', async (_event, request: EpgRequest) => {
+    const { baseUrl, username, password, channelIds } = request
+    const entry = await getEpgIndex(baseUrl.replace(/\/+$/, ''), username, password)
+
+    const result: Record<string, EpgProgram[]> = {}
+    for (const channelId of channelIds) {
+      const programs = entry.byChannel.get(channelId)
+      if (programs) result[channelId] = programs
+    }
+    return result
+  })
+}
