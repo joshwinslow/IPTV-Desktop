@@ -89,6 +89,13 @@ export type ElectonicProgramGuide = {
   end_date: Date
 }
 
+// atob() yields one char per byte (Latin-1); EPG text is UTF-8, so multi-byte
+// chars must be reassembled with TextDecoder or they render as mojibake
+function decodeBase64Utf8(b64: string): string {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+  return new TextDecoder().decode(bytes)
+}
+
 export const getStreamElectronicProgramGuide = async (
   streamId: number,
 ): Promise<Array<ElectonicProgramGuide>> => {
@@ -106,8 +113,8 @@ export const getStreamElectronicProgramGuide = async (
 
   return data.epg_listings.map((epg) => ({
     ...epg,
-    title: epg.title ? atob(epg.title) : epg.title,
-    description: epg.description ? atob(epg.description) : epg.description,
+    title: epg.title ? decodeBase64Utf8(epg.title) : epg.title,
+    description: epg.description ? decodeBase64Utf8(epg.description) : epg.description,
     start_date: new Date(epg.start_timestamp * 1000),
     end_date: new Date(epg.stop_timestamp * 1000),
   }))

@@ -82,17 +82,22 @@ const ProgramRow = React.memo(function ProgramRow({
             title={`${program.title}\n${buildShortDate(program.start_date)} – ${buildShortDate(program.end_date)}${program.description ? '\n' + program.description : ''}`}
             onClick={() => setStream(stream.stream_id)}
           >
-            <div className="font-semibold text-[13px] truncate leading-5">{program.title}</div>
-            {showDetails && (
-              <>
-                <div className="text-[12px] opacity-70 truncate mt-0.5">
-                  {program.description || 'No description'}
-                </div>
-                <div className="text-[11px] opacity-60 mt-0.5">
-                  {buildShortDate(program.start_date)} – {buildShortDate(program.end_date)}
-                </div>
-              </>
-            )}
+            {/* Shift text right by however far the cell extends past the viewport's
+                left edge (--epg-scroll-left is set by the grid's scroll handler), so
+                titles of already-started programs stay visible. */}
+            <div style={{ paddingLeft: `max(0px, calc(var(--epg-scroll-left, 0px) - ${left}px))` }}>
+              <div className="font-semibold text-[13px] truncate leading-5">{program.title}</div>
+              {showDetails && (
+                <>
+                  <div className="text-[12px] opacity-70 truncate mt-0.5">
+                    {program.description || 'No description'}
+                  </div>
+                  <div className="text-[11px] opacity-60 mt-0.5 truncate">
+                    {buildShortDate(program.start_date)} – {buildShortDate(program.end_date)}
+                  </div>
+                </>
+              )}
+            </div>
             {isNow && (() => {
               const now = Date.now() / 1000
               const pct = Math.min(
@@ -166,12 +171,16 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, categoryName, setStream 
 
   // Sync timeline header + channel column from the main grid scroll
   const handleGridScroll = useCallback(() => {
-    if (timelineRef.current && gridRef.current) {
-      timelineRef.current.scrollLeft = gridRef.current.scrollLeft
+    if (!gridRef.current) return
+    const { scrollLeft, scrollTop } = gridRef.current
+    if (timelineRef.current) {
+      timelineRef.current.scrollLeft = scrollLeft
     }
-    if (channelColRef.current && gridRef.current) {
-      channelColRef.current.scrollTop = gridRef.current.scrollTop
+    if (channelColRef.current) {
+      channelColRef.current.scrollTop = scrollTop
     }
+    // Drives the sticky program-title offset in ProgramRow without re-rendering rows
+    gridRef.current.style.setProperty('--epg-scroll-left', `${scrollLeft}px`)
   }, [])
 
   const jumpToNow = useCallback(() => {
