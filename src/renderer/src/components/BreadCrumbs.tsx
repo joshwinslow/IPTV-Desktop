@@ -1,45 +1,48 @@
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbSeparator, BreadcrumbPage, BreadcrumbList } from "@/components/ui/breadcrumb";
-import { upperCaseFirstLetter } from "@renderer/lib/stringUtil";
-import { useLocation } from "@tanstack/react-router";
-import { Fragment } from "react/jsx-runtime";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbSeparator,
+  BreadcrumbPage,
+  BreadcrumbList,
+} from '@/components/ui/breadcrumb'
+import { Link } from '@tanstack/react-router'
+import { Fragment } from 'react/jsx-runtime'
+
+export interface Crumb {
+  label: string
+  /** Route to navigate to when clicked. Omit for the current page (last crumb). */
+  to?: string
+}
 
 type Props = {
-
+  crumbs: Crumb[]
 }
 
-export default ({}: Props) => {
-  const x = useLocation();
-
-  const pathNames = x.pathname.split('/');
-  pathNames.shift(); // Remove the first empty element due to leading '/'
-
+export default function BreadCrumbs({ crumbs }: Props): React.JSX.Element {
   return (
     <Breadcrumb>
-      <BreadcrumbList>
-        {pathNames.map((name, index) => (
-          <Fragment key={index}>
-            <BreadcrumbItem>
-              <Crumb pathNames={pathNames} index={index} name={name} />
-            </BreadcrumbItem>
-            {index < pathNames.length - 1 && <BreadcrumbSeparator />}
-          </Fragment>
-        ))}
+      <BreadcrumbList className="text-[13px] text-on-surface-variant">
+        {crumbs.map((crumb, index) => {
+          const isLast = index === crumbs.length - 1
+          return (
+            <Fragment key={`${crumb.label}-${index}`}>
+              <BreadcrumbItem>
+                {isLast || !crumb.to ? (
+                  <BreadcrumbPage className="text-primary font-semibold">
+                    {crumb.label}
+                  </BreadcrumbPage>
+                ) : (
+                  <BreadcrumbLink asChild>
+                    <Link to={crumb.to}>{crumb.label}</Link>
+                  </BreadcrumbLink>
+                )}
+              </BreadcrumbItem>
+              {!isLast && <BreadcrumbSeparator className="text-outline" />}
+            </Fragment>
+          )
+        })}
       </BreadcrumbList>
     </Breadcrumb>
-  );
-}
-
-const Crumb = ({
-  pathNames, 
-  index, 
-  name} : { pathNames: string[], index: number, name: string }): React.JSX.Element => {
-  if (index === pathNames.length - 1) {
-    return <BreadcrumbPage>{upperCaseFirstLetter(name)}</BreadcrumbPage> // Current page
-  }
-
-  return (
-    <BreadcrumbLink href={`/${pathNames.slice(0, index + 1).join('/')}`}>
-      {upperCaseFirstLetter(name)}
-    </BreadcrumbLink>
   )
 }

@@ -1,4 +1,4 @@
-import { Tv, Settings, VideoOff } from 'lucide-react'
+import { Home, Tv, Settings, VideoOff } from 'lucide-react'
 import { useRouter, useLocation } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 
@@ -11,6 +11,11 @@ interface NavItem {
 }
 
 const mainNavItems: NavItem[] = [
+  {
+    label: 'Home',
+    path: '/',
+    icon: <Home size={20} />,
+  },
   {
     label: 'Live TV',
     path: '/categories',

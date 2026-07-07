@@ -2,6 +2,7 @@ import React, { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRe
 import { useQueries } from '@tanstack/react-query'
 import { getStreamElectronicProgramGuide, type ElectonicProgramGuide, type Stream } from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
+import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { Clock } from 'lucide-react'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -188,11 +189,13 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, categoryName, setStream 
     <div className="flex flex-col h-full bg-background overflow-hidden">
       {/* Sub-header */}
       <div className="px-8 py-3 flex items-center justify-between bg-surface-bright border-b border-outline-variant flex-shrink-0">
-        <div className="flex items-center gap-2 text-[13px]">
-          <span className="text-on-surface-variant">Live TV</span>
-          <span className="text-outline">›</span>
-          <span className="text-primary font-semibold">{categoryName ?? 'Channel Guide'}</span>
-        </div>
+        <BreadCrumbs
+          crumbs={[
+            { label: 'Home', to: '/' },
+            { label: 'Live TV', to: '/categories' },
+            { label: categoryName ?? 'Channel Guide' },
+          ]}
+        />
         <button
           onClick={jumpToNow}
           className="flex items-center gap-2 px-4 py-1.5 bg-primary text-primary-foreground rounded text-[14px] font-medium hover:opacity-90 transition-opacity"

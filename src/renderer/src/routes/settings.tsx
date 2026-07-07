@@ -1,3 +1,4 @@
+import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Save, Server } from 'lucide-react'
@@ -62,11 +63,9 @@ function SettingsPage() {
   return (
     <div className="p-8">
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 text-[13px] text-on-surface-variant mb-8">
-        <span>Home</span>
-        <span className="text-outline">›</span>
-        <span className="text-primary font-semibold">Settings</span>
-      </nav>
+      <div className="mb-8">
+        <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Settings' }]} />
+      </div>
 
       <div className="max-w-2xl">
         <div className="mb-10">

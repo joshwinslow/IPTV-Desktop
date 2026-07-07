@@ -1,10 +1,12 @@
-import { getStreamsByCategory, NoCredentialsError, type Stream } from '@renderer/api/xtream-service'
+import { getAllCategories, getStreamsByCategory, NoCredentialsError, type Stream } from '@renderer/api/xtream-service'
 import Guide from '@renderer/components/guide/Guide'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Tv } from 'lucide-react'
 
-type LoaderResult = { streams: Stream[]; categoryId: string } | { noCredentials: true }
+type LoaderResult =
+  | { streams: Stream[]; categoryId: string; categoryName: string }
+  | { noCredentials: true }
 
 function NoCredentials() {
   const router = useRouter()
@@ -31,7 +33,7 @@ const RouteComponent = (): React.JSX.Element => {
 
   if ('noCredentials' in data) return <NoCredentials />
 
-  const { streams, categoryId } = data
+  const { streams, categoryName } = data
 
   // selectedStream is tracked but playback is out of MVP scope
   void selectedStream
@@ -40,7 +42,7 @@ const RouteComponent = (): React.JSX.Element => {
     <div className="h-full">
       <Guide
         streams={streams}
-        categoryName={categoryId}
+        categoryName={categoryName}
         setStream={setSelectedStream}
       />
     </div>
@@ -51,8 +53,14 @@ export const Route = createFileRoute('/categories/$categoryId')({
   component: RouteComponent,
   loader: async ({ params }): Promise<LoaderResult> => {
     try {
-      const streams = await getStreamsByCategory(params.categoryId)
-      return { streams, categoryId: params.categoryId }
+      const [streams, categories] = await Promise.all([
+        getStreamsByCategory(params.categoryId),
+        getAllCategories(),
+      ])
+      const categoryName =
+        categories.find((c) => c.category_id === params.categoryId)?.category_name ??
+        params.categoryId
+      return { streams, categoryId: params.categoryId, categoryName }
     } catch (err) {
       if (err instanceof NoCredentialsError) return { noCredentials: true }
       throw err

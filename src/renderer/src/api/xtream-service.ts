@@ -18,7 +18,9 @@ function getCredentials(): { baseUrl: string; username: string; password: string
     throw new NoCredentialsError()
   }
 
-  return { baseUrl, username, password }
+  // Strip trailing slashes so `${baseUrl}/player_api.php` never produces `//`,
+  // which the server 404s without CORS headers
+  return { baseUrl: baseUrl.replace(/\/+$/, ''), username, password }
 }
 
 function buildApiUrl(action: string, extra?: Record<string, string>): string {

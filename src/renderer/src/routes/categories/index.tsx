@@ -1,4 +1,5 @@
 import { getAllCategories, NoCredentialsError, type Category } from '@renderer/api/xtream-service'
+import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import {
   Tv,
@@ -125,11 +126,9 @@ const RouteComponent = (): React.JSX.Element => {
   return (
     <div className="p-8">
       {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 text-[13px] text-on-surface-variant mb-8">
-        <span>Home</span>
-        <span className="text-outline">›</span>
-        <span className="text-foreground font-semibold">Live TV</span>
-      </nav>
+      <div className="mb-8">
+        <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Live TV' }]} />
+      </div>
 
       <div className="mb-8">
         <h2 className="text-[24px] font-semibold leading-8 tracking-tight text-foreground mb-2">
