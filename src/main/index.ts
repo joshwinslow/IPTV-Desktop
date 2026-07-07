@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { startAudioProxy, stopAudioProxy } from './audioProxy'
 
 function createWindow(): void {
   // Create the browser window.
@@ -38,7 +39,7 @@ function createWindow(): void {
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
 
@@ -51,6 +52,12 @@ app.whenReady().then(() => {
 
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))
+
+  // Local ffmpeg proxy for streams whose Dolby audio Chromium can't decode
+  const audioProxyPort = await startAudioProxy()
+  ipcMain.on('audio-proxy-port', (event) => {
+    event.returnValue = audioProxyPort
+  })
 
   createWindow()
 
@@ -68,6 +75,10 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
   }
+})
+
+app.on('will-quit', () => {
+  stopAudioProxy()
 })
 
 // In this file you can include the rest of your app's specific main process

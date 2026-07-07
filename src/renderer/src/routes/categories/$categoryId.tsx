@@ -1,5 +1,11 @@
-import { getAllCategories, getStreamsByCategory, NoCredentialsError, type Stream } from '@renderer/api/xtream-service'
+import {
+  getAllCategories,
+  getStreamsByCategory,
+  NoCredentialsError,
+  type Stream
+} from '@renderer/api/xtream-service'
 import Guide from '@renderer/components/guide/Guide'
+import StreamPlayer from '@renderer/components/StreamPlayer'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Tv } from 'lucide-react'
@@ -8,7 +14,7 @@ type LoaderResult =
   | { streams: Stream[]; categoryId: string; categoryName: string }
   | { noCredentials: true }
 
-function NoCredentials() {
+function NoCredentials(): React.JSX.Element {
   const router = useRouter()
   return (
     <div className="flex flex-col items-center justify-center h-full gap-4 p-12 text-center">
@@ -35,16 +41,16 @@ const RouteComponent = (): React.JSX.Element => {
 
   const { streams, categoryName } = data
 
-  // selectedStream is tracked but playback is out of MVP scope
-  void selectedStream
-
   return (
     <div className="h-full">
-      <Guide
-        streams={streams}
-        categoryName={categoryName}
-        setStream={setSelectedStream}
-      />
+      <Guide streams={streams} categoryName={categoryName} setStream={setSelectedStream} />
+      {selectedStream !== null && (
+        <StreamPlayer
+          streamId={selectedStream}
+          streamName={streams.find((s) => s.stream_id === selectedStream)?.name}
+          onClose={() => setSelectedStream(null)}
+        />
+      )}
     </div>
   )
 }
@@ -55,7 +61,7 @@ export const Route = createFileRoute('/categories/$categoryId')({
     try {
       const [streams, categories] = await Promise.all([
         getStreamsByCategory(params.categoryId),
-        getAllCategories(),
+        getAllCategories()
       ])
       const categoryName =
         categories.find((c) => c.category_id === params.categoryId)?.category_name ??
@@ -65,5 +71,5 @@ export const Route = createFileRoute('/categories/$categoryId')({
       if (err instanceof NoCredentialsError) return { noCredentials: true }
       throw err
     }
-  },
+  }
 })
