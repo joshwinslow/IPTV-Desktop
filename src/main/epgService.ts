@@ -123,8 +123,14 @@ async function downloadEpg(baseUrl: string, username: string, password: string):
   }
   drainProgrammes(buffer + decoder.decode(), byChannel)
 
-  for (const programs of byChannel.values()) {
+  // Some panels emit duplicate <programme> entries (same channel + start);
+  // keep the first of each so downstream ids stay unique.
+  for (const [channel, programs] of byChannel) {
     programs.sort((a, b) => a.start_timestamp - b.start_timestamp)
+    byChannel.set(
+      channel,
+      programs.filter((p, i) => i === 0 || p.start_timestamp !== programs[i - 1].start_timestamp),
+    )
   }
   return byChannel
 }

@@ -4,6 +4,7 @@ import {
   NoCredentialsError,
   type Stream
 } from '@renderer/api/xtream-service'
+import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import Guide from '@renderer/components/guide/Guide'
 import StreamPlayer from '@renderer/components/StreamPlayer'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
@@ -42,8 +43,21 @@ const RouteComponent = (): React.JSX.Element => {
   const { streams, categoryName } = data
 
   return (
-    <div className="h-full">
-      <Guide streams={streams} categoryName={categoryName} setStream={setSelectedStream} />
+    <div className="h-full flex flex-col">
+      {/* Breadcrumb */}
+      <div className="px-8 pt-4 mb-4 flex-shrink-0">
+        <BreadCrumbs
+          crumbs={[
+            { label: 'Home', to: '/' },
+            { label: 'Live TV', to: '/categories' },
+            { label: categoryName }
+          ]}
+        />
+      </div>
+
+      <div className="flex-1 min-h-0">
+        <Guide streams={streams} setStream={setSelectedStream} />
+      </div>
       {selectedStream !== null && (
         <StreamPlayer
           streamId={selectedStream}

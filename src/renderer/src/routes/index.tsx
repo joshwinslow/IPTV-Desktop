@@ -8,9 +8,9 @@ export const Route = createFileRoute('/')({
 
 function HomePage(): React.JSX.Element {
   return (
-    <div className="p-8">
+    <div className="p-8 pt-4">
       {/* Breadcrumb */}
-      <div className="mb-8">
+      <div className="mb-4">
         <BreadCrumbs crumbs={[{ label: 'Home' }]} />
       </div>
 

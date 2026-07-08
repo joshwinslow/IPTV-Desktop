@@ -124,9 +124,9 @@ const RouteComponent = (): React.JSX.Element => {
   const { categories } = data
 
   return (
-    <div className="p-8">
+    <div className="p-8 pt-4">
       {/* Breadcrumb */}
-      <div className="mb-8">
+      <div className="mb-4">
         <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Live TV' }]} />
       </div>
 

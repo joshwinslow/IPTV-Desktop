@@ -2,7 +2,6 @@ import React, { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRe
 import { useQuery } from '@tanstack/react-query'
 import { getBulkElectronicProgramGuide, type ElectonicProgramGuide, type Stream } from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
-import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { Clock } from 'lucide-react'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -121,11 +120,10 @@ const ProgramRow = React.memo(function ProgramRow({
 
 interface EPGViewerProps {
   streams: Stream[]
-  categoryName?: string
   setStream: Dispatch<SetStateAction<number | null>>
 }
 
-const EPGViewer: React.FC<EPGViewerProps> = ({ streams, categoryName, setStream }) => {
+const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
   const gridRef = useRef<HTMLDivElement>(null)
   const timelineRef = useRef<HTMLDivElement>(null)
   const channelColRef = useRef<HTMLDivElement>(null)
@@ -199,14 +197,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, categoryName, setStream 
   return (
     <div className="flex flex-col h-full bg-background overflow-hidden">
       {/* Sub-header */}
-      <div className="px-8 py-3 flex items-center justify-between bg-surface-bright border-b border-outline-variant flex-shrink-0">
-        <BreadCrumbs
-          crumbs={[
-            { label: 'Home', to: '/' },
-            { label: 'Live TV', to: '/categories' },
-            { label: categoryName ?? 'Channel Guide' },
-          ]}
-        />
+      <div className="px-8 py-3 flex items-center justify-end bg-surface-bright border-b border-outline-variant flex-shrink-0">
         <button
           onClick={jumpToNow}
           className="flex items-center gap-2 px-4 py-1.5 bg-primary text-primary-foreground rounded text-[14px] font-medium hover:opacity-90 transition-opacity"
