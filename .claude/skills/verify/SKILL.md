@@ -1,0 +1,37 @@
+---
+name: verify
+description: Build, launch, and drive the Lumina IPTV Electron app to verify UI changes end-to-end via CDP + playwright-core
+---
+
+# Verifying changes in the running app
+
+## Launch
+
+```bash
+# ELECTRON_RUN_AS_NODE is set in the Claude Code env and breaks Electron — always unset it
+env -u ELECTRON_RUN_AS_NODE npx electron-vite dev -- --remote-debugging-port=9222   # run in background
+# Wait for a page target (takes ~10-20s):
+curl -s http://localhost:9222/json/list   # poll until a "page" entry appears
+```
+
+If the user's own dev server holds port 5173, this instance lands on 5174 — a *different* localStorage origin.
+
+## Drive (playwright-core over CDP)
+
+`npm i --no-save playwright-core` if missing. Import via absolute `file://` URL (scripts live in the scratchpad):
+
+```js
+import { chromium } from 'file:///<repo>/node_modules/playwright-core/index.mjs'
+const browser = await chromium.connectOverCDP('http://localhost:9222')
+// find page whose url starts with http://localhost:517 — retry in a loop, pages appear late
+```
+
+- **Seed credentials at the start of every drive script** (they are lost if Electron is killed before flushing localStorage): keys `lumina-server-url` / `lumina-username` / `lumina-password`, then `page.reload()`. Test creds: server `https://provider.example/`, user `REDACTED-USERNAME`, pass `REDACTED-PASSWORD`.
+- **End the script with `process.exit(0)`** (or `browser.close()`), otherwise the CDP connection keeps node alive forever.
+- Navigate by dispatching `new MouseEvent('click', { bubbles: true })` via `page.evaluate` — viewport clicks fail on auto-scrolled content.
+- Live TV → first category card → guide. Wait for `.epg-scrollbar`, then for `.animate-pulse` skeletons to disappear (provider API can take 10–60s).
+- EPG grid: single scroll container `.epg-scrollbar`; channel column is `.sticky.left-0.z-20` inside it. Test scroll with `page.mouse.move(...)` + `page.mouse.wheel(dx, dy)`, read `scrollTop/scrollLeft` of `.epg-scrollbar`.
+
+## Cleanup
+
+Kill only your instance: `pgrep -f "remote-debugging-port=9222"` and kill those PIDs. The user's own dev instance (no debug port, port 5173) must survive.

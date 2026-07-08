@@ -148,22 +148,31 @@
   }
 }
 
-/* Always-visible scrollbars (macOS overlay scrollbars hide them otherwise) */
+/* The EPG grid's native scrollbars are hidden — scrolling is surfaced by the
+   .epg-hscroll / .epg-vscroll proxy bars, which start after the sticky channel
+   column / timeline header. (Always-visible styling also keeps them shown where
+   macOS overlay scrollbars would hide them.) */
 .epg-scrollbar::-webkit-scrollbar {
-  width: 10px;
+  width: 0;
+  height: 0;
+}
+.epg-hscroll::-webkit-scrollbar {
   height: 10px;
 }
-.epg-scrollbar::-webkit-scrollbar-track {
+.epg-vscroll::-webkit-scrollbar {
+  width: 10px;
+}
+.epg-hscroll::-webkit-scrollbar-track,
+.epg-vscroll::-webkit-scrollbar-track {
   background: var(--surface-container-low);
 }
-.epg-scrollbar::-webkit-scrollbar-thumb {
+.epg-hscroll::-webkit-scrollbar-thumb,
+.epg-vscroll::-webkit-scrollbar-thumb {
   background: var(--outline);
   border-radius: 5px;
   border: 2px solid var(--surface-container-low);
 }
-.epg-scrollbar::-webkit-scrollbar-thumb:hover {
+.epg-hscroll::-webkit-scrollbar-thumb:hover,
+.epg-vscroll::-webkit-scrollbar-thumb:hover {
   background: var(--on-surface-variant);
-}
-.epg-scrollbar::-webkit-scrollbar-corner {
-  background: var(--surface-container-low);
 }

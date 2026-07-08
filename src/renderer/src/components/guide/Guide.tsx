@@ -12,6 +12,7 @@ const PX_PER_HALF_HOUR = 200
 const ROW_HEIGHT = 64
 const TIME_HEADER_HEIGHT = 48
 const MIN_HOURS = 6
+const SCROLLBAR_THICKNESS = 10
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -126,8 +127,8 @@ interface EPGViewerProps {
 
 const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
   const gridRef = useRef<HTMLDivElement>(null)
-  const timelineRef = useRef<HTMLDivElement>(null)
-  const channelColRef = useRef<HTMLDivElement>(null)
+  const hscrollRef = useRef<HTMLDivElement>(null)
+  const vscrollRef = useRef<HTMLDivElement>(null)
 
   const channelIds = useMemo(
     () => [...new Set(streams.map((s) => s.epg_channel_id).filter(Boolean))].sort(),
@@ -170,18 +171,28 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataUpdatedAt])
 
-  // Sync timeline header + channel column from the main grid scroll
+  // Drives the sticky program-title offset in ProgramRow without re-rendering rows,
+  // and keeps the proxy scrollbars' thumbs in step. Header/channel-column
+  // positioning is handled natively by position:sticky. (Assigning an unchanged
+  // scroll offset fires no scroll event, so the two-way sync can't loop.)
   const handleGridScroll = useCallback(() => {
     if (!gridRef.current) return
     const { scrollLeft, scrollTop } = gridRef.current
-    if (timelineRef.current) {
-      timelineRef.current.scrollLeft = scrollLeft
-    }
-    if (channelColRef.current) {
-      channelColRef.current.scrollTop = scrollTop
-    }
-    // Drives the sticky program-title offset in ProgramRow without re-rendering rows
+    if (hscrollRef.current) hscrollRef.current.scrollLeft = scrollLeft
+    if (vscrollRef.current) vscrollRef.current.scrollTop = scrollTop
     gridRef.current.style.setProperty('--epg-scroll-left', `${scrollLeft}px`)
+  }, [])
+
+  const handleHProxyScroll = useCallback(() => {
+    if (gridRef.current && hscrollRef.current) {
+      gridRef.current.scrollLeft = hscrollRef.current.scrollLeft
+    }
+  }, [])
+
+  const handleVProxyScroll = useCallback(() => {
+    if (gridRef.current && vscrollRef.current) {
+      gridRef.current.scrollTop = vscrollRef.current.scrollTop
+    }
   }, [])
 
   const jumpToNow = useCallback(() => {
@@ -197,98 +208,90 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
 
   return (
     <div className="flex flex-col h-full bg-background overflow-hidden">
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      <div className="relative flex-1 min-h-0">
+      {/* Single scroll container — channel column and timeline header are
+          position:sticky inside it, so all panes move in one native scroll. */}
+      <div
+        ref={gridRef}
+        className="h-full overflow-auto epg-scrollbar"
+        onScroll={handleGridScroll}
+      >
+        <div style={{ width: CHANNEL_COL_WIDTH + totalWidth }}>
 
-        {/* Channel column — fixed left, outside both scroll containers */}
-        <div
-          className="flex flex-col flex-shrink-0 border-r border-outline-variant z-20"
-          style={{ width: CHANNEL_COL_WIDTH }}
-        >
-          {/* Corner cell */}
+          {/* Timeline header — sticks to the top while scrolling vertically */}
           <div
-            className="flex-shrink-0 bg-surface-container-high border-b border-outline-variant flex items-center justify-between px-4"
+            className="sticky top-0 z-30 flex bg-surface-container-high border-b border-outline-variant"
             style={{ height: TIME_HEADER_HEIGHT }}
           >
-            <span className="text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
-              Channels
-            </span>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  onClick={jumpToNow}
-                  aria-label="Jump to Now"
-                  className="flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
-                >
-                  <Clock size={16} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>Jump to Now</TooltipContent>
-            </Tooltip>
-          </div>
-          {/* Channel names — scrollTop driven by gridRef */}
-          <div ref={channelColRef} className="flex-1 overflow-hidden bg-background">
-            {streams.map((stream) => (
-              <div
-                key={stream.stream_id}
-                className="border-b border-outline-variant flex items-center gap-3 px-4"
-                style={{ height: ROW_HEIGHT }}
-                title={stream.name}
-              >
-                {stream.stream_icon ? (
-                  <img
-                    src={stream.stream_icon}
-                    alt=""
-                    className="w-8 h-8 rounded object-contain flex-shrink-0 bg-muted"
-                    onError={(e) => {
-                      ;(e.currentTarget as HTMLImageElement).style.display = 'none'
-                    }}
-                  />
-                ) : (
-                  <div className="w-8 h-8 rounded bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
-                    {stream.name.slice(0, 3)}
-                  </div>
-                )}
-                <span className="text-[13px] font-medium line-clamp-2 text-foreground leading-tight">
-                  {stream.name}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Right side: stacked timeline header + program grid */}
-        <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-
-          {/* Timeline header — own scroll container, scrollLeft driven by gridRef */}
-          <div
-            className="flex-shrink-0 overflow-hidden border-b border-outline-variant bg-surface-container-high"
-            style={{ height: TIME_HEADER_HEIGHT }}
-          >
+            {/* Corner cell — also sticks left while scrolling horizontally */}
             <div
-              ref={timelineRef}
-              className="overflow-x-auto overflow-y-hidden h-full"
-              style={{ scrollbarWidth: 'none' }}
+              className="sticky left-0 z-10 flex-shrink-0 bg-surface-container-high border-r border-outline-variant flex items-center justify-between px-4"
+              style={{ width: CHANNEL_COL_WIDTH }}
             >
-              <div className="flex h-full" style={{ width: totalWidth }}>
-                {halfHourSlots.map((slot, idx) => (
-                  <div
-                    key={idx}
-                    className="flex-shrink-0 border-r border-outline-variant/40 flex items-center px-3"
-                    style={{ width: PX_PER_HALF_HOUR }}
+              <span className="text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
+                Channels
+              </span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    onClick={jumpToNow}
+                    aria-label="Jump to Now"
+                    className="flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
                   >
-                    <span className="text-[12px] font-medium text-foreground">{formatHour(slot)}</span>
-                  </div>
-                ))}
-              </div>
+                    <Clock size={16} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>Jump to Now</TooltipContent>
+              </Tooltip>
+            </div>
+            <div className="flex h-full" style={{ width: totalWidth }}>
+              {halfHourSlots.map((slot, idx) => (
+                <div
+                  key={idx}
+                  className="flex-shrink-0 border-r border-outline-variant/40 flex items-center px-3"
+                  style={{ width: PX_PER_HALF_HOUR }}
+                >
+                  <span className="text-[12px] font-medium text-foreground">{formatHour(slot)}</span>
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* Program grid — the single source of scroll truth */}
-          <div
-            ref={gridRef}
-            className="flex-1 overflow-auto epg-scrollbar"
-            onScroll={handleGridScroll}
-          >
+          <div className="flex">
+            {/* Channel column — sticks to the left while scrolling horizontally */}
+            <div
+              className="sticky left-0 z-20 flex-shrink-0 bg-background border-r border-outline-variant"
+              style={{ width: CHANNEL_COL_WIDTH }}
+            >
+              {streams.map((stream) => (
+                <div
+                  key={stream.stream_id}
+                  className="border-b border-outline-variant flex items-center gap-3 px-4"
+                  style={{ height: ROW_HEIGHT }}
+                  title={stream.name}
+                >
+                  {stream.stream_icon ? (
+                    <img
+                      src={stream.stream_icon}
+                      alt=""
+                      className="w-8 h-8 rounded object-contain flex-shrink-0 bg-muted"
+                      onError={(e) => {
+                        ;(e.currentTarget as HTMLImageElement).style.display = 'none'
+                      }}
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
+                      {stream.name.slice(0, 3)}
+                    </div>
+                  )}
+                  <span className="text-[13px] font-medium line-clamp-2 text-foreground leading-tight">
+                    {stream.name}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Program grid */}
             <div className="relative" style={{ width: totalWidth }}>
               {/* Now-line */}
               <div
@@ -316,6 +319,29 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
           </div>
 
         </div>
+      </div>
+
+      {/* Proxy scrollbars — overlay the grid's bottom/right edges starting after
+          the sticky channel column / timeline header, so the bars visually belong
+          to the program area. Two-way synced with the grid's scroll offsets; each
+          spacer is the grid's scrollable extent minus the proxy's inset, so both
+          scroll ranges match exactly and offsets copy 1:1. */}
+      <div
+        ref={hscrollRef}
+        onScroll={handleHProxyScroll}
+        className="absolute bottom-0 z-30 overflow-x-auto overflow-y-hidden epg-hscroll"
+        style={{ left: CHANNEL_COL_WIDTH, right: SCROLLBAR_THICKNESS }}
+      >
+        <div style={{ width: totalWidth - SCROLLBAR_THICKNESS, height: 1 }} />
+      </div>
+      <div
+        ref={vscrollRef}
+        onScroll={handleVProxyScroll}
+        className="absolute right-0 z-30 overflow-y-auto overflow-x-hidden epg-vscroll"
+        style={{ top: TIME_HEADER_HEIGHT, bottom: SCROLLBAR_THICKNESS }}
+      >
+        <div style={{ width: 1, height: streams.length * ROW_HEIGHT - SCROLLBAR_THICKNESS }} />
+      </div>
       </div>
     </div>
   )
