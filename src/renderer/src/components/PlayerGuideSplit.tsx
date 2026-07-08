@@ -27,10 +27,13 @@ export default function PlayerGuideSplit({ streams }: Props): React.JSX.Element 
     setGuideFrac(GUIDE_MAX)
   }, [])
 
-  // Window-level listeners rather than pointer capture: crossing the collapse
-  // threshold unmounts the divider mid-drag, which would drop a capture
+  // Crossing the collapse threshold unmounts the element the drag started on
+  // (divider or bar). Chromium then loses the pointerup for that pointer, so
+  // capture on the container — which persists through the swap — to guarantee
+  // the release event is delivered.
   const startDrag = useCallback((e: React.PointerEvent, source: 'divider' | 'bar') => {
     e.preventDefault()
+    containerRef.current?.setPointerCapture(e.pointerId)
     const startY = e.clientY
     let moved = false
 
@@ -50,9 +53,13 @@ export default function PlayerGuideSplit({ streams }: Props): React.JSX.Element 
         setGuideFrac(Math.min(GUIDE_MAX, Math.max(GUIDE_MIN, raw)))
       }
     }
-    const onUp = (): void => {
+    const onUp = (ev: PointerEvent): void => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      if (containerRef.current?.hasPointerCapture(ev.pointerId)) {
+        containerRef.current.releasePointerCapture(ev.pointerId)
+      }
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       // A click (no real drag) on the collapsed bar restores the even split
@@ -63,6 +70,7 @@ export default function PlayerGuideSplit({ streams }: Props): React.JSX.Element 
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
   }, [])
 
   if (selectedStream === null) {
