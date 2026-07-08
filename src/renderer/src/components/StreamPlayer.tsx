@@ -1,6 +1,5 @@
 import Hls from 'hls.js'
 import { useCallback, useState } from 'react'
-import * as Dialog from '@radix-ui/react-dialog'
 import { X, TvMinimalPlay, AudioLines } from 'lucide-react'
 import { getStreamUrl } from '@renderer/api/xtream-service'
 
@@ -27,9 +26,8 @@ export default function StreamPlayer({ streamId, streamName, onClose }: Props): 
   const [useProxy, setUseProxy] = useState(() => dolbyStreams.has(streamId))
   const [playing, setPlaying] = useState(false)
 
-  // Ref callback with cleanup (React 19) instead of an effect: Radix's Portal
-  // mounts the dialog content a render after open, so an effect + plain ref
-  // fires while the element is still null and never re-runs.
+  // Ref callback with cleanup (React 19): re-runs whenever streamId/useProxy
+  // change, tearing down the previous hls instance before attaching the new one
   const attachVideo = useCallback(
     (video: HTMLVideoElement | null) => {
       if (!video) return undefined
@@ -90,62 +88,54 @@ export default function StreamPlayer({ streamId, streamName, onClose }: Props): 
   )
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          className="fixed left-1/2 top-1/2 z-50 w-[min(1100px,90vw)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-outline-variant bg-surface-container-lowest shadow-xl overflow-hidden"
-        >
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-outline-variant">
-            <Dialog.Title className="flex items-center gap-2 text-[14px] font-semibold text-foreground truncate">
-              <TvMinimalPlay size={16} className="text-primary flex-shrink-0" />
-              {streamName ?? 'Live Stream'}
-            </Dialog.Title>
-            <div className="flex items-center gap-3">
-              {useProxy && (
-                <span
-                  className="flex items-center gap-1.5 text-[11px] text-on-surface-variant"
-                  title="This channel broadcasts Dolby audio, which is converted to stereo for playback"
-                >
-                  <AudioLines size={13} />
-                  Dolby → stereo
-                </span>
-              )}
-              <Dialog.Close
-                className="p-1 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-foreground transition-colors"
-                aria-label="Close player"
-              >
-                <X size={18} />
-              </Dialog.Close>
-            </div>
-          </div>
+    <div className="h-full flex flex-col bg-surface-container-lowest border-b border-outline-variant overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-outline-variant flex-shrink-0">
+        <div className="flex items-center gap-2 text-[14px] font-semibold text-foreground truncate">
+          <TvMinimalPlay size={16} className="text-primary flex-shrink-0" />
+          {streamName ?? 'Live Stream'}
+        </div>
+        <div className="flex items-center gap-3">
+          {useProxy && (
+            <span
+              className="flex items-center gap-1.5 text-[11px] text-on-surface-variant"
+              title="This channel broadcasts Dolby audio, which is converted to stereo for playback"
+            >
+              <AudioLines size={13} />
+              Dolby → stereo
+            </span>
+          )}
+          <button
+            onClick={onClose}
+            className="p-1 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-foreground transition-colors"
+            aria-label="Close player"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      </div>
 
-          <div className="relative aspect-video bg-black">
-            <video
-              ref={attachVideo}
-              className="h-full w-full"
-              controls
-              autoPlay
-              onPlaying={() => setPlaying(true)}
-              onError={() => {
-                if (useProxy)
-                  setError('Unable to play this stream. It may be offline or unavailable.')
-              }}
-            />
-            {!error && useProxy && !playing && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none">
-                <p className="text-[14px] text-white/80 animate-pulse">Converting Dolby audio…</p>
-              </div>
-            )}
-            {error && (
-              <div className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center">
-                <p className="text-[14px] text-white/80">{error}</p>
-              </div>
-            )}
+      <div className="relative flex-1 min-h-0 bg-black">
+        <video
+          ref={attachVideo}
+          className="h-full w-full object-contain"
+          controls
+          autoPlay
+          onPlaying={() => setPlaying(true)}
+          onError={() => {
+            if (useProxy) setError('Unable to play this stream. It may be offline or unavailable.')
+          }}
+        />
+        {!error && useProxy && !playing && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none">
+            <p className="text-[14px] text-white/80 animate-pulse">Converting Dolby audio…</p>
           </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        )}
+        {error && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center">
+            <p className="text-[14px] text-white/80">{error}</p>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }

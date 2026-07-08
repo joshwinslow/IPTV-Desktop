@@ -5,10 +5,8 @@ import {
   type Stream
 } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
-import Guide from '@renderer/components/guide/Guide'
-import StreamPlayer from '@renderer/components/StreamPlayer'
+import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
-import { useState } from 'react'
 import { Tv } from 'lucide-react'
 
 type LoaderResult =
@@ -36,7 +34,6 @@ function NoCredentials(): React.JSX.Element {
 
 const RouteComponent = (): React.JSX.Element => {
   const data = Route.useLoaderData()
-  const [selectedStream, setSelectedStream] = useState<number | null>(null)
 
   if ('noCredentials' in data) return <NoCredentials />
 
@@ -56,15 +53,8 @@ const RouteComponent = (): React.JSX.Element => {
       </div>
 
       <div className="flex-1 min-h-0">
-        <Guide streams={streams} setStream={setSelectedStream} />
+        <PlayerGuideSplit streams={streams} />
       </div>
-      {selectedStream !== null && (
-        <StreamPlayer
-          streamId={selectedStream}
-          streamName={streams.find((s) => s.stream_id === selectedStream)?.name}
-          onClose={() => setSelectedStream(null)}
-        />
-      )}
     </div>
   )
 }

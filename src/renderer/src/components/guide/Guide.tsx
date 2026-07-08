@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { getBulkElectronicProgramGuide, type ElectonicProgramGuide, type Stream } from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
 import { Clock } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -196,17 +197,6 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
 
   return (
     <div className="flex flex-col h-full bg-background overflow-hidden">
-      {/* Sub-header */}
-      <div className="px-8 py-3 flex items-center justify-end bg-surface-bright border-b border-outline-variant flex-shrink-0">
-        <button
-          onClick={jumpToNow}
-          className="flex items-center gap-2 px-4 py-1.5 bg-primary text-primary-foreground rounded text-[14px] font-medium hover:opacity-90 transition-opacity"
-        >
-          <Clock size={16} />
-          Jump to Now
-        </button>
-      </div>
-
       <div className="flex flex-1 min-h-0 overflow-hidden">
 
         {/* Channel column — fixed left, outside both scroll containers */}
@@ -216,12 +206,24 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
         >
           {/* Corner cell */}
           <div
-            className="flex-shrink-0 bg-surface-container-high border-b border-outline-variant flex items-center px-4"
+            className="flex-shrink-0 bg-surface-container-high border-b border-outline-variant flex items-center justify-between px-4"
             style={{ height: TIME_HEADER_HEIGHT }}
           >
             <span className="text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
               Channels
             </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={jumpToNow}
+                  aria-label="Jump to Now"
+                  className="flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
+                >
+                  <Clock size={16} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>Jump to Now</TooltipContent>
+            </Tooltip>
           </div>
           {/* Channel names — scrollTop driven by gridRef */}
           <div ref={channelColRef} className="flex-1 overflow-hidden bg-background">
