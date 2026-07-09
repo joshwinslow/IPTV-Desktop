@@ -34,11 +34,13 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: colors.background,
-    // Hide the native titlebar and let the renderer draw a slim 32px strip
-    // in its place (see Layout.tsx) so the bar's color always matches the
-    // app header's theme. macOS keeps its traffic lights (centered in the
-    // strip), Windows gets a color-matched controls overlay of the same
-    // height. Linux keeps its native frame since it has no controls overlay.
+    // Hide the native titlebar and let the renderer draw a slim strip in its
+    // place (see Layout.tsx) so the bar's color always matches the app
+    // header's theme. macOS keeps its traffic lights (centered in the strip),
+    // Windows gets a color-matched controls overlay of the same height (the
+    // renderer's strip is drawn a few px taller than this so its border
+    // isn't clipped by the opaque overlay buttons). Linux keeps its native
+    // frame since it has no controls overlay.
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 14, y: 10 } }
       : {}),

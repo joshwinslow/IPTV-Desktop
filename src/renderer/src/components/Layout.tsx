@@ -9,8 +9,14 @@ const HEADER_HEIGHT = 72
 // The native titlebar is hidden on macOS/Windows (see main/index.ts) and
 // replaced by this slim strip rendered above the app: it hosts the OS window
 // controls, acts as the drag region, and is colored bg-sidebar so it always
-// matches the app header's theme. Keep the height in sync with main/index.ts.
-const TITLEBAR_HEIGHT = 32
+// matches the app header's theme. Keep OVERLAY_HEIGHT in sync with the
+// titleBarOverlay height in main/index.ts.
+const OVERLAY_HEIGHT = 32
+// On Windows the native control buttons are painted opaquely over the full
+// overlay rect (0..OVERLAY_HEIGHT), so a border drawn flush with it gets
+// clipped wherever the buttons sit. Render the strip a few px taller than
+// the overlay so the border falls just below the button-covered area.
+const TITLEBAR_HEIGHT = OVERLAY_HEIGHT + 3
 const platform = window.electron.process.platform
 const hasCustomTitlebar = platform === 'darwin' || platform === 'win32'
 const drag = { WebkitAppRegion: 'drag' } as React.CSSProperties
