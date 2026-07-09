@@ -5,16 +5,18 @@ import icon from '../../resources/icon.png?asset'
 import { startAudioProxy, stopAudioProxy } from './audioProxy'
 import { registerEpgService } from './epgService'
 import { registerCredentialsService } from './credentialsStore'
-import { registerSettingsService } from './settingsStore'
+import { registerSettingsService, getSettings, updateSettings } from './settingsStore'
 import { initLogger, registerLogsService, logError } from './logger'
 
 initLogger()
 
 function createWindow(): void {
+  const { windowWidth, windowHeight } = getSettings()
+
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    width: windowWidth,
+    height: windowHeight,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform !== 'darwin' ? { icon } : {}),
@@ -26,6 +28,19 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
+  })
+
+  // Persist the window size (debounced) so the app reopens at the same size.
+  // Maximized/fullscreen dimensions are skipped so the remembered size stays
+  // the "normal" windowed one.
+  let resizeSaveTimer: NodeJS.Timeout | undefined
+  mainWindow.on('resize', () => {
+    clearTimeout(resizeSaveTimer)
+    resizeSaveTimer = setTimeout(() => {
+      if (mainWindow.isDestroyed() || mainWindow.isMaximized() || mainWindow.isFullScreen()) return
+      const [width, height] = mainWindow.getSize()
+      updateSettings({ windowWidth: width, windowHeight: height })
+    }, 500)
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {

@@ -10,6 +10,8 @@ type XtreamCredentials = {
 type AppSettings = {
   theme: 'light' | 'dark'
   volume: number
+  windowWidth: number
+  windowHeight: number
 }
 
 // Custom APIs for renderer

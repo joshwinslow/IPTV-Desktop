@@ -5,11 +5,15 @@ import { join } from 'path'
 export type AppSettings = {
   theme: 'light' | 'dark'
   volume: number
+  windowWidth: number
+  windowHeight: number
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   volume: 1,
+  windowWidth: 900,
+  windowHeight: 670,
 }
 
 function settingsFilePath(): string {
@@ -30,6 +34,17 @@ function loadSettings(): AppSettings {
 // calls. Exposed to the renderer via sendSync (see preload) so settings like
 // theme are available before first paint instead of flashing the default.
 let settings: AppSettings
+
+export function getSettings(): AppSettings {
+  return settings
+}
+
+// For settings owned by the main process (e.g. window size) that never go
+// through the renderer IPC path.
+export function updateSettings(partial: Partial<AppSettings>): void {
+  settings = { ...settings, ...partial }
+  void fs.writeFile(settingsFilePath(), JSON.stringify(settings))
+}
 
 export function registerSettingsService(): void {
   settings = loadSettings()
