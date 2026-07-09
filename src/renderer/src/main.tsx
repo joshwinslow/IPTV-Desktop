@@ -3,7 +3,12 @@ import './styles/globals.css';
 
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createRouter, RouterProvider, type ErrorComponentProps } from '@tanstack/react-router';
+import {
+  createRouter,
+  RouterProvider,
+  createHashHistory,
+  type ErrorComponentProps,
+} from '@tanstack/react-router';
 import { routeTree } from './routeTree.gen';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -28,6 +33,11 @@ const router = createRouter({
   scrollRestoration: true,
   defaultStructuralSharing: true,
   defaultErrorComponent: RouteErrorFallback,
+  // Browser history reads window.location, but the packaged app loads via
+  // file://.../index.html - the router sees that absolute path instead of
+  // "/" and can't match any route. Hash history sidesteps this since it
+  // never depends on the outer file/http URL.
+  history: createHashHistory(),
 })
 
 const queryClient = new QueryClient()
