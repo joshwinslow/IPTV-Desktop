@@ -35,14 +35,22 @@ function loadSettings(): AppSettings {
 // theme are available before first paint instead of flashing the default.
 let settings: AppSettings
 
+type SettingsChangeListener = (changed: Partial<AppSettings>) => void
+const changeListeners: SettingsChangeListener[] = []
+
+// Fires on every settings update (from main or the renderer IPC path) with
+// just the changed keys, so e.g. window chrome can follow the theme.
+export function onSettingsChange(listener: SettingsChangeListener): void {
+  changeListeners.push(listener)
+}
+
 export function getSettings(): AppSettings {
   return settings
 }
 
-// For settings owned by the main process (e.g. window size) that never go
-// through the renderer IPC path.
 export function updateSettings(partial: Partial<AppSettings>): void {
   settings = { ...settings, ...partial }
+  for (const listener of changeListeners) listener(partial)
   void fs.writeFile(settingsFilePath(), JSON.stringify(settings))
 }
 
@@ -53,8 +61,7 @@ export function registerSettingsService(): void {
     event.returnValue = settings
   })
 
-  ipcMain.handle('settings:set', async (_event, partial: Partial<AppSettings>) => {
-    settings = { ...settings, ...partial }
-    await fs.writeFile(settingsFilePath(), JSON.stringify(settings))
+  ipcMain.handle('settings:set', (_event, partial: Partial<AppSettings>) => {
+    updateSettings(partial)
   })
 }

@@ -1,17 +1,31 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { startAudioProxy, stopAudioProxy } from './audioProxy'
 import { registerEpgService } from './epgService'
 import { registerCredentialsService } from './credentialsStore'
-import { registerSettingsService, getSettings, updateSettings } from './settingsStore'
+import {
+  registerSettingsService,
+  getSettings,
+  updateSettings,
+  onSettingsChange
+} from './settingsStore'
 import { initLogger, registerLogsService, logError } from './logger'
 
 initLogger()
 
+// Mirrors the renderer theme tokens in globals.css: `titlebar`/`symbol` are
+// --sidebar/--foreground (the header colors), `background` is --background.
+// Keep in sync if those change.
+const THEME_COLORS = {
+  light: { titlebar: '#f8f9fa', symbol: '#191c1d', background: '#f8f9fa' },
+  dark: { titlebar: '#1a1a1a', symbol: '#e4e6e7', background: '#121212' }
+} as const
+
 function createWindow(): void {
-  const { windowWidth, windowHeight } = getSettings()
+  const { windowWidth, windowHeight, theme } = getSettings()
+  const colors = THEME_COLORS[theme]
 
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -19,6 +33,21 @@ function createWindow(): void {
     height: windowHeight,
     show: false,
     autoHideMenuBar: true,
+    backgroundColor: colors.background,
+    // Hide the native titlebar and let the renderer draw a slim 32px strip
+    // in its place (see Layout.tsx) so the bar's color always matches the
+    // app header's theme. macOS keeps its traffic lights (centered in the
+    // strip), Windows gets a color-matched controls overlay of the same
+    // height. Linux keeps its native frame since it has no controls overlay.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hidden' as const, trafficLightPosition: { x: 14, y: 10 } }
+      : {}),
+    ...(process.platform === 'win32'
+      ? {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: { color: colors.titlebar, symbolColor: colors.symbol, height: 32 }
+        }
+      : {}),
     ...(process.platform !== 'darwin' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -88,6 +117,21 @@ app.whenReady().then(async () => {
   registerCredentialsService()
   registerSettingsService()
   registerLogsService()
+
+  // Keep the native window chrome (titlebar overlay, dialogs, menus) in sync
+  // with the app theme, both at startup and when the user toggles it.
+  nativeTheme.themeSource = getSettings().theme
+  onSettingsChange(({ theme }) => {
+    if (!theme) return
+    nativeTheme.themeSource = theme
+    const colors = THEME_COLORS[theme]
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.setBackgroundColor(colors.background)
+      if (process.platform === 'win32') {
+        win.setTitleBarOverlay({ color: colors.titlebar, symbolColor: colors.symbol })
+      }
+    }
+  })
 
   createWindow()
 
