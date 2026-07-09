@@ -1,5 +1,5 @@
-appId: com.electron.app
-productName: iptv-desktop
+appId: com.joshwinslow.iptvdesktop
+productName: IPTV Desktop
 directories:
   buildResources: build
 files:

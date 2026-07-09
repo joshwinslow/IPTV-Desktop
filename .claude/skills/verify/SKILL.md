@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Build, launch, and drive the Lumina IPTV Electron app to verify UI changes end-to-end via CDP + playwright-core
+description: Build, launch, and drive the IPTV Desktop Electron app to verify UI changes end-to-end via CDP + playwright-core
 ---
 
 # Verifying changes in the running app
@@ -26,7 +26,7 @@ const browser = await chromium.connectOverCDP('http://localhost:9222')
 // find page whose url starts with http://localhost:517 — retry in a loop, pages appear late
 ```
 
-- **Seed credentials at the start of every drive script** (they are lost if Electron is killed before flushing localStorage): keys `lumina-server-url` / `lumina-username` / `lumina-password`, then `page.reload()`. Test creds: server `https://provider.example/`, user `REDACTED-USERNAME`, pass `REDACTED-PASSWORD`.
+- **Seed credentials at the start of every drive script** (they are lost if Electron is killed before flushing localStorage): keys `iptv-desktop-server-url` / `iptv-desktop-username` / `iptv-desktop-password`, then `page.reload()`. Test creds: server `https://provider.example/`, user `REDACTED-USERNAME`, pass `REDACTED-PASSWORD`.
 - **End the script with `process.exit(0)`** (or `browser.close()`), otherwise the CDP connection keeps node alive forever.
 - Navigate by dispatching `new MouseEvent('click', { bubbles: true })` via `page.evaluate` — viewport clicks fail on auto-scrolled content.
 - Live TV → first category card → guide. Wait for `.epg-scrollbar`, then for `.animate-pulse` skeletons to disappear (provider API can take 10–60s).

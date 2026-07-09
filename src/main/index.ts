@@ -4,6 +4,11 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { startAudioProxy, stopAudioProxy } from './audioProxy'
 import { registerEpgService } from './epgService'
+import { registerCredentialsService } from './credentialsStore'
+import { registerSettingsService } from './settingsStore'
+import { initLogger, registerLogsService, logError } from './logger'
+
+initLogger()
 
 function createWindow(): void {
   // Create the browser window.
@@ -12,7 +17,7 @@ function createWindow(): void {
     height: 670,
     show: false,
     autoHideMenuBar: true,
-    ...(process.platform === 'linux' ? { icon } : {}),
+    ...(process.platform !== 'darwin' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false
@@ -26,6 +31,10 @@ function createWindow(): void {
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
+  })
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    logError(`Renderer process gone: ${details.reason}`)
   })
 
   // HMR for renderer base on electron-vite cli.
@@ -42,7 +51,7 @@ function createWindow(): void {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(async () => {
   // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId('com.joshwinslow.iptvdesktop')
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
@@ -61,6 +70,9 @@ app.whenReady().then(async () => {
   })
 
   registerEpgService()
+  registerCredentialsService()
+  registerSettingsService()
+  registerLogsService()
 
   createWindow()
 

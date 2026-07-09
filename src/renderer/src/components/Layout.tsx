@@ -7,27 +7,17 @@ const SIDEBAR_WIDTH = 260
 
 export default function Layout(): React.JSX.Element {
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const [isDark, setIsDark] = useState(() => {
-    return localStorage.getItem('lumina-theme') === 'dark'
-  })
+  const [isDark, setIsDark] = useState(() => window.api.initialSettings.theme === 'dark')
 
   useEffect(() => {
     const root = document.documentElement
     if (isDark) {
       root.classList.add('dark')
-      localStorage.setItem('lumina-theme', 'dark')
     } else {
       root.classList.remove('dark')
-      localStorage.setItem('lumina-theme', 'light')
     }
+    window.api.updateSettings({ theme: isDark ? 'dark' : 'light' })
   }, [isDark])
-
-  // Apply saved theme on mount before first render
-  useEffect(() => {
-    if (localStorage.getItem('lumina-theme') === 'dark') {
-      document.documentElement.classList.add('dark')
-    }
-  }, [])
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
@@ -58,7 +48,7 @@ export default function Layout(): React.JSX.Element {
               <Menu size={20} />
             </button>
             <span className="text-lg font-semibold tracking-tight text-primary select-none">
-              Lumina
+              IPTV Desktop
             </span>
           </div>
 

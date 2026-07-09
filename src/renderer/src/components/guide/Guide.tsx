@@ -347,4 +347,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
   )
 }
 
-export default EPGViewer
+// Memoized so resizing the split (PlayerGuideSplit re-rendering on every
+// drag frame) doesn't re-render this large, unvirtualized grid unless its
+// own props actually change.
+export default React.memo(EPGViewer)

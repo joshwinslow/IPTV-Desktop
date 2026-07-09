@@ -1,10 +1,9 @@
 {
   "name": "iptv-desktop",
-  "version": "1.0.0",
-  "description": "An Electron application with React and TypeScript",
+  "version": "0.1.0",
+  "description": "A desktop IPTV player for Xtream Codes providers, with live channel browsing, an EPG guide, and HLS playback.",
   "main": "./out/main/index.js",
-  "author": "example.com",
-  "homepage": "https://electron-vite.org",
+  "author": "Josh Winslow",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",

@@ -1,6 +1,14 @@
-const LS_SERVER_URL = 'lumina-server-url'
-const LS_USERNAME = 'lumina-username'
-const LS_PASSWORD = 'lumina-password'
+// Legacy plaintext keys, kept only so any credentials saved before the move
+// to safeStorage-backed IPC persistence can be migrated on first read.
+const LS_SERVER_URL = 'iptv-desktop-server-url'
+const LS_USERNAME = 'iptv-desktop-username'
+const LS_PASSWORD = 'iptv-desktop-password'
+
+export type XtreamCredentials = {
+  baseUrl: string
+  username: string
+  password: string
+}
 
 export class NoCredentialsError extends Error {
   constructor() {
@@ -9,22 +17,65 @@ export class NoCredentialsError extends Error {
   }
 }
 
-function getCredentials(): { baseUrl: string; username: string; password: string } {
+// Credentials live encrypted on disk (main process, via safeStorage) and are
+// cached here in memory for the session after the first IPC round trip.
+let cachedCredentials: XtreamCredentials | null | undefined = undefined
+
+function migrateLegacyLocalStorageCredentials(): XtreamCredentials | null {
   const baseUrl = localStorage.getItem(LS_SERVER_URL)
   const username = localStorage.getItem(LS_USERNAME)
   const password = localStorage.getItem(LS_PASSWORD)
+  if (!baseUrl || !username || !password) return null
 
-  if (!baseUrl || !username || !password) {
+  localStorage.removeItem(LS_SERVER_URL)
+  localStorage.removeItem(LS_USERNAME)
+  localStorage.removeItem(LS_PASSWORD)
+  return { baseUrl, username, password }
+}
+
+export async function loadCredentials(): Promise<XtreamCredentials | null> {
+  let creds = await window.api.getCredentials()
+  if (!creds) {
+    const legacy = migrateLegacyLocalStorageCredentials()
+    if (legacy) {
+      await window.api.saveCredentials(legacy)
+      creds = legacy
+    }
+  }
+  cachedCredentials = creds
+  return creds
+}
+
+export async function saveCredentials(creds: XtreamCredentials): Promise<void> {
+  const trimmed: XtreamCredentials = {
+    baseUrl: creds.baseUrl.trim(),
+    username: creds.username.trim(),
+    password: creds.password.trim(),
+  }
+  await window.api.saveCredentials(trimmed)
+  cachedCredentials = trimmed
+}
+
+export async function clearCredentials(): Promise<void> {
+  await window.api.clearCredentials()
+  cachedCredentials = null
+}
+
+async function getCredentials(): Promise<XtreamCredentials> {
+  if (cachedCredentials === undefined) {
+    cachedCredentials = await loadCredentials()
+  }
+  if (!cachedCredentials) {
     throw new NoCredentialsError()
   }
 
   // Strip trailing slashes so `${baseUrl}/player_api.php` never produces `//`,
   // which the server 404s without CORS headers
-  return { baseUrl: baseUrl.replace(/\/+$/, ''), username, password }
+  return { ...cachedCredentials, baseUrl: cachedCredentials.baseUrl.replace(/\/+$/, '') }
 }
 
-function buildApiUrl(action: string, extra?: Record<string, string>): string {
-  const { baseUrl, username, password } = getCredentials()
+async function buildApiUrl(action: string, extra?: Record<string, string>): Promise<string> {
+  const { baseUrl, username, password } = await getCredentials()
   const url = new URL(`${baseUrl}/player_api.php`)
   url.searchParams.set('username', username)
   url.searchParams.set('password', password)
@@ -43,7 +94,7 @@ export type Category = {
 }
 
 export const getAllCategories = async (): Promise<Array<Category>> => {
-  const url = buildApiUrl('get_live_categories')
+  const url = await buildApiUrl('get_live_categories')
   const response = await fetch(url, { method: 'GET' })
   if (!response.ok) throw new Error('Unable to fetch all categories')
   return response.json() as Promise<Array<Category>>
@@ -66,7 +117,7 @@ export type Stream = {
 }
 
 export const getStreamsByCategory = async (categoryId: string): Promise<Array<Stream>> => {
-  const url = buildApiUrl('get_live_streams', { category_id: categoryId })
+  const url = await buildApiUrl('get_live_streams', { category_id: categoryId })
   const response = await fetch(url, { method: 'GET' })
   if (!response.ok) throw new Error(`Unable to fetch streams for category ${categoryId}`)
   return response.json() as Promise<Array<Stream>>
@@ -95,7 +146,7 @@ export type ElectonicProgramGuide = {
 export const getBulkElectronicProgramGuide = async (
   channelIds: string[],
 ): Promise<Record<string, Array<ElectonicProgramGuide>>> => {
-  const { baseUrl, username, password } = getCredentials()
+  const { baseUrl, username, password } = await getCredentials()
   const byChannel = await window.api.getEpgPrograms({ baseUrl, username, password, channelIds })
 
   const now = Date.now() / 1000
@@ -121,7 +172,7 @@ export const getBulkElectronicProgramGuide = async (
   return result
 }
 
-export function getStreamUrl(streamId: number): string {
-  const { baseUrl, username, password } = getCredentials()
+export async function getStreamUrl(streamId: number): Promise<string> {
+  const { baseUrl, username, password } = await getCredentials()
   return `${baseUrl}/live/${username}/${password}/${streamId}.m3u8`
 }

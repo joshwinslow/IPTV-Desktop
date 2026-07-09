@@ -1,15 +1,39 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
+type XtreamCredentials = {
+  baseUrl: string
+  username: string
+  password: string
+}
+
+type AppSettings = {
+  theme: 'light' | 'dark'
+  volume: number
+}
+
 // Custom APIs for renderer
 const api = {
   audioProxyPort: ipcRenderer.sendSync('audio-proxy-port') as number,
+  // Read synchronously at preload time so settings like theme are available
+  // before the renderer's first paint instead of flashing the default.
+  initialSettings: ipcRenderer.sendSync('settings:get-sync') as AppSettings,
+  updateSettings: (partial: Partial<AppSettings>): Promise<void> =>
+    ipcRenderer.invoke('settings:set', partial),
   getEpgPrograms: (request: {
     baseUrl: string
     username: string
     password: string
     channelIds: string[]
-  }) => ipcRenderer.invoke('epg:get-programs', request)
+  }) => ipcRenderer.invoke('epg:get-programs', request),
+  getCredentials: (): Promise<XtreamCredentials | null> => ipcRenderer.invoke('credentials:get'),
+  saveCredentials: (creds: XtreamCredentials): Promise<void> =>
+    ipcRenderer.invoke('credentials:save', creds),
+  clearCredentials: (): Promise<void> => ipcRenderer.invoke('credentials:clear'),
+  reportRendererError: (message: string, stack?: string): Promise<void> =>
+    ipcRenderer.invoke('logs:report-renderer-error', { message, stack }),
+  openLogsFolder: (): Promise<void> => ipcRenderer.invoke('logs:open-folder'),
+  getLogFilePath: (): Promise<string> => ipcRenderer.invoke('logs:get-path')
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

@@ -43,10 +43,17 @@ export default function PlayerGuideSplit({ streams }: Props): React.JSX.Element 
     document.body.style.cursor = 'row-resize'
     document.body.style.userSelect = 'none'
 
-    const onMove = (ev: PointerEvent): void => {
+    // Raw pointermove can fire far more often than the display refreshes
+    // (especially on high-poll-rate mice); only the latest position matters,
+    // so coalesce into at most one state update per animation frame.
+    let latestClientY = e.clientY
+    let rafId: number | null = null
+
+    const applyFrame = (): void => {
+      rafId = null
       const rect = containerRef.current?.getBoundingClientRect()
       if (!rect) return
-      const raw = (rect.bottom - ev.clientY) / rect.height
+      const raw = (rect.bottom - latestClientY) / rect.height
       if (raw < COLLAPSE_THRESHOLD) {
         setCollapsed(true)
       } else {
@@ -54,10 +61,21 @@ export default function PlayerGuideSplit({ streams }: Props): React.JSX.Element 
         setGuideFrac(Math.min(GUIDE_MAX, Math.max(GUIDE_MIN, raw)))
       }
     }
+
+    const onMove = (ev: PointerEvent): void => {
+      latestClientY = ev.clientY
+      if (rafId === null) {
+        rafId = requestAnimationFrame(applyFrame)
+      }
+    }
     const onUp = (ev: PointerEvent): void => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId)
+        rafId = null
+      }
       if (containerRef.current?.hasPointerCapture(ev.pointerId)) {
         containerRef.current.releasePointerCapture(ev.pointerId)
       }
@@ -69,36 +87,40 @@ export default function PlayerGuideSplit({ streams }: Props): React.JSX.Element 
     window.addEventListener('pointercancel', onUp)
   }, [])
 
-  if (selectedStream === null) {
-    return (
-      <div className="h-full">
-        <Guide streams={streams} setStream={setSelectedStream} />
-      </div>
-    )
-  }
+  // `<Guide>` renders a large, unvirtualized DOM tree, so it stays mounted
+  // continuously here — only its wrapping container's class/style change
+  // between the three layouts (full-height, resizable split, collapsed).
+  // Branching into structurally different JSX trees per state used to force
+  // React to unmount and rebuild the whole grid on every player open/close.
+  const showPlayer = selectedStream !== null
+  const guideHidden = showPlayer && collapsed
 
   return (
     <div ref={containerRef} className="h-full flex flex-col overflow-hidden">
-      <div className="flex-1 min-h-0">
-        <StreamPlayer
-          key={selectedStream}
-          streamId={selectedStream}
-          streamName={streams.find((s) => s.stream_id === selectedStream)?.name}
-          onClose={closePlayer}
-        />
-      </div>
+      {showPlayer && (
+        <>
+          <div className="flex-1 min-h-0">
+            <StreamPlayer
+              key={selectedStream}
+              streamId={selectedStream}
+              streamName={streams.find((s) => s.stream_id === selectedStream)?.name}
+              onClose={closePlayer}
+            />
+          </div>
 
-      <div
-        onPointerDown={startDrag}
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize guide"
-        className="flex-shrink-0 h-2 flex items-center justify-center cursor-row-resize select-none touch-none bg-surface-container-high hover:bg-surface-container-highest transition-colors"
-      >
-        <div className="w-10 h-1 rounded-full bg-on-surface-variant/40" />
-      </div>
+          <div
+            onPointerDown={startDrag}
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize guide"
+            className="flex-shrink-0 h-2 flex items-center justify-center cursor-row-resize select-none touch-none bg-surface-container-high hover:bg-surface-container-highest transition-colors"
+          >
+            <div className="w-10 h-1 rounded-full bg-on-surface-variant/40" />
+          </div>
+        </>
+      )}
 
-      {collapsed ? (
+      {guideHidden && (
         <button
           onClick={restoreGuide}
           aria-label="Show guide"
@@ -110,11 +132,14 @@ export default function PlayerGuideSplit({ streams }: Props): React.JSX.Element 
             <span className="text-[13px] font-bold tracking-[0.05em] uppercase">Guide</span>
           </div>
         </button>
-      ) : (
-        <div className="flex-shrink-0 min-h-0" style={{ height: `${guideFrac * 100}%` }}>
-          <Guide streams={streams} setStream={setSelectedStream} />
-        </div>
       )}
+
+      <div
+        className={guideHidden ? 'hidden' : showPlayer ? 'flex-shrink-0 min-h-0' : 'flex-1 min-h-0'}
+        style={showPlayer && !collapsed ? { height: `${guideFrac * 100}%` } : undefined}
+      >
+        <Guide streams={streams} setStream={setSelectedStream} />
+      </div>
     </div>
   )
 }

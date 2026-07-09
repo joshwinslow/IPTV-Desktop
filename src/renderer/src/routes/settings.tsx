@@ -1,24 +1,35 @@
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Save, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-
-const LS_SERVER_URL = 'lumina-server-url'
-const LS_USERNAME = 'lumina-username'
-const LS_PASSWORD = 'lumina-password'
+import { loadCredentials, saveCredentials, clearCredentials } from '@renderer/api/xtream-service'
 
 export const Route = createFileRoute('/settings')({
   component: SettingsPage,
 })
 
 function SettingsPage() {
-  const [serverUrl, setServerUrl] = useState(() => localStorage.getItem(LS_SERVER_URL) ?? '')
-  const [username, setUsername] = useState(() => localStorage.getItem(LS_USERNAME) ?? '')
-  const [password, setPassword] = useState(() => localStorage.getItem(LS_PASSWORD) ?? '')
+  const [serverUrl, setServerUrl] = useState('')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    loadCredentials().then((creds) => {
+      if (cancelled || !creds) return
+      setServerUrl(creds.baseUrl)
+      setUsername(creds.username)
+      setPassword(creds.password)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const validate = () => {
     const e: Record<string, string> = {}
@@ -35,29 +46,31 @@ function SettingsPage() {
     return e
   }
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
     const errs = validate()
     if (Object.keys(errs).length) {
       setErrors(errs)
       return
     }
-    localStorage.setItem(LS_SERVER_URL, serverUrl.trim())
-    localStorage.setItem(LS_USERNAME, username.trim())
-    localStorage.setItem(LS_PASSWORD, password.trim())
-    setErrors({})
-    setSaved(true)
-    setTimeout(() => setSaved(false), 3000)
+    try {
+      await saveCredentials({ baseUrl: serverUrl, username, password })
+      setErrors({})
+      setSaveError(null)
+      setSaved(true)
+      setTimeout(() => setSaved(false), 3000)
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Unable to save credentials')
+    }
   }
 
-  const handleReset = () => {
+  const handleReset = async () => {
     setServerUrl('')
     setUsername('')
     setPassword('')
     setErrors({})
-    localStorage.removeItem(LS_SERVER_URL)
-    localStorage.removeItem(LS_USERNAME)
-    localStorage.removeItem(LS_PASSWORD)
+    setSaveError(null)
+    await clearCredentials()
   }
 
   return (
@@ -67,7 +80,7 @@ function SettingsPage() {
         <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Settings' }]} />
       </div>
 
-      <div className="max-w-2xl">
+      <div className="max-w-2xl mx-auto">
         <div className="mb-10">
           <h1 className="text-[24px] font-semibold leading-8 tracking-tight text-foreground mb-2">
             Application Settings
@@ -169,6 +182,7 @@ function SettingsPage() {
 
             {/* Actions */}
             <div className="pt-6 border-t border-outline-variant flex justify-end items-center gap-4">
+              {saveError && <span className="text-[13px] text-destructive">{saveError}</span>}
               {saved && (
                 <span className="text-[13px] text-primary font-medium animate-in fade-in">
                   Saved successfully

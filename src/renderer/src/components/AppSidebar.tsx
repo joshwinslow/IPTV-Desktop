@@ -45,14 +45,6 @@ export default function AppSidebar(): React.JSX.Element {
 
   return (
     <div className="flex flex-col h-full py-4">
-      {/* Branding */}
-      <div className="px-6 mb-8">
-        <h1 className="text-[18px] font-semibold leading-6 tracking-tight text-primary">
-          EPG Premium
-        </h1>
-        <p className="text-[13px] text-on-surface-variant mt-0.5">Media Dashboard</p>
-      </div>
-
       {/* Main nav */}
       <nav className="flex-1 flex flex-col gap-0.5 px-3">
         {mainNavItems.map((item) => (

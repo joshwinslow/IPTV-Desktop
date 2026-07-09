@@ -16,7 +16,7 @@ function HomePage(): React.JSX.Element {
 
       <div className="mb-8">
         <h2 className="text-[24px] font-semibold leading-8 tracking-tight text-foreground mb-2">
-          Welcome to Lumina
+          Welcome to IPTV Desktop
         </h2>
         <p className="text-[14px] text-on-surface-variant max-w-2xl">
           Your media dashboard. Jump into Live TV to browse channels, or check back soon for more.

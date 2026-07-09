@@ -21,6 +21,21 @@ function proxiedUrl(url: string): string {
   return `http://127.0.0.1:${window.api.audioProxyPort}/stream?src=${encodeURIComponent(url)}`
 }
 
+// `<StreamPlayer>` remounts on every channel switch (see the `key={selectedStream}`
+// in PlayerGuideSplit), which would otherwise reset the native <video> volume
+// back to full each time. Kept as a module-level value seeded from the last
+// persisted setting so it survives both stream switches and app relaunches.
+let sessionVolume = window.api.initialSettings.volume
+let persistVolumeTimer: ReturnType<typeof setTimeout> | null = null
+
+function rememberVolume(volume: number): void {
+  sessionVolume = volume
+  if (persistVolumeTimer) clearTimeout(persistVolumeTimer)
+  persistVolumeTimer = setTimeout(() => {
+    window.api.updateSettings({ volume })
+  }, 300)
+}
+
 export default function StreamPlayer({ streamId, streamName, onClose }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [useProxy, setUseProxy] = useState(() => dolbyStreams.has(streamId))
@@ -28,61 +43,82 @@ export default function StreamPlayer({ streamId, streamName, onClose }: Props): 
 
   // Ref callback with cleanup (React 19): re-runs whenever streamId/useProxy
   // change, tearing down the previous hls instance before attaching the new one
+  // Ref callbacks must return their cleanup synchronously, but the stream URL
+  // now requires an IPC round trip to decrypt credentials - so the async
+  // attach work runs in an IIFE guarded by `cancelled`, and the synchronous
+  // cleanup tears down whatever that IIFE managed to set up before it ran.
   const attachVideo = useCallback(
     (video: HTMLVideoElement | null) => {
       if (!video) return undefined
 
-      const url = getStreamUrl(streamId)
+      video.volume = sessionVolume
+      const onVolumeChange = (): void => rememberVolume(video.volume)
+      video.addEventListener('volumechange', onVolumeChange)
 
-      if (useProxy) {
-        video.src = proxiedUrl(url)
-        video.play().catch(() => {})
-        return () => {
-          video.removeAttribute('src')
-          video.load()
+      let cancelled = false
+      let hls: Hls | null = null
+
+      ;(async () => {
+        let url: string
+        try {
+          url = await getStreamUrl(streamId)
+        } catch {
+          if (!cancelled) setError('Unable to play this stream. It may be offline or unavailable.')
+          return
         }
-      }
+        if (cancelled) return
 
-      if (Hls.isSupported()) {
-        const hls = new Hls()
-        hls.loadSource(url)
-        hls.attachMedia(video)
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (useProxy) {
+          video.src = proxiedUrl(url)
           video.play().catch(() => {})
-        })
-        hls.on(Hls.Events.BUFFER_CODECS, (_event, data) => {
-          // The demuxed stream produced no decodable audio track — the codec
-          // detection lives here rather than on ERROR because AC-3 is dropped
-          // without any error event
-          if (!data.audio && hls.audioTracks.length === 0) {
-            dolbyStreams.add(streamId)
-            setPlaying(false)
-            setUseProxy(true)
-          }
-        })
-        hls.on(Hls.Events.ERROR, (_event, data) => {
-          if (!data.fatal) return
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            hls.recoverMediaError()
-          } else {
-            setError('Unable to play this stream. It may be offline or unavailable.')
-            hls.destroy()
-          }
-        })
-        return () => hls.destroy()
-      }
-
-      // Safari-style built-in HLS support, in case MSE is unavailable
-      if (video.canPlayType('application/vnd.apple.mpegurl')) {
-        video.src = url
-        return () => {
-          video.removeAttribute('src')
-          video.load()
+          return
         }
-      }
 
-      setError('HLS playback is not supported in this environment.')
-      return undefined
+        if (Hls.isSupported()) {
+          hls = new Hls()
+          hls.loadSource(url)
+          hls.attachMedia(video)
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            video.play().catch(() => {})
+          })
+          hls.on(Hls.Events.BUFFER_CODECS, (_event, data) => {
+            // The demuxed stream produced no decodable audio track — the codec
+            // detection lives here rather than on ERROR because AC-3 is dropped
+            // without any error event
+            if (!data.audio && hls!.audioTracks.length === 0) {
+              dolbyStreams.add(streamId)
+              setPlaying(false)
+              setUseProxy(true)
+            }
+          })
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (!data.fatal) return
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+              hls!.recoverMediaError()
+            } else {
+              setError('Unable to play this stream. It may be offline or unavailable.')
+              hls!.destroy()
+            }
+          })
+          return
+        }
+
+        // Safari-style built-in HLS support, in case MSE is unavailable
+        if (video.canPlayType('application/vnd.apple.mpegurl')) {
+          video.src = url
+          return
+        }
+
+        setError('HLS playback is not supported in this environment.')
+      })()
+
+      return () => {
+        cancelled = true
+        video.removeEventListener('volumechange', onVolumeChange)
+        hls?.destroy()
+        video.removeAttribute('src')
+        video.load()
+      }
     },
     [streamId, useProxy]
   )

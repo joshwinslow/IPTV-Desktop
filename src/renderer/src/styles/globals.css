@@ -4,7 +4,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Lumina EPG — light mode */
+  /* IPTV Desktop — light mode */
   --background: #f8f9fa;
   --foreground: #191c1d;
   --card: #ffffff;
@@ -26,7 +26,7 @@
   --ring: #0058be;
   --radius: 0.25rem;
 
-  /* Lumina-specific surface tokens */
+  /* IPTV Desktop-specific surface tokens */
   --surface-bright: #f8f9fa;
   --surface-container-lowest: #ffffff;
   --surface-container-low: #f3f4f5;
@@ -120,7 +120,7 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Lumina surface colors */
+  /* IPTV Desktop surface colors */
   --color-surface-bright: var(--surface-bright);
   --color-surface-container-lowest: var(--surface-container-lowest);
   --color-surface-container-low: var(--surface-container-low);
