@@ -13,11 +13,12 @@ const COLLAPSE_THRESHOLD = GUIDE_MIN - 0.125
 
 type Props = {
   streams: Stream[]
+  initialStreamId?: number | null
 }
 
-export default function PlayerGuideSplit({ streams }: Props): React.JSX.Element {
+export default function PlayerGuideSplit({ streams, initialStreamId }: Props): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
-  const [selectedStream, setSelectedStream] = useState<number | null>(null)
+  const [selectedStream, setSelectedStream] = useState<number | null>(initialStreamId ?? null)
   const [guideFrac, setGuideFrac] = useState(GUIDE_MAX)
   const [collapsed, setCollapsed] = useState(false)
 

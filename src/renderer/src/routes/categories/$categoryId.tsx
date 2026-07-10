@@ -34,6 +34,7 @@ function NoCredentials(): React.JSX.Element {
 
 const RouteComponent = (): React.JSX.Element => {
   const data = Route.useLoaderData()
+  const { openStream } = Route.useSearch()
 
   if ('noCredentials' in data) return <NoCredentials />
 
@@ -53,14 +54,20 @@ const RouteComponent = (): React.JSX.Element => {
       </div>
 
       <div className="flex-1 min-h-0">
-        <PlayerGuideSplit streams={streams} />
+        <PlayerGuideSplit streams={streams} initialStreamId={openStream ?? null} />
       </div>
     </div>
   )
 }
 
+type SearchParams = { openStream?: number }
+
 export const Route = createFileRoute('/categories/$categoryId')({
   component: RouteComponent,
+  validateSearch: (search: Record<string, unknown>): SearchParams => ({
+    openStream:
+      search.openStream === undefined ? undefined : Number(search.openStream as string | number),
+  }),
   loader: async ({ params }): Promise<LoaderResult> => {
     try {
       const [streams, categories] = await Promise.all([

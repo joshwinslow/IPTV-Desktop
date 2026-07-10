@@ -2,8 +2,15 @@ import React, { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRe
 import { useQuery } from '@tanstack/react-query'
 import { getBulkElectronicProgramGuide, type ElectonicProgramGuide, type Stream } from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
-import { Clock } from 'lucide-react'
+import { Clock, Star } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from '@renderer/components/ui/context-menu'
+import { toggleFavoriteStream, useFavoriteStreams } from '@renderer/lib/favorites'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -129,6 +136,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
   const gridRef = useRef<HTMLDivElement>(null)
   const hscrollRef = useRef<HTMLDivElement>(null)
   const vscrollRef = useRef<HTMLDivElement>(null)
+  const favorites = useFavoriteStreams()
 
   const channelIds = useMemo(
     () => [...new Set(streams.map((s) => s.epg_channel_id).filter(Boolean))].sort(),
@@ -263,32 +271,56 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
               className="sticky left-0 z-20 flex-shrink-0 bg-background border-r border-outline-variant"
               style={{ width: CHANNEL_COL_WIDTH }}
             >
-              {streams.map((stream) => (
-                <div
-                  key={stream.stream_id}
-                  className="border-b border-outline-variant flex items-center gap-3 px-4"
-                  style={{ height: ROW_HEIGHT }}
-                  title={stream.name}
-                >
-                  {stream.stream_icon ? (
-                    <img
-                      src={stream.stream_icon}
-                      alt=""
-                      className="w-8 h-8 rounded object-contain flex-shrink-0 bg-muted"
-                      onError={(e) => {
-                        ;(e.currentTarget as HTMLImageElement).style.display = 'none'
-                      }}
-                    />
-                  ) : (
-                    <div className="w-8 h-8 rounded bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
-                      {stream.name.slice(0, 3)}
-                    </div>
-                  )}
-                  <span className="text-[13px] font-medium line-clamp-2 text-foreground leading-tight">
-                    {stream.name}
-                  </span>
-                </div>
-              ))}
+              {streams.map((stream) => {
+                const favorited = favorites.some((f) => f.streamId === stream.stream_id)
+                return (
+                  <ContextMenu key={stream.stream_id}>
+                    <ContextMenuTrigger asChild>
+                      <div
+                        className="border-b border-outline-variant flex items-center gap-3 px-4 cursor-context-menu"
+                        style={{ height: ROW_HEIGHT }}
+                        title={stream.name}
+                      >
+                        {stream.stream_icon ? (
+                          <img
+                            src={stream.stream_icon}
+                            alt=""
+                            className="w-8 h-8 rounded object-contain flex-shrink-0 bg-muted"
+                            onError={(e) => {
+                              ;(e.currentTarget as HTMLImageElement).style.display = 'none'
+                            }}
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
+                            {stream.name.slice(0, 3)}
+                          </div>
+                        )}
+                        <span className="flex-1 min-w-0 text-[13px] font-medium line-clamp-2 text-foreground leading-tight">
+                          {stream.name}
+                        </span>
+                        {favorited && (
+                          <Star size={14} className="flex-shrink-0 fill-yellow-400 text-yellow-400" />
+                        )}
+                      </div>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent>
+                      <ContextMenuItem
+                        onClick={() =>
+                          toggleFavoriteStream({
+                            streamId: stream.stream_id,
+                            streamName: stream.name,
+                            streamIcon: stream.stream_icon,
+                            categoryId: stream.category_id,
+                          })
+                        }
+                      >
+                        <Star className={favorited ? 'fill-yellow-400 text-yellow-400' : ''} />
+                        {favorited ? 'Remove from Favorites' : 'Add to Favorites'}
+                      </ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
+                )
+              })}
             </div>
 
             {/* Program grid */}
