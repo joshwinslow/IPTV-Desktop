@@ -148,7 +148,6 @@ export type ElectonicProgramGuide = {
   description: string
   start_timestamp: number
   stop_timestamp: number
-  now_playing: number
   has_archive: number
   start_date: Date
   end_date: Date
@@ -192,7 +191,9 @@ export const getBulkElectronicProgramGuide = async (
     windowEnd
   })
 
-  const now = Date.now() / 1000
+  // "Now playing" is deliberately not computed here: the query is cached with
+  // staleTime: Infinity, so anything time-derived would freeze at fetch time.
+  // The guide derives it from the timestamps against a ticking clock.
   const result: Record<string, Array<ElectonicProgramGuide>> = {}
   for (const [channelId, programs] of Object.entries(byChannel)) {
     result[channelId] = programs.map((p) => ({
@@ -206,7 +207,6 @@ export const getBulkElectronicProgramGuide = async (
       description: p.description,
       start_timestamp: p.start_timestamp,
       stop_timestamp: p.stop_timestamp,
-      now_playing: p.start_timestamp <= now && now < p.stop_timestamp ? 1 : 0,
       has_archive: 0,
       start_date: new Date(p.start_timestamp * 1000),
       end_date: new Date(p.stop_timestamp * 1000)

@@ -1,6 +1,7 @@
 import { getAllCategories, NoCredentialsError, type Category } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
+import { useMemo } from 'react'
 import {
   Tv,
   Trophy,
@@ -16,7 +17,7 @@ import {
   Plane,
   BookOpen,
   FlaskConical,
-  type LucideIcon,
+  type LucideIcon
 } from 'lucide-react'
 
 // ─── Icon + gradient map ─────────────────────────────────────────────────────
@@ -39,7 +40,7 @@ const KEYWORD_MAP: Array<[RegExp, CategoryStyle]> = [
   [/food|cook|kitchen/i, { icon: Utensils, gradient: 'from-yellow-600 to-yellow-800' }],
   [/travel|tour/i, { icon: Plane, gradient: 'from-sky-600 to-sky-800' }],
   [/learn|edu|school/i, { icon: BookOpen, gradient: 'from-indigo-600 to-indigo-800' }],
-  [/science|lab/i, { icon: FlaskConical, gradient: 'from-teal-600 to-teal-800' }],
+  [/science|lab/i, { icon: FlaskConical, gradient: 'from-teal-600 to-teal-800' }]
 ]
 
 const FALLBACK_GRADIENTS = [
@@ -48,7 +49,7 @@ const FALLBACK_GRADIENTS = [
   'from-zinc-600 to-zinc-800',
   'from-stone-600 to-stone-800',
   'from-neutral-600 to-neutral-800',
-  'from-gray-600 to-gray-800',
+  'from-gray-600 to-gray-800'
 ]
 
 function getCategoryStyle(name: string, index: number): CategoryStyle {
@@ -57,13 +58,13 @@ function getCategoryStyle(name: string, index: number): CategoryStyle {
   }
   return {
     icon: Tv,
-    gradient: FALLBACK_GRADIENTS[index % FALLBACK_GRADIENTS.length],
+    gradient: FALLBACK_GRADIENTS[index % FALLBACK_GRADIENTS.length]
   }
 }
 
 // ─── No-credentials prompt ────────────────────────────────────────────────────
 
-function NoCredentials() {
+function NoCredentials(): React.JSX.Element {
   const router = useRouter()
   return (
     <div className="flex flex-col items-center justify-center h-full gap-4 p-12 text-center">
@@ -84,8 +85,17 @@ function NoCredentials() {
 
 // ─── Category card ────────────────────────────────────────────────────────────
 
-function CategoryCard({ category, index }: { category: Category; index: number }) {
-  const { icon: Icon, gradient } = getCategoryStyle(category.category_name, index)
+function CategoryCard({
+  category,
+  index
+}: {
+  category: Category
+  index: number
+}): React.JSX.Element {
+  const { icon: Icon, gradient } = useMemo(
+    () => getCategoryStyle(category.category_name, index),
+    [category.category_name, index]
+  )
 
   return (
     <Link
@@ -166,5 +176,5 @@ export const Route = createFileRoute('/categories/')({
     <div className="flex items-center justify-center h-full p-12">
       <p className="text-[14px] text-on-surface-variant animate-pulse">Loading categories…</p>
     </div>
-  ),
+  )
 })

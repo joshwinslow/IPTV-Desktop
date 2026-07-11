@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronsUp } from 'lucide-react'
 import Guide from '@renderer/components/guide/Guide'
 import StreamPlayer from '@renderer/components/StreamPlayer'
@@ -96,6 +96,13 @@ export default function PlayerGuideSplit({ streams, initialStreamId }: Props): R
   const showPlayer = selectedStream !== null
   const guideHidden = showPlayer && collapsed
 
+  // Every drag frame re-renders this component; don't re-scan the stream
+  // list for the name each time.
+  const selectedStreamName = useMemo(
+    () => streams.find((s) => s.stream_id === selectedStream)?.name,
+    [streams, selectedStream]
+  )
+
   return (
     <div ref={containerRef} className="h-full flex flex-col overflow-hidden">
       {showPlayer && (
@@ -104,7 +111,7 @@ export default function PlayerGuideSplit({ streams, initialStreamId }: Props): R
             <StreamPlayer
               key={selectedStream}
               streamId={selectedStream}
-              streamName={streams.find((s) => s.stream_id === selectedStream)?.name}
+              streamName={selectedStreamName}
               onClose={closePlayer}
             />
           </div>

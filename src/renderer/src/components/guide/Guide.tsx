@@ -60,6 +60,9 @@ interface ProgramRowProps {
   isLoading: boolean
   startTimestamp: number
   endTimestamp: number
+  // Ticks once a minute in EPGViewer so the "now playing" highlight and
+  // progress bar stay live despite the EPG query being cached indefinitely.
+  nowTs: number
   totalWidth: number
   setStream: Dispatch<SetStateAction<number | null>>
 }
@@ -70,6 +73,7 @@ const ProgramRow = React.memo(function ProgramRow({
   isLoading,
   startTimestamp,
   endTimestamp,
+  nowTs,
   totalWidth,
   setStream
 }: ProgramRowProps) {
@@ -105,7 +109,7 @@ const ProgramRow = React.memo(function ProgramRow({
           2
         )
         const showDetails = width > 140
-        const isNow = program.now_playing === 1
+        const isNow = program.start_timestamp <= nowTs && nowTs < program.stop_timestamp
 
         return (
           <div
@@ -138,10 +142,9 @@ const ProgramRow = React.memo(function ProgramRow({
             </div>
             {isNow &&
               (() => {
-                const now = Date.now() / 1000
                 const pct = Math.min(
                   100,
-                  ((now - program.start_timestamp) /
+                  ((nowTs - program.start_timestamp) /
                     (program.stop_timestamp - program.start_timestamp)) *
                     100
                 )
@@ -192,70 +195,72 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
     gcTime: 60 * 60 * 1000
   })
 
-  const {
-    startTimestamp,
-    endTimestamp,
-    halfHourSlots,
-    currentOffset,
-    totalWidth,
-    programsByChannel
-  } = useMemo(() => {
-    const now = new Date()
-    const startHour = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-      now.getHours(),
-      0,
-      0
-    )
-    const startTs = Math.floor(startHour.getTime() / 1000)
-
-    // Timeline runs to the latest known stop time, but never past the
-    // display window — multi-day guide data would otherwise stretch the
-    // grid to tens of thousands of pixels of unreachable cells.
-    let maxEndTs = startTs + MIN_HOURS * 3600
-    const capTs = startTs + EPG_WINDOW_HOURS * 3600
-    for (const programs of Object.values(epgByChannel ?? {})) {
-      for (const epg of programs) {
-        if (epg.stop_timestamp > maxEndTs) maxEndTs = epg.stop_timestamp
-      }
-    }
-    if (maxEndTs > capTs) maxEndTs = capTs
-
-    const totalHalfHours = Math.ceil((maxEndTs - startTs) / 1800)
-    const endTs = startTs + totalHalfHours * 1800
-    const slots: Date[] = []
-    for (let i = 0; i < totalHalfHours; i++) {
-      slots.push(new Date(startHour.getTime() + i * 30 * 60 * 1000))
-    }
-
-    const currentTs = Math.floor(Date.now() / 1000)
-    const offset = Math.round(((currentTs - startTs) / 1800) * PX_PER_HALF_HOUR)
-
-    // Keep only programmes overlapping the timeline. The main process
-    // already windows the payload, but a cached query fetched hours ago can
-    // still hold programmes that have since ended — those would render as
-    // off-canvas DOM at negative offsets. Built here (not per render) so
-    // the arrays stay reference-stable for ProgramRow's memo.
-    const byChannel: Record<string, ElectonicProgramGuide[]> = {}
-    for (const [channelId, programs] of Object.entries(epgByChannel ?? {})) {
-      const visible = programs.filter(
-        (p) => p.stop_timestamp > startTs && p.start_timestamp < endTs
+  const { startTimestamp, endTimestamp, halfHourSlots, totalWidth, programsByChannel } =
+    useMemo(() => {
+      const now = new Date()
+      const startHour = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate(),
+        now.getHours(),
+        0,
+        0
       )
-      if (visible.length) byChannel[channelId] = visible
-    }
+      const startTs = Math.floor(startHour.getTime() / 1000)
 
-    return {
-      startTimestamp: startTs,
-      endTimestamp: endTs,
-      halfHourSlots: slots,
-      currentOffset: offset,
-      totalWidth: totalHalfHours * PX_PER_HALF_HOUR,
-      programsByChannel: byChannel
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataUpdatedAt])
+      // Timeline runs to the latest known stop time, but never past the
+      // display window — multi-day guide data would otherwise stretch the
+      // grid to tens of thousands of pixels of unreachable cells.
+      let maxEndTs = startTs + MIN_HOURS * 3600
+      const capTs = startTs + EPG_WINDOW_HOURS * 3600
+      for (const programs of Object.values(epgByChannel ?? {})) {
+        for (const epg of programs) {
+          if (epg.stop_timestamp > maxEndTs) maxEndTs = epg.stop_timestamp
+        }
+      }
+      if (maxEndTs > capTs) maxEndTs = capTs
+
+      const totalHalfHours = Math.ceil((maxEndTs - startTs) / 1800)
+      const endTs = startTs + totalHalfHours * 1800
+      const slots: Date[] = []
+      for (let i = 0; i < totalHalfHours; i++) {
+        slots.push(new Date(startHour.getTime() + i * 30 * 60 * 1000))
+      }
+
+      // Keep only programmes overlapping the timeline. The main process
+      // already windows the payload, but a cached query fetched hours ago can
+      // still hold programmes that have since ended — those would render as
+      // off-canvas DOM at negative offsets. Built here (not per render) so
+      // the arrays stay reference-stable for ProgramRow's memo.
+      const byChannel: Record<string, ElectonicProgramGuide[]> = {}
+      for (const [channelId, programs] of Object.entries(epgByChannel ?? {})) {
+        const visible = programs.filter(
+          (p) => p.stop_timestamp > startTs && p.start_timestamp < endTs
+        )
+        if (visible.length) byChannel[channelId] = visible
+      }
+
+      return {
+        startTimestamp: startTs,
+        endTimestamp: endTs,
+        halfHourSlots: slots,
+        totalWidth: totalHalfHours * PX_PER_HALF_HOUR,
+        programsByChannel: byChannel
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [dataUpdatedAt])
+
+  // The EPG query never refetches on its own (staleTime: Infinity), so any
+  // time-derived value would freeze at fetch time. A shared clock ticking
+  // once a minute keeps the now-line and "now playing" highlights moving;
+  // a minute of drift is invisible at ~6.7px per minute.
+  const [nowTs, setNowTs] = useState(() => Math.floor(Date.now() / 1000))
+  useEffect(() => {
+    const timer = setInterval(() => setNowTs(Math.floor(Date.now() / 1000)), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const currentOffset = Math.round(((nowTs - startTimestamp) / 1800) * PX_PER_HALF_HOUR)
 
   // ─── Row virtualization ────────────────────────────────────────────────────
   // Rows are fixed-height, so the visible index range falls straight out of
@@ -311,11 +316,15 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
     }
   }, [])
 
+  // Reads the clock itself rather than depending on the ticking nowTs —
+  // otherwise the mount effect below would re-fire and yank the scroll
+  // position back to now every minute.
   const jumpToNow = useCallback(() => {
     if (gridRef.current) {
-      gridRef.current.scrollLeft = Math.max(0, currentOffset - 120)
+      const offset = Math.round(((Date.now() / 1000 - startTimestamp) / 1800) * PX_PER_HALF_HOUR)
+      gridRef.current.scrollLeft = Math.max(0, offset - 120)
     }
-  }, [currentOffset])
+  }, [startTimestamp])
 
   useEffect(() => {
     const timer = setTimeout(jumpToNow, 100)
@@ -464,6 +473,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
                     isLoading={epgIsLoading}
                     startTimestamp={startTimestamp}
                     endTimestamp={endTimestamp}
+                    nowTs={nowTs}
                     totalWidth={totalWidth}
                     setStream={setStream}
                   />

@@ -9,6 +9,9 @@ const ffmpegPath = (ffmpegStatic as string).replace('app.asar', 'app.asar.unpack
 
 let server: Server | null = null
 const children = new Set<ChildProcess>()
+// Keys are full credentialed stream URLs, so bound the cache rather than let
+// it grow for the life of the process (insertion order ≈ oldest first).
+const VIDEO_CODEC_CACHE_MAX = 100
 const videoCodecCache = new Map<string, string | null>()
 
 /**
@@ -66,6 +69,9 @@ async function probeVideoCodec(url: string): Promise<string | null> {
   })
 
   videoCodecCache.set(url, codec)
+  if (videoCodecCache.size > VIDEO_CODEC_CACHE_MAX) {
+    videoCodecCache.delete(videoCodecCache.keys().next().value!)
+  }
   return codec
 }
 
