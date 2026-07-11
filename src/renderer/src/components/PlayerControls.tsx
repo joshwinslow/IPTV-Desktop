@@ -269,8 +269,9 @@ export default function PlayerControls({
         </div>
       </div>
 
-      {/* Utility cluster */}
-      <div className="flex items-center flex-shrink-0">
+      {/* Utility cluster — gap keeps hover targets apart so the volume
+          slider's expand/collapse can't flicker at a shared button edge */}
+      <div className="flex items-center gap-1 flex-shrink-0">
         <span className="flex items-center gap-1.5 px-2 text-[10px] font-bold tracking-[0.08em] text-foreground/90 select-none">
           <span className="w-1.5 h-1.5 rounded-full bg-now-line animate-pulse" />
           LIVE
@@ -372,7 +373,12 @@ export default function PlayerControls({
               video.muted = false
             }}
             aria-label="Volume"
-            className="w-0 opacity-0 group-hover/vol:w-20 group-hover/vol:opacity-100 group-hover/vol:mr-1 transition-all duration-200 accent-primary cursor-pointer"
+            // pointer-events-none while collapsed: the native thumb of a
+            // zero-width range input still overflows the box and hit-tests
+            // several px to the right, so hovering near the PiP button would
+            // open the slider, pull the thumb out from under the cursor, and
+            // flicker in a collapse/expand loop
+            className="w-0 opacity-0 pointer-events-none group-hover/vol:w-20 group-hover/vol:opacity-100 group-hover/vol:pointer-events-auto transition-all duration-200 accent-primary cursor-pointer"
           />
         </div>
 
