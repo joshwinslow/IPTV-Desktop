@@ -93,7 +93,7 @@ function SettingsPage(): React.JSX.Element {
         </div>
 
         {/* Settings card */}
-        <div className="bg-card border border-outline-variant rounded-xl overflow-hidden">
+        <div className="glass-panel rounded-2xl overflow-hidden">
           {/* Card header */}
           <div className="px-6 py-5 border-b border-outline-variant">
             <div className="flex items-center gap-3">
@@ -193,11 +193,14 @@ function SettingsPage(): React.JSX.Element {
               <button
                 type="button"
                 onClick={handleReset}
-                className="px-5 py-2 text-[14px] text-on-surface-variant hover:bg-surface-container rounded transition-colors"
+                className="px-5 py-2 text-[14px] text-on-surface-variant hover:bg-surface-container rounded-full transition-colors"
               >
                 Reset to Default
               </button>
-              <Button type="submit" className="gap-2">
+              <Button
+                type="submit"
+                className="gap-2 rounded-full shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_8px_20px_rgba(0,0,0,0.25)]"
+              >
                 <Save size={16} />
                 Save Changes
               </Button>
@@ -206,7 +209,7 @@ function SettingsPage(): React.JSX.Element {
         </div>
 
         {/* Playback card */}
-        <div className="mt-8 bg-card border border-outline-variant rounded-xl overflow-hidden">
+        <div className="mt-8 glass-panel rounded-2xl overflow-hidden">
           <div className="px-6 py-5 border-b border-outline-variant">
             <div className="flex items-center gap-3">
               <MonitorPlay size={20} className="text-primary" />

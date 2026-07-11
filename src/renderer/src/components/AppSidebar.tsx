@@ -14,13 +14,13 @@ const mainNavItems: NavItem[] = [
   {
     label: 'Home',
     path: '/',
-    icon: <Home size={20} />,
+    icon: <Home size={20} />
   },
   {
     label: 'Live TV',
     path: '/categories',
-    icon: <Tv size={20} />,
-  },
+    icon: <Tv size={20} />
+  }
 ]
 
 export default function AppSidebar(): React.JSX.Element {
@@ -65,7 +65,7 @@ export default function AppSidebar(): React.JSX.Element {
 function NavLink({
   item,
   active,
-  onClick,
+  onClick
 }: {
   item: NavItem
   active: boolean
@@ -76,21 +76,17 @@ function NavLink({
       onClick={onClick}
       disabled={item.disabled}
       className={cn(
-        'w-full flex items-center gap-3 px-3 py-2.5 rounded text-[14px] font-medium transition-colors text-left relative',
+        'w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-[14px] font-medium transition-colors text-left',
         active
-          ? 'text-primary bg-primary/8 font-semibold'
+          ? 'text-primary bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
           : 'text-on-surface-variant hover:bg-surface-container-high',
-        item.disabled && 'opacity-50 cursor-not-allowed',
+        item.disabled && 'opacity-50 cursor-not-allowed'
       )}
     >
-      {/* Active indicator bar */}
-      {active && (
-        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 bg-primary rounded-r" />
-      )}
       <span className={cn(active ? 'text-primary' : 'text-on-surface-variant')}>{item.icon}</span>
       <span className="flex-1">{item.label}</span>
       {item.badge && (
-        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground tracking-wide uppercase">
+        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground tracking-wide uppercase">
           {item.badge}
         </span>
       )}

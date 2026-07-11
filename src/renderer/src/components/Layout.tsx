@@ -4,7 +4,7 @@ import { Moon, Sun, Menu } from 'lucide-react'
 import AppSidebar from './AppSidebar'
 
 const SIDEBAR_WIDTH = 260
-const HEADER_HEIGHT = 72
+const HEADER_HEIGHT = 60
 
 // The native titlebar is hidden on macOS/Windows (see main/index.ts) and
 // replaced by this slim strip rendered above the app: it hosts the OS window
@@ -36,11 +36,11 @@ export default function Layout(): React.JSX.Element {
   }, [isDark])
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-background">
-      {/* Window titlebar — distinct bar above the app, matches the header color */}
+    <div className="flex flex-col h-screen overflow-hidden app-ambient">
+      {/* Window titlebar — distinct glass strip above the app */}
       {hasCustomTitlebar && (
         <div
-          className="flex-shrink-0 bg-sidebar border-b border-outline-variant"
+          className="flex-shrink-0 glass-chrome border-b border-outline-variant"
           style={{ height: TITLEBAR_HEIGHT, ...drag }}
         />
       )}
@@ -48,10 +48,10 @@ export default function Layout(): React.JSX.Element {
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
         {/* Sidebar */}
         <aside
-          className="absolute left-0 top-0 h-full bg-sidebar border-r border-outline-variant flex flex-col z-40 transition-transform duration-300"
+          className="absolute left-0 top-0 h-full glass-chrome border-r border-outline-variant flex flex-col z-40 transition-transform duration-300"
           style={{
             width: SIDEBAR_WIDTH,
-            transform: sidebarOpen ? 'translateX(0)' : `translateX(-${SIDEBAR_WIDTH}px)`,
+            transform: sidebarOpen ? 'translateX(0)' : `translateX(-${SIDEBAR_WIDTH}px)`
           }}
         >
           <AppSidebar />
@@ -59,11 +59,15 @@ export default function Layout(): React.JSX.Element {
 
         {/* Main area — shifts right when sidebar is open */}
         <div
-          className="flex flex-col flex-1 min-h-0 min-w-0 transition-[margin] duration-300"
+          className="relative flex flex-col flex-1 min-h-0 min-w-0 transition-[margin] duration-300"
           style={{ marginLeft: sidebarOpen ? SIDEBAR_WIDTH : 0 }}
         >
-          {/* Top App Bar */}
-          <header className="sticky top-0 z-30 flex items-center justify-between px-8 bg-sidebar border-b border-outline-variant flex-shrink-0" style={{ height: HEADER_HEIGHT }}>
+          {/* Top App Bar — floats over the scroll area so content passes
+              under the glass instead of stopping above it */}
+          <header
+            className="absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-8 glass-chrome glass-highlight-top border-b border-outline-variant"
+            style={{ height: HEADER_HEIGHT }}
+          >
             <div className="flex items-center gap-4">
               <button
                 onClick={() => setSidebarOpen((v) => !v)}
@@ -72,7 +76,7 @@ export default function Layout(): React.JSX.Element {
               >
                 <Menu size={20} />
               </button>
-              <span className="text-lg font-semibold tracking-tight text-primary select-none">
+              <span className="text-[15px] font-semibold tracking-tight text-foreground select-none">
                 IPTV Desktop
               </span>
             </div>
@@ -86,8 +90,9 @@ export default function Layout(): React.JSX.Element {
             </button>
           </header>
 
-          {/* Page content */}
-          <main className="flex-1 min-h-0 overflow-auto">
+          {/* Page content — padding keeps content below the floating header;
+              scrolled content slides beneath it */}
+          <main className="flex-1 min-h-0 overflow-auto" style={{ paddingTop: HEADER_HEIGHT }}>
             <Outlet />
           </main>
         </div>
