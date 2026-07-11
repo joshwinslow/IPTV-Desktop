@@ -52,6 +52,11 @@ function getSnapshot(): FavoriteStream[] {
   return cache
 }
 
+// Non-hook read for code that runs outside React, e.g. route loaders.
+export function getFavoriteStreams(): FavoriteStream[] {
+  return cache
+}
+
 function getIdSnapshot(): ReadonlySet<number> {
   return idCache
 }

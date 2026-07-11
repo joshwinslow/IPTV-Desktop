@@ -55,12 +55,14 @@ export async function saveCredentials(creds: XtreamCredentials): Promise<void> {
   await window.api.saveCredentials(trimmed)
   cachedCredentials = trimmed
   categoriesCache = null
+  streamsCache.clear()
 }
 
 export async function clearCredentials(): Promise<void> {
   await window.api.clearCredentials()
   cachedCredentials = null
   categoriesCache = null
+  streamsCache.clear()
 }
 
 async function getCredentials(): Promise<XtreamCredentials> {
@@ -130,11 +132,23 @@ export type Stream = {
   tv_archive_duration: number
 }
 
+// Stream lists get the same in-memory TTL treatment as categories: the
+// favorites route loader must re-run on every navigation (to pick up newly
+// toggled favorites) and would otherwise re-hit the panel each time.
+const STREAMS_TTL_MS = 5 * 60 * 1000
+const streamsCache = new Map<string, { fetchedAt: number; data: Stream[] }>()
+
 export const getStreamsByCategory = async (categoryId: string): Promise<Array<Stream>> => {
+  const cached = streamsCache.get(categoryId)
+  if (cached && Date.now() - cached.fetchedAt < STREAMS_TTL_MS) {
+    return cached.data
+  }
   const url = await buildApiUrl('get_live_streams', { category_id: categoryId })
   const response = await fetch(url, { method: 'GET' })
   if (!response.ok) throw new Error(`Unable to fetch streams for category ${categoryId}`)
-  return response.json() as Promise<Array<Stream>>
+  const data = (await response.json()) as Array<Stream>
+  streamsCache.set(categoryId, { fetchedAt: Date.now(), data })
+  return data
 }
 
 export type ElectonicProgramGuide = {

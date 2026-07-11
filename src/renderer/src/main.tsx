@@ -13,6 +13,7 @@ import { routeTree } from './routeTree.gen';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ErrorBoundary from './components/ErrorBoundary';
 import ErrorFallback from './components/ErrorFallback';
+import { initGestureNavigation } from './lib/gestureNavigation';
 
 // Route-render errors are caught by TanStack Router's own error boundary
 // before they'd ever reach <ErrorBoundary> below, so it needs its own
@@ -39,6 +40,9 @@ const router = createRouter({
   // never depends on the outer file/http URL.
   history: createHashHistory(),
 })
+
+// Trackpad swipe / mouse-button back-forward navigation.
+initGestureNavigation(router.history)
 
 const queryClient = new QueryClient()
 

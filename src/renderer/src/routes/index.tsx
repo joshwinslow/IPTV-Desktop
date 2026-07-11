@@ -1,11 +1,27 @@
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Home, Tv } from 'lucide-react'
+import { Home, Star, Tv } from 'lucide-react'
 import { useFavoriteStreams, type FavoriteStream } from '@renderer/lib/favorites'
 
 export const Route = createFileRoute('/')({
   component: HomePage
 })
+
+function ViewFavoritesCard(): React.JSX.Element {
+  return (
+    <Link
+      to="/favorites"
+      className="group flex items-center gap-3 rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2.5"
+    >
+      <div className="w-9 h-9 rounded-lg bg-primary/15 flex items-center justify-center flex-shrink-0">
+        <Star size={18} className="text-primary fill-primary/40" />
+      </div>
+      <span className="text-[13px] font-semibold text-foreground leading-tight">
+        Favorites
+      </span>
+    </Link>
+  )
+}
 
 function FavoriteCard({ favorite }: { favorite: FavoriteStream }): React.JSX.Element {
   return (
@@ -59,6 +75,7 @@ function HomePage(): React.JSX.Element {
         <div className="mb-8">
           <h3 className="text-[16px] font-semibold text-foreground mb-3">Favorites</h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+            <ViewFavoritesCard />
             {favorites.map((favorite) => (
               <FavoriteCard key={favorite.streamId} favorite={favorite} />
             ))}

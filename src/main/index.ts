@@ -75,6 +75,25 @@ function createWindow(): void {
     }, 500)
   })
 
+  // Swipe-to-navigate. The renderer's hash history lives in the webContents
+  // navigation stack, so driving it from here lands on the router's popstate
+  // handling. Two-finger swipes never emit this event — they arrive in the
+  // renderer as wheel events (see renderer lib/gestureNavigation.ts); this
+  // fires only when macOS "Swipe between pages" is set to three fingers.
+  mainWindow.on('swipe', (_event, direction) => {
+    const nav = mainWindow.webContents.navigationHistory
+    if (direction === 'left' && nav.canGoBack()) nav.goBack()
+    else if (direction === 'right' && nav.canGoForward()) nav.goForward()
+  })
+
+  // Mouse back/forward side buttons on Windows/Linux (macOS delivers these to
+  // the renderer as button-3/4 mouse events instead).
+  mainWindow.on('app-command', (_event, command) => {
+    const nav = mainWindow.webContents.navigationHistory
+    if (command === 'browser-backward' && nav.canGoBack()) nav.goBack()
+    else if (command === 'browser-forward' && nav.canGoForward()) nav.goForward()
+  })
+
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
