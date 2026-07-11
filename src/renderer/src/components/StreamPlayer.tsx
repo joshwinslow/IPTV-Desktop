@@ -2,6 +2,7 @@ import Hls from 'hls.js'
 import { useCallback, useState } from 'react'
 import { X, TvMinimalPlay, AudioLines } from 'lucide-react'
 import { getStreamUrl } from '@renderer/api/xtream-service'
+import { getLiveBufferSeconds } from '@renderer/lib/playerSettings'
 
 type Props = {
   streamId: number
@@ -75,7 +76,21 @@ export default function StreamPlayer({ streamId, streamName, onClose }: Props): 
         }
 
         if (Hls.isSupported()) {
-          hls = new Hls()
+          const liveBufferSeconds = getLiveBufferSeconds()
+          hls = new Hls({
+            // Sit this far behind the live edge so a slow or hiccuping panel
+            // drains buffer instead of stalling playback. Latency is cheap
+            // for IPTV; the value is user-tunable in Settings and clamped in
+            // practice by how much history the panel's playlist holds.
+            liveSyncDuration: liveBufferSeconds,
+            maxBufferLength: Math.max(30, liveBufferSeconds),
+            // Live sessions run for hours — don't let already-played media
+            // accumulate in the SourceBuffer indefinitely.
+            backBufferLength: 30,
+            // Xtream panels don't serve LL-HLS part playlists; skip the
+            // low-latency machinery entirely.
+            lowLatencyMode: false
+          })
           hls.loadSource(url)
           hls.attachMedia(video)
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -91,10 +106,24 @@ export default function StreamPlayer({ streamId, streamName, onClose }: Props): 
               setUseProxy(true)
             }
           })
+          // Fatal network errors (panel 503s, dropped connections) get a few
+          // load restarts with backoff before giving up — a transient blip
+          // should freeze playback briefly, not kill the player. The counter
+          // resets once fragments flow again so hours-long sessions don't
+          // slowly exhaust their retries.
+          let networkRetries = 0
+          hls.on(Hls.Events.FRAG_BUFFERED, () => {
+            networkRetries = 0
+          })
           hls.on(Hls.Events.ERROR, (_event, data) => {
             if (!data.fatal) return
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
               hls!.recoverMediaError()
+            } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
+              networkRetries++
+              setTimeout(() => {
+                if (!cancelled) hls?.startLoad()
+              }, 1000 * networkRetries)
             } else {
               setError('Unable to play this stream. It may be offline or unavailable.')
               hls!.destroy()

@@ -19,6 +19,7 @@ export type AppSettings = {
   volume: number
   windowWidth: number
   windowHeight: number
+  liveBufferSeconds: number
 }
 
 declare global {

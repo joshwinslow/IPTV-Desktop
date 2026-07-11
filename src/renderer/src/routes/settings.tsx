@@ -1,22 +1,24 @@
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { Save, Server } from 'lucide-react'
+import { MonitorPlay, Save, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { loadCredentials, saveCredentials, clearCredentials } from '@renderer/api/xtream-service'
+import { getLiveBufferSeconds, setLiveBufferSeconds } from '@renderer/lib/playerSettings'
 
 export const Route = createFileRoute('/settings')({
-  component: SettingsPage,
+  component: SettingsPage
 })
 
-function SettingsPage() {
+function SettingsPage(): React.JSX.Element {
   const [serverUrl, setServerUrl] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [liveBuffer, setLiveBuffer] = useState(getLiveBufferSeconds)
 
   useEffect(() => {
     let cancelled = false
@@ -31,7 +33,7 @@ function SettingsPage() {
     }
   }, [])
 
-  const validate = () => {
+  const validate = (): Record<string, string> => {
     const e: Record<string, string> = {}
     if (!serverUrl.trim()) e.serverUrl = 'Server URL is required'
     else {
@@ -46,7 +48,7 @@ function SettingsPage() {
     return e
   }
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
     const errs = validate()
     if (Object.keys(errs).length) {
@@ -64,7 +66,7 @@ function SettingsPage() {
     }
   }
 
-  const handleReset = async () => {
+  const handleReset = async (): Promise<void> => {
     setServerUrl('')
     setUsername('')
     setPassword('')
@@ -201,6 +203,55 @@ function SettingsPage() {
               </Button>
             </div>
           </form>
+        </div>
+
+        {/* Playback card */}
+        <div className="mt-8 bg-card border border-outline-variant rounded-xl overflow-hidden">
+          <div className="px-6 py-5 border-b border-outline-variant">
+            <div className="flex items-center gap-3">
+              <MonitorPlay size={20} className="text-primary" />
+              <h2 className="text-[18px] font-semibold tracking-tight text-foreground">Playback</h2>
+            </div>
+            <p className="mt-1 text-[13px] text-on-surface-variant">
+              Tune live stream buffering for smoother playback.
+            </p>
+          </div>
+
+          <div className="p-8">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="live_buffer"
+                className="block text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
+              >
+                Live Buffer
+              </label>
+              <span className="text-[13px] font-semibold text-foreground tabular-nums">
+                {liveBuffer}s
+              </span>
+            </div>
+            <input
+              id="live_buffer"
+              type="range"
+              min={5}
+              max={60}
+              step={5}
+              value={liveBuffer}
+              onChange={(e) => {
+                const seconds = Number(e.target.value)
+                setLiveBuffer(seconds)
+                setLiveBufferSeconds(seconds)
+              }}
+              className="mt-3 w-full accent-primary cursor-pointer"
+            />
+            <div className="mt-1 flex justify-between text-[11px] text-on-surface-variant">
+              <span>5s</span>
+              <span>60s</span>
+            </div>
+            <p className="mt-4 text-[13px] text-on-surface-variant">
+              A larger buffer smooths out network hiccups, but playback runs further behind live.
+              Takes effect the next time a stream starts.
+            </p>
+          </div>
         </div>
       </div>
     </div>

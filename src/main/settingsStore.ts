@@ -7,6 +7,9 @@ export type AppSettings = {
   volume: number
   windowWidth: number
   windowHeight: number
+  // How many seconds behind the live edge hls.js positions playback — the
+  // stream's cushion against panel hiccups. User-tunable in Settings.
+  liveBufferSeconds: number
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -14,6 +17,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   volume: 1,
   windowWidth: 900,
   windowHeight: 670,
+  liveBufferSeconds: 15
 }
 
 function settingsFilePath(): string {

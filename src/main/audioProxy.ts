@@ -102,6 +102,13 @@ export async function startAudioProxy(): Promise<number> {
       '-hide_banner',
       '-loglevel',
       'error',
+      // Resume dropped upstream HTTP connections instead of ending the pipe
+      '-reconnect',
+      '1',
+      '-reconnect_streamed',
+      '1',
+      '-reconnect_delay_max',
+      '4',
       '-i',
       upstream.href,
       '-map',
