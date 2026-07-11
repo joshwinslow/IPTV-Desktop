@@ -1,12 +1,13 @@
 import Hls from 'hls.js'
-import { useCallback, useState } from 'react'
-import { X, TvMinimalPlay, AudioLines } from 'lucide-react'
-import { getStreamUrl } from '@renderer/api/xtream-service'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
+import { getStreamUrl, type Stream } from '@renderer/api/xtream-service'
 import { getLiveBufferSeconds } from '@renderer/lib/playerSettings'
+import PlayerControls from './PlayerControls'
 
 type Props = {
   streamId: number
-  streamName?: string
+  stream?: Stream
   onClose: () => void
 }
 
@@ -37,10 +38,19 @@ function rememberVolume(volume: number): void {
   }, 300)
 }
 
-export default function StreamPlayer({ streamId, streamName, onClose }: Props): React.JSX.Element {
+export default function StreamPlayer({ streamId, stream, onClose }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [useProxy, setUseProxy] = useState(() => dolbyStreams.has(streamId))
   const [playing, setPlaying] = useState(false)
+  // Playback has produced frames at least once — gates the "Converting Dolby
+  // audio…" overlay, which must not reappear when the user merely pauses.
+  const [started, setStarted] = useState(false)
+  // The custom controls drive the media element directly, so the element is
+  // lifted into state (set by the ref callback below). The hls instance rides
+  // along for the quality/audio-track picker (null on the proxy path).
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
+  const [hlsInstance, setHlsInstance] = useState<Hls | null>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
 
   // Ref callback with cleanup (React 19): re-runs whenever streamId/useProxy
   // change, tearing down the previous hls instance before attaching the new one
@@ -52,6 +62,7 @@ export default function StreamPlayer({ streamId, streamName, onClose }: Props): 
     (video: HTMLVideoElement | null) => {
       if (!video) return undefined
 
+      setVideoEl(video)
       video.volume = sessionVolume
       const onVolumeChange = (): void => rememberVolume(video.volume)
       video.addEventListener('volumechange', onVolumeChange)
@@ -91,6 +102,7 @@ export default function StreamPlayer({ streamId, streamName, onClose }: Props): 
             // low-latency machinery entirely.
             lowLatencyMode: false
           })
+          setHlsInstance(hls)
           hls.loadSource(url)
           hls.attachMedia(video)
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -143,6 +155,8 @@ export default function StreamPlayer({ streamId, streamName, onClose }: Props): 
 
       return () => {
         cancelled = true
+        setVideoEl(null)
+        setHlsInstance(null)
         video.removeEventListener('volumechange', onVolumeChange)
         hls?.destroy()
         video.removeAttribute('src')
@@ -152,54 +166,142 @@ export default function StreamPlayer({ streamId, streamName, onClose }: Props): 
     [streamId, useProxy]
   )
 
-  return (
-    <div className="h-full flex flex-col bg-surface-container-lowest border-b border-outline-variant overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-outline-variant flex-shrink-0">
-        <div className="flex items-center gap-2 text-[14px] font-semibold text-foreground truncate">
-          <TvMinimalPlay size={16} className="text-primary flex-shrink-0" />
-          {streamName ?? 'Live Stream'}
-        </div>
-        <div className="flex items-center gap-3">
-          {useProxy && (
-            <span
-              className="flex items-center gap-1.5 text-[11px] text-on-surface-variant"
-              title="This channel broadcasts Dolby audio, which is converted to stereo for playback"
-            >
-              <AudioLines size={13} />
-              Dolby → stereo
-            </span>
-          )}
-          <button
-            onClick={onClose}
-            className="p-1 rounded text-on-surface-variant hover:bg-surface-container-high hover:text-foreground transition-colors"
-            aria-label="Close player"
-          >
-            <X size={18} />
-          </button>
-        </div>
-      </div>
+  // ── Controls visibility ─────────────────────────────────────────────────
+  // The glass UI (bottom bar + close button) fades after 2s of pointer idle
+  // while playing, and stays up whenever paused or errored.
+  const [controlsVisible, setControlsVisible] = useState(true)
+  // The bar's quality/audio menu holds the controls visible while open —
+  // reading a menu involves no mouse movement, which would otherwise fade it.
+  const [menuOpen, setMenuOpen] = useState(false)
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-      <div className="relative flex-1 min-h-0 bg-black">
-        <video
-          ref={attachVideo}
-          className="h-full w-full object-contain"
-          controls
-          autoPlay
-          onPlaying={() => setPlaying(true)}
-          onError={() => {
-            if (useProxy) setError('Unable to play this stream. It may be offline or unavailable.')
-          }}
+  const scheduleHide = useCallback(() => {
+    if (hideTimer.current) clearTimeout(hideTimer.current)
+    hideTimer.current = setTimeout(() => setControlsVisible(false), 2000)
+  }, [])
+
+  const wake = useCallback(() => {
+    setControlsVisible(true)
+    scheduleHide()
+  }, [scheduleHide])
+
+  useEffect(() => {
+    if (playing && !error && !menuOpen) {
+      scheduleHide()
+    } else {
+      if (hideTimer.current) clearTimeout(hideTimer.current)
+      setControlsVisible(true)
+    }
+    return () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current)
+    }
+  }, [playing, error, menuOpen, scheduleHide])
+
+  // Single click toggles play/pause, debounced so it doesn't also fire on the
+  // first half of a double click; double click toggles fullscreen (on the
+  // container, so the glass overlays keep rendering in fullscreen).
+  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const onVideoClick = useCallback(() => {
+    if (clickTimer.current) {
+      clearTimeout(clickTimer.current)
+      clickTimer.current = null
+      return
+    }
+    clickTimer.current = setTimeout(() => {
+      clickTimer.current = null
+      if (!videoEl) return
+      if (videoEl.paused) videoEl.play().catch(() => {})
+      else videoEl.pause()
+    }, 250)
+  }, [videoEl])
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    else containerRef.current?.requestFullscreen().catch(() => {})
+  }, [])
+
+  const onKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      // Don't double-handle keys meant for the bar's own controls
+      const tag = (e.target as HTMLElement).tagName
+      if (tag === 'BUTTON' || tag === 'INPUT') return
+      if (e.key === ' ' || e.key === 'k') {
+        e.preventDefault()
+        if (!videoEl) return
+        if (videoEl.paused) videoEl.play().catch(() => {})
+        else videoEl.pause()
+      } else if (e.key === 'm') {
+        if (videoEl) videoEl.muted = !videoEl.muted
+      } else if (e.key === 'f') {
+        toggleFullscreen()
+      }
+    },
+    [videoEl, toggleFullscreen]
+  )
+
+  const uiVisibility = controlsVisible
+    ? 'opacity-100 transition-opacity duration-300'
+    : 'opacity-0 pointer-events-none transition-opacity duration-300'
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative h-full bg-black overflow-hidden outline-none"
+      style={{ cursor: controlsVisible ? undefined : 'none' }}
+      onPointerMove={wake}
+      onKeyDown={onKeyDown}
+      tabIndex={0}
+    >
+      <video
+        ref={attachVideo}
+        className="h-full w-full object-contain"
+        autoPlay
+        onClick={onVideoClick}
+        onDoubleClick={toggleFullscreen}
+        onPlaying={() => {
+          setPlaying(true)
+          setStarted(true)
+        }}
+        onPause={() => setPlaying(false)}
+        onError={() => {
+          if (useProxy) setError('Unable to play this stream. It may be offline or unavailable.')
+        }}
+      />
+
+      {!error && useProxy && !started && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none">
+          <p className="text-[14px] text-white/80 animate-pulse">Converting Dolby audio…</p>
+        </div>
+      )}
+      {error && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center">
+          <p className="text-[14px] text-white/80">{error}</p>
+        </div>
+      )}
+
+      {/* Floating glass close button */}
+      <button
+        onClick={onClose}
+        aria-label="Close player"
+        className={`absolute top-3 right-3 z-20 p-2 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
+      >
+        <X size={16} />
+      </button>
+
+      {/* Apple Music-style glass control bar */}
+      <div
+        className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(680px,calc(100%-2rem))] ${uiVisibility}`}
+      >
+        <PlayerControls
+          video={videoEl}
+          hls={hlsInstance}
+          containerRef={containerRef}
+          streamName={stream?.name}
+          streamIcon={stream?.stream_icon}
+          epgChannelId={stream?.epg_channel_id}
+          dolby={useProxy}
+          onMenuOpenChange={setMenuOpen}
         />
-        {!error && useProxy && !playing && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none">
-            <p className="text-[14px] text-white/80 animate-pulse">Converting Dolby audio…</p>
-          </div>
-        )}
-        {error && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center">
-            <p className="text-[14px] text-white/80">{error}</p>
-          </div>
-        )}
       </div>
     </div>
   )

@@ -4,7 +4,7 @@ import { Home, Tv } from 'lucide-react'
 import { useFavoriteStreams, type FavoriteStream } from '@renderer/lib/favorites'
 
 export const Route = createFileRoute('/')({
-  component: HomePage,
+  component: HomePage
 })
 
 function FavoriteCard({ favorite }: { favorite: FavoriteStream }): React.JSX.Element {
@@ -13,19 +13,19 @@ function FavoriteCard({ favorite }: { favorite: FavoriteStream }): React.JSX.Ele
       to="/categories/$categoryId"
       params={{ categoryId: favorite.categoryId }}
       search={{ openStream: favorite.streamId }}
-      className="group flex items-center gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest hover:shadow-lg transition-all duration-300 cursor-pointer p-2.5"
+      className="group flex items-center gap-3 rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2.5"
     >
       {favorite.streamIcon ? (
         <img
           src={favorite.streamIcon}
           alt=""
-          className="w-9 h-9 rounded object-contain bg-muted flex-shrink-0"
+          className="w-9 h-9 rounded-lg object-contain bg-muted flex-shrink-0"
           onError={(e) => {
             ;(e.currentTarget as HTMLImageElement).style.display = 'none'
           }}
         />
       ) : (
-        <div className="w-9 h-9 rounded bg-muted flex items-center justify-center flex-shrink-0 text-[11px] font-bold text-muted-foreground uppercase">
+        <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 text-[11px] font-bold text-muted-foreground uppercase">
           {favorite.streamName.slice(0, 3)}
         </div>
       )}
@@ -66,14 +66,14 @@ function HomePage(): React.JSX.Element {
         </div>
       )}
 
-      <div className="flex flex-col items-center justify-center gap-4 py-20 text-center border border-dashed border-outline-variant rounded-xl">
+      <div className="flex flex-col items-center justify-center gap-4 py-20 text-center border border-dashed border-outline-variant rounded-2xl">
         <Home size={48} className="text-muted-foreground" />
         <p className="text-[14px] text-on-surface-variant max-w-sm">
           The home dashboard is coming soon.
         </p>
         <Link
           to="/categories"
-          className="mt-2 flex items-center gap-2 px-6 py-2.5 bg-primary text-primary-foreground rounded text-[14px] font-semibold hover:opacity-90 transition-opacity"
+          className="mt-2 flex items-center gap-2 px-6 py-2.5 bg-primary text-primary-foreground rounded-full text-[14px] font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_8px_20px_rgba(0,0,0,0.25)] hover:opacity-90 transition-opacity"
         >
           <Tv size={16} />
           Browse Live TV

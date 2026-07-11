@@ -115,9 +115,9 @@ const ProgramRow = React.memo(function ProgramRow({
           <div
             key={program.id}
             className={[
-              'absolute top-1.5 bottom-1.5 rounded px-3 py-1.5 border cursor-pointer overflow-hidden transition-colors',
+              'absolute top-1.5 bottom-1.5 rounded-[10px] px-3 py-1.5 border cursor-pointer overflow-hidden transition-colors',
               isNow
-                ? 'bg-primary text-primary-foreground border-primary/50 shadow-sm'
+                ? 'bg-primary/90 text-primary-foreground border-white/25 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_4px_12px_rgba(0,0,0,0.25)]'
                 : 'bg-surface-container-lowest text-foreground border-outline-variant hover:bg-surface-container-high'
             ].join(' ')}
             style={{ left, width }}
@@ -336,7 +336,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
   const columnHeight = streams.length * ROW_HEIGHT
 
   return (
-    <div className="flex flex-col h-full bg-background overflow-hidden">
+    <div className="flex flex-col h-full overflow-hidden">
       <div className="relative flex-1 min-h-0">
         {/* Single scroll container — channel column and timeline header are
           position:sticky inside it, so all panes move in one native scroll. */}
@@ -348,12 +348,12 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
           <div style={{ width: CHANNEL_COL_WIDTH + totalWidth }}>
             {/* Timeline header — sticks to the top while scrolling vertically */}
             <div
-              className="sticky top-0 z-30 flex bg-surface-container-high border-b border-outline-variant"
+              className="sticky top-0 z-30 flex glass-chrome glass-highlight-top border-b border-outline-variant"
               style={{ height: TIME_HEADER_HEIGHT }}
             >
               {/* Corner cell — also sticks left while scrolling horizontally */}
               <div
-                className="sticky left-0 z-10 flex-shrink-0 bg-surface-container-high border-r border-outline-variant flex items-center justify-between px-4"
+                className="sticky left-0 z-10 flex-shrink-0 glass-chrome border-r border-outline-variant flex items-center justify-between px-4"
                 style={{ width: CHANNEL_COL_WIDTH }}
               >
                 <span className="text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
@@ -364,7 +364,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
                     <button
                       onClick={jumpToNow}
                       aria-label="Jump to Now"
-                      className="flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
+                      className="flex items-center justify-center w-7 h-7 rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
                     >
                       <Clock size={16} />
                     </button>
@@ -392,7 +392,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
                 Explicit height keeps the scroll extent constant while only the
                 windowed rows are mounted. */}
               <div
-                className="sticky left-0 z-20 flex-shrink-0 bg-background border-r border-outline-variant"
+                className="sticky left-0 z-20 flex-shrink-0 glass-chrome border-r border-outline-variant"
                 style={{ width: CHANNEL_COL_WIDTH, height: columnHeight }}
               >
                 {topSpacerHeight > 0 && <div style={{ height: topSpacerHeight }} />}
@@ -410,13 +410,13 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
                             <img
                               src={stream.stream_icon}
                               alt=""
-                              className="w-8 h-8 rounded object-contain flex-shrink-0 bg-muted"
+                              className="w-8 h-8 rounded-lg object-contain flex-shrink-0 bg-muted"
                               onError={(e) => {
                                 ;(e.currentTarget as HTMLImageElement).style.display = 'none'
                               }}
                             />
                           ) : (
-                            <div className="w-8 h-8 rounded bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
+                            <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
                               {stream.name.slice(0, 3)}
                             </div>
                           )}
@@ -456,7 +456,12 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
                 {/* Now-line */}
                 <div
                   className="absolute top-0 bottom-0 z-10 pointer-events-none"
-                  style={{ left: currentOffset, width: 2, background: 'var(--now-line)' }}
+                  style={{
+                    left: currentOffset,
+                    width: 2,
+                    background: 'var(--now-line)',
+                    boxShadow: '0 0 12px rgba(255, 69, 58, 0.55)'
+                  }}
                 >
                   <div
                     className="absolute top-0 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-background"

@@ -1,94 +1,125 @@
-@import "tailwindcss";
-@import "tw-animate-css";
+@import 'tailwindcss';
+@import 'tw-animate-css';
 
 @custom-variant dark (&:is(.dark *));
 
+/* ── Liquid Glass design system ──────────────────────────────────────────────
+   Surfaces are translucent overlays (not opaque fills) so every hover/panel
+   reads as a tint over the ambient background. Chrome (titlebar, header,
+   sidebar, EPG sticky panes) uses .glass-chrome; floating elements over
+   content (player bar, popovers) use .glass-panel. */
+
 :root {
-  /* IPTV Desktop — light mode */
-  --background: #f8f9fa;
-  --foreground: #191c1d;
-  --card: #ffffff;
-  --card-foreground: #191c1d;
-  --popover: #ffffff;
-  --popover-foreground: #191c1d;
-  --primary: #0058be;
+  /* IPTV Desktop — light */
+  --background: #f0f2f7;
+  --foreground: #1d1d1f;
+  --card: rgba(255, 255, 255, 0.72);
+  --card-foreground: #1d1d1f;
+  --popover: rgba(250, 251, 254, 0.8);
+  --popover-foreground: #1d1d1f;
+  --primary: #007aff;
   --primary-foreground: #ffffff;
-  --secondary: #edeeef;
-  --secondary-foreground: #191c1d;
-  --muted: #e7e8e9;
-  --muted-foreground: #424754;
-  --accent: #edeeef;
-  --accent-foreground: #191c1d;
-  --destructive: #ba1a1a;
+  --secondary: rgba(10, 15, 35, 0.05);
+  --secondary-foreground: #1d1d1f;
+  --muted: rgba(10, 15, 35, 0.06);
+  --muted-foreground: #565a66;
+  --accent: rgba(10, 15, 35, 0.05);
+  --accent-foreground: #1d1d1f;
+  --destructive: #ff3b30;
   --destructive-foreground: #ffffff;
-  --border: #c2c6d6;
-  --input: #c2c6d6;
-  --ring: #0058be;
-  --radius: 0.25rem;
+  --border: rgba(15, 20, 40, 0.1);
+  --input: rgba(15, 20, 40, 0.12);
+  --ring: #007aff;
+  --radius: 0.75rem;
 
   /* IPTV Desktop-specific surface tokens */
-  --surface-bright: #f8f9fa;
-  --surface-container-lowest: #ffffff;
-  --surface-container-low: #f3f4f5;
-  --surface-container: #edeeef;
-  --surface-container-high: #e7e8e9;
-  --surface-container-highest: #e1e3e4;
-  --outline: #727785;
-  --outline-variant: #c2c6d6;
-  --on-surface-variant: #424754;
-  --now-line: #b61722;
+  --surface-bright: rgba(255, 255, 255, 0.65);
+  --surface-container-lowest: rgba(255, 255, 255, 0.6);
+  --surface-container-low: rgba(10, 15, 35, 0.03);
+  --surface-container: rgba(10, 15, 35, 0.05);
+  --surface-container-high: rgba(10, 15, 35, 0.07);
+  --surface-container-highest: rgba(10, 15, 35, 0.1);
+  --outline: rgba(20, 25, 45, 0.35);
+  --outline-variant: rgba(15, 20, 40, 0.1);
+  --on-surface-variant: #565a66;
+  --now-line: #ff453a;
 
   /* Sidebar tokens */
-  --sidebar: #f8f9fa;
-  --sidebar-foreground: #191c1d;
-  --sidebar-primary: #0058be;
+  --sidebar: rgba(248, 250, 255, 0.55);
+  --sidebar-foreground: #1d1d1f;
+  --sidebar-primary: #007aff;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e7e8e9;
-  --sidebar-accent-foreground: #191c1d;
-  --sidebar-border: #c2c6d6;
-  --sidebar-ring: #0058be;
+  --sidebar-accent: rgba(10, 15, 35, 0.06);
+  --sidebar-accent-foreground: #1d1d1f;
+  --sidebar-border: rgba(15, 20, 40, 0.1);
+  --sidebar-ring: #007aff;
+
+  /* Glass material — chrome opacity is tuned so high-contrast content
+     scrolling beneath the EPG's sticky panes doesn't ghost through */
+  --glass-chrome-bg: rgba(248, 250, 255, 0.78);
+  --glass-panel-bg: rgba(252, 253, 255, 0.62);
+  --glass-border: rgba(255, 255, 255, 0.55);
+  --glass-highlight: rgba(255, 255, 255, 0.65);
+  --glass-shadow: 0 8px 32px rgba(15, 20, 40, 0.14);
+
+  /* Ambient backdrop the glass surfaces sit over */
+  --ambient-bg:
+    radial-gradient(1000px 620px at 85% -10%, rgba(0, 122, 255, 0.1), transparent 60%),
+    radial-gradient(900px 600px at -12% 108%, rgba(88, 86, 214, 0.09), transparent 60%),
+    linear-gradient(180deg, #f4f6fb 0%, #eef0f6 100%);
 }
 
 .dark {
-  --background: #121212;
-  --foreground: #e4e6e7;
-  --card: #1e1e1e;
-  --card-foreground: #e4e6e7;
-  --popover: #1e1e1e;
-  --popover-foreground: #e4e6e7;
-  --primary: #adc6ff;
-  --primary-foreground: #001a42;
-  --secondary: #2e3132;
-  --secondary-foreground: #e4e6e7;
-  --muted: #2e3132;
-  --muted-foreground: #9da3ae;
-  --accent: #2e3132;
-  --accent-foreground: #e4e6e7;
-  --destructive: #cf6679;
+  --background: #0d0e13;
+  --foreground: #f2f3f7;
+  --card: rgba(255, 255, 255, 0.06);
+  --card-foreground: #f2f3f7;
+  --popover: rgba(24, 26, 34, 0.78);
+  --popover-foreground: #f2f3f7;
+  --primary: #0a84ff;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(255, 255, 255, 0.07);
+  --secondary-foreground: #f2f3f7;
+  --muted: rgba(255, 255, 255, 0.07);
+  --muted-foreground: #a3a8b5;
+  --accent: rgba(255, 255, 255, 0.07);
+  --accent-foreground: #f2f3f7;
+  --destructive: #ff453a;
   --destructive-foreground: #ffffff;
-  --border: #3a3f4b;
-  --input: #3a3f4b;
-  --ring: #adc6ff;
+  --border: rgba(255, 255, 255, 0.1);
+  --input: rgba(255, 255, 255, 0.12);
+  --ring: #0a84ff;
 
-  --surface-bright: #1e1e1e;
-  --surface-container-lowest: #0d0d0d;
-  --surface-container-low: #1a1a1a;
-  --surface-container: #242424;
-  --surface-container-high: #2e3132;
-  --surface-container-highest: #3a3f4b;
-  --outline: #8b9098;
-  --outline-variant: #3a3f4b;
-  --on-surface-variant: #c2c6d0;
-  --now-line: #da3437;
+  --surface-bright: rgba(255, 255, 255, 0.09);
+  --surface-container-lowest: rgba(255, 255, 255, 0.05);
+  --surface-container-low: rgba(255, 255, 255, 0.04);
+  --surface-container: rgba(255, 255, 255, 0.06);
+  --surface-container-high: rgba(255, 255, 255, 0.09);
+  --surface-container-highest: rgba(255, 255, 255, 0.13);
+  --outline: rgba(255, 255, 255, 0.35);
+  --outline-variant: rgba(255, 255, 255, 0.1);
+  --on-surface-variant: #b7bcc9;
+  --now-line: #ff453a;
 
-  --sidebar: #1a1a1a;
-  --sidebar-foreground: #e4e6e7;
-  --sidebar-primary: #adc6ff;
-  --sidebar-primary-foreground: #001a42;
-  --sidebar-accent: #2e3132;
-  --sidebar-accent-foreground: #e4e6e7;
-  --sidebar-border: #3a3f4b;
-  --sidebar-ring: #adc6ff;
+  --sidebar: rgba(16, 18, 26, 0.55);
+  --sidebar-foreground: #f2f3f7;
+  --sidebar-primary: #0a84ff;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: rgba(255, 255, 255, 0.08);
+  --sidebar-accent-foreground: #f2f3f7;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-ring: #0a84ff;
+
+  --glass-chrome-bg: rgba(16, 18, 26, 0.8);
+  --glass-panel-bg: rgba(20, 22, 30, 0.55);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-highlight: rgba(255, 255, 255, 0.09);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+
+  --ambient-bg:
+    radial-gradient(1000px 620px at 85% -10%, rgba(10, 132, 255, 0.14), transparent 60%),
+    radial-gradient(900px 600px at -12% 108%, rgba(94, 92, 230, 0.12), transparent 60%),
+    linear-gradient(180deg, #10121a 0%, #0a0b10 100%);
 }
 
 @theme inline {
@@ -136,6 +167,7 @@
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 4px);
   --radius-xl: calc(var(--radius) + 8px);
+  --radius-2xl: calc(var(--radius) + 12px);
 }
 
 @layer base {
@@ -144,7 +176,40 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: 'Inter', sans-serif;
+    font-family:
+      -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', system-ui,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer components {
+  /* Ambient gradient backdrop — apply to the non-scrolling app root */
+  .app-ambient {
+    background: var(--ambient-bg);
+  }
+
+  /* App chrome: titlebar, header, sidebar, EPG sticky panes */
+  .glass-chrome {
+    background: var(--glass-chrome-bg);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+  }
+
+  /* Floating glass over content (player bar, popovers, cards) */
+  .glass-panel {
+    background: var(--glass-panel-bg);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 0 var(--glass-highlight),
+      var(--glass-shadow);
+  }
+
+  /* Specular top edge for horizontal glass bars */
+  .glass-highlight-top {
+    box-shadow: inset 0 1px 0 0 var(--glass-highlight);
   }
 }
 
@@ -164,15 +229,18 @@
 }
 .epg-hscroll::-webkit-scrollbar-track,
 .epg-vscroll::-webkit-scrollbar-track {
-  background: var(--surface-container-low);
+  background: transparent;
 }
 .epg-hscroll::-webkit-scrollbar-thumb,
 .epg-vscroll::-webkit-scrollbar-thumb {
   background: var(--outline);
   border-radius: 5px;
-  border: 2px solid var(--surface-container-low);
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 .epg-hscroll::-webkit-scrollbar-thumb:hover,
 .epg-vscroll::-webkit-scrollbar-thumb:hover {
   background: var(--on-surface-variant);
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }

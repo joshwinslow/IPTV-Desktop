@@ -15,12 +15,13 @@ import { initLogger, registerLogsService, logError } from './logger'
 
 initLogger()
 
-// Mirrors the renderer theme tokens in globals.css: `titlebar`/`symbol` are
-// --sidebar/--foreground (the header colors), `background` is --background.
-// Keep in sync if those change.
+// Mirrors the renderer theme tokens in globals.css. The renderer chrome is
+// translucent glass, but the Windows titleBarOverlay needs an opaque color —
+// use the glass tint composited over the ambient background's top color.
+// `background` is --background. Keep in sync if those change.
 const THEME_COLORS = {
-  light: { titlebar: '#f8f9fa', symbol: '#191c1d', background: '#f8f9fa' },
-  dark: { titlebar: '#1a1a1a', symbol: '#e4e6e7', background: '#121212' }
+  light: { titlebar: '#f4f6fb', symbol: '#1d1d1f', background: '#f0f2f7' },
+  dark: { titlebar: '#12141c', symbol: '#f2f3f7', background: '#0d0e13' }
 } as const
 
 function createWindow(): void {

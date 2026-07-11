@@ -75,7 +75,7 @@ function NoCredentials(): React.JSX.Element {
       </p>
       <button
         onClick={() => router.navigate({ to: '/settings' })}
-        className="mt-2 px-6 py-2.5 bg-primary text-primary-foreground rounded text-[14px] font-semibold hover:opacity-90 transition-opacity"
+        className="mt-2 px-6 py-2.5 bg-primary text-primary-foreground rounded-full text-[14px] font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_8px_20px_rgba(0,0,0,0.25)] hover:opacity-90 transition-opacity"
       >
         Go to Settings
       </button>
@@ -101,16 +101,18 @@ function CategoryCard({
     <Link
       to="/categories/$categoryId"
       params={{ categoryId: category.category_id }}
-      className="group relative aspect-video rounded-xl overflow-hidden border border-outline-variant bg-surface-container-lowest hover:shadow-lg transition-all duration-300 cursor-pointer block"
+      className="group relative aspect-video rounded-2xl overflow-hidden border border-white/15 hover:border-white/30 shadow-lg shadow-black/10 hover:shadow-xl hover:shadow-black/20 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer block"
     >
       {/* Gradient background */}
       <div className={`absolute inset-0 bg-gradient-to-br ${gradient}`} />
+      {/* Specular sheen across the top of the glass */}
+      <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-white/5 to-transparent pointer-events-none" />
       {/* Subtle overlay darkens on hover */}
       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors duration-300" />
       {/* Scale effect on the content */}
       <div className="absolute inset-0 flex flex-col justify-end p-4 transform group-hover:scale-[1.02] transition-transform duration-500 origin-center">
         <div className="flex items-center gap-3 text-white">
-          <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center flex-shrink-0">
+          <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/30 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.4)] flex items-center justify-center flex-shrink-0">
             <Icon size={20} />
           </div>
           <span className="text-[18px] font-semibold leading-6 tracking-tight drop-shadow">

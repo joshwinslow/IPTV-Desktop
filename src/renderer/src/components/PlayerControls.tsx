@@ -1,0 +1,417 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import Hls, { type Level, type MediaPlaylist } from 'hls.js'
+import {
+  AudioLines,
+  Check,
+  Loader2,
+  Maximize,
+  Minimize,
+  Pause,
+  PictureInPicture2,
+  Play,
+  SlidersHorizontal,
+  Volume1,
+  Volume2,
+  VolumeX
+} from 'lucide-react'
+import type { ElectonicProgramGuide } from '@renderer/api/xtream-service'
+
+type Props = {
+  video: HTMLVideoElement | null
+  // null on the ffmpeg proxy path, where there is nothing to pick — the
+  // quality/audio button hides itself.
+  hls: Hls | null
+  // Fullscreen targets the player container (not the video element) so the
+  // glass overlays keep rendering in fullscreen.
+  containerRef: React.RefObject<HTMLDivElement | null>
+  streamName?: string
+  streamIcon?: string
+  epgChannelId?: string
+  dolby: boolean
+  // Lets the player hold the controls visible while the picker menu is open
+  onMenuOpenChange?: (open: boolean) => void
+}
+
+/**
+ * Apple Music-style glass control bar: transport on the left, channel
+ * identity + now-airing program (with progress) in the middle, utility
+ * cluster (LIVE, Dolby, volume, PiP, fullscreen) on the right.
+ *
+ * Live TV has no meaningful scrubbing (and none at all through the ffmpeg
+ * proxy), so the timeline is the current programme's progress from the EPG
+ * rather than a seek bar.
+ */
+export default function PlayerControls({
+  video,
+  hls,
+  containerRef,
+  streamName,
+  streamIcon,
+  epgChannelId,
+  dolby,
+  onMenuOpenChange
+}: Props): React.JSX.Element {
+  const [paused, setPaused] = useState(true)
+  const [buffering, setBuffering] = useState(false)
+  const [volume, setVolume] = useState(1)
+  const [muted, setMuted] = useState(false)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [iconBroken, setIconBroken] = useState(false)
+
+  // Mirror the media element's state into React so any change — ours, a
+  // keyboard shortcut's, or the browser's — updates the bar.
+  useEffect(() => {
+    if (!video) return undefined
+    const sync = (): void => {
+      setPaused(video.paused)
+      setVolume(video.volume)
+      setMuted(video.muted)
+    }
+    sync()
+    const onWaiting = (): void => setBuffering(true)
+    const onPlaying = (): void => setBuffering(false)
+    video.addEventListener('play', sync)
+    video.addEventListener('pause', sync)
+    video.addEventListener('volumechange', sync)
+    video.addEventListener('waiting', onWaiting)
+    video.addEventListener('playing', onPlaying)
+    return () => {
+      video.removeEventListener('play', sync)
+      video.removeEventListener('pause', sync)
+      video.removeEventListener('volumechange', sync)
+      video.removeEventListener('waiting', onWaiting)
+      video.removeEventListener('playing', onPlaying)
+    }
+  }, [video])
+
+  useEffect(() => {
+    const onChange = (): void => setFullscreen(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+
+  // ── Quality levels + audio tracks (hls.js path only) ──────────────────────
+  const [levels, setLevels] = useState<Level[]>([])
+  const [currentLevel, setCurrentLevel] = useState(-1)
+  const [autoLevel, setAutoLevel] = useState(true)
+  const [audioTracks, setAudioTracks] = useState<MediaPlaylist[]>([])
+  const [audioTrack, setAudioTrack] = useState(-1)
+
+  useEffect(() => {
+    if (!hls) {
+      setLevels([])
+      setAudioTracks([])
+      return undefined
+    }
+    const sync = (): void => {
+      setLevels(hls.levels)
+      setCurrentLevel(hls.currentLevel)
+      setAutoLevel(hls.autoLevelEnabled)
+      setAudioTracks(hls.audioTracks)
+      setAudioTrack(hls.audioTrack)
+    }
+    sync()
+    hls.on(Hls.Events.MANIFEST_PARSED, sync)
+    hls.on(Hls.Events.LEVELS_UPDATED, sync)
+    hls.on(Hls.Events.LEVEL_SWITCHED, sync)
+    hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, sync)
+    hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, sync)
+    return () => {
+      hls.off(Hls.Events.MANIFEST_PARSED, sync)
+      hls.off(Hls.Events.LEVELS_UPDATED, sync)
+      hls.off(Hls.Events.LEVEL_SWITCHED, sync)
+      hls.off(Hls.Events.AUDIO_TRACKS_UPDATED, sync)
+      hls.off(Hls.Events.AUDIO_TRACK_SWITCHED, sync)
+    }
+  }, [hls])
+
+  // ── Picker menu ────────────────────────────────────────────────────────────
+  // Rendered inside the bar (no portal) on purpose: portaled content attaches
+  // to document.body, which doesn't paint while the player container is the
+  // fullscreen element.
+  const [menuOpen, setMenuOpenState] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  const setMenuOpen = useCallback(
+    (open: boolean) => {
+      setMenuOpenState(open)
+      onMenuOpenChange?.(open)
+    },
+    [onMenuOpenChange]
+  )
+
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onPointerDown = (e: PointerEvent): void => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [menuOpen, setMenuOpen])
+
+  const hasPicker = !!hls && (levels.length > 1 || audioTracks.length > 1)
+
+  const levelLabel = (level: Level): string =>
+    level.height ? `${level.height}p` : `${Math.round(level.bitrate / 1000)} kbps`
+
+  // ── Now-airing programme from the guide's cached EPG ──────────────────────
+  // The Guide (mounted below the player) owns the ['epg', channelIds] query;
+  // its exact key isn't reproducible here, so match by prefix and look the
+  // channel up in whatever EPG payloads are cached. Re-evaluated on a slow
+  // tick — programme progress moves ~1%/min at most.
+  const queryClient = useQueryClient()
+  const [nowTs, setNowTs] = useState(() => Math.floor(Date.now() / 1000))
+  useEffect(() => {
+    const timer = setInterval(() => setNowTs(Math.floor(Date.now() / 1000)), 15_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const program = useMemo(() => {
+    if (!epgChannelId) return null
+    const entries = queryClient.getQueriesData<Record<string, ElectonicProgramGuide[]>>({
+      queryKey: ['epg']
+    })
+    for (const [, data] of entries) {
+      const p = data?.[epgChannelId]?.find(
+        (prog) => prog.start_timestamp <= nowTs && nowTs < prog.stop_timestamp
+      )
+      if (p) return p
+    }
+    return null
+  }, [queryClient, epgChannelId, nowTs])
+
+  const progressPct = program
+    ? Math.min(
+        100,
+        ((nowTs - program.start_timestamp) / (program.stop_timestamp - program.start_timestamp)) *
+          100
+      )
+    : 0
+
+  // ── Actions ────────────────────────────────────────────────────────────────
+  const togglePlay = useCallback(() => {
+    if (!video) return
+    if (video.paused) video.play().catch(() => {})
+    else video.pause()
+  }, [video])
+
+  const toggleMute = useCallback(() => {
+    if (video) video.muted = !video.muted
+  }, [video])
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {})
+    } else {
+      containerRef.current?.requestFullscreen().catch(() => {})
+    }
+  }, [containerRef])
+
+  const togglePiP = useCallback(() => {
+    if (!video || !document.pictureInPictureEnabled) return
+    if (document.pictureInPictureElement) {
+      document.exitPictureInPicture().catch(() => {})
+    } else {
+      video.requestPictureInPicture().catch(() => {})
+    }
+  }, [video])
+
+  const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
+
+  const iconButton =
+    'p-2 rounded-full text-on-surface-variant hover:text-foreground hover:bg-surface-container-high transition-colors'
+
+  return (
+    <div className="flex items-center gap-2 pl-2 pr-3 py-2 rounded-[22px] glass-panel">
+      {/* Transport */}
+      <button
+        onClick={togglePlay}
+        className="p-2.5 rounded-full text-foreground hover:bg-surface-container-high transition-colors flex-shrink-0"
+        aria-label={paused ? 'Play' : 'Pause'}
+      >
+        {buffering ? (
+          <Loader2 size={22} className="animate-spin" />
+        ) : paused ? (
+          <Play size={22} className="fill-current" />
+        ) : (
+          <Pause size={22} className="fill-current" />
+        )}
+      </button>
+
+      {/* Channel identity + now-airing programme */}
+      <div className="flex items-center gap-3 flex-1 min-w-0">
+        {streamIcon && !iconBroken && (
+          <img
+            src={streamIcon}
+            alt=""
+            className="w-9 h-9 rounded-lg object-contain bg-muted flex-shrink-0"
+            onError={() => setIconBroken(true)}
+          />
+        )}
+        <div className="flex-1 min-w-0">
+          <div className="text-[13px] font-semibold text-foreground truncate leading-tight">
+            {streamName ?? 'Live Stream'}
+          </div>
+          {program && (
+            <div className="text-[12px] text-on-surface-variant truncate leading-tight mt-0.5">
+              {program.title}
+            </div>
+          )}
+          {program && (
+            <div className="mt-1.5 h-[3px] rounded-full bg-foreground/15 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-foreground/60"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Utility cluster */}
+      <div className="flex items-center flex-shrink-0">
+        <span className="flex items-center gap-1.5 px-2 text-[10px] font-bold tracking-[0.08em] text-foreground/90 select-none">
+          <span className="w-1.5 h-1.5 rounded-full bg-now-line animate-pulse" />
+          LIVE
+        </span>
+
+        {dolby && (
+          <span
+            className="p-2 text-on-surface-variant"
+            title="This channel broadcasts Dolby audio, which is converted to stereo for playback"
+          >
+            <AudioLines size={16} />
+          </span>
+        )}
+
+        {/* Quality + audio-track picker (multi-rendition hls.js streams only) */}
+        {hasPicker && (
+          <div ref={menuRef} className="relative">
+            <button
+              onClick={() => setMenuOpen(!menuOpen)}
+              className={iconButton}
+              aria-label="Playback settings"
+              aria-expanded={menuOpen}
+            >
+              <SlidersHorizontal size={18} />
+            </button>
+            {menuOpen && (
+              <div className="absolute bottom-full right-0 mb-3 w-56 max-h-72 overflow-y-auto rounded-2xl glass-panel p-2 z-30">
+                {levels.length > 1 && (
+                  <>
+                    <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-on-surface-variant select-none">
+                      Quality
+                    </div>
+                    <MenuItem
+                      label="Auto"
+                      note={
+                        autoLevel && currentLevel >= 0
+                          ? levelLabel(levels[currentLevel])
+                          : undefined
+                      }
+                      selected={autoLevel}
+                      onClick={() => {
+                        if (hls) hls.currentLevel = -1
+                        setMenuOpen(false)
+                      }}
+                    />
+                    {levels.map((level, i) => (
+                      <MenuItem
+                        key={i}
+                        label={levelLabel(level)}
+                        selected={!autoLevel && currentLevel === i}
+                        onClick={() => {
+                          if (hls) hls.currentLevel = i
+                          setMenuOpen(false)
+                        }}
+                      />
+                    ))}
+                  </>
+                )}
+                {levels.length > 1 && audioTracks.length > 1 && (
+                  <div className="my-1.5 border-t border-outline-variant" />
+                )}
+                {audioTracks.length > 1 && (
+                  <>
+                    <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-on-surface-variant select-none">
+                      Audio
+                    </div>
+                    {audioTracks.map((track, i) => (
+                      <MenuItem
+                        key={i}
+                        label={track.name || track.lang || `Track ${i + 1}`}
+                        selected={audioTrack === i}
+                        onClick={() => {
+                          if (hls) hls.audioTrack = i
+                          setMenuOpen(false)
+                        }}
+                      />
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Volume — slider expands on hover */}
+        <div className="group/vol flex items-center">
+          <button onClick={toggleMute} className={iconButton} aria-label="Toggle mute">
+            <VolumeIcon size={18} />
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={muted ? 0 : volume}
+            onChange={(e) => {
+              if (!video) return
+              video.volume = Number(e.target.value)
+              video.muted = false
+            }}
+            aria-label="Volume"
+            className="w-0 opacity-0 group-hover/vol:w-20 group-hover/vol:opacity-100 group-hover/vol:mr-1 transition-all duration-200 accent-primary cursor-pointer"
+          />
+        </div>
+
+        <button onClick={togglePiP} className={iconButton} aria-label="Picture in picture">
+          <PictureInPicture2 size={18} />
+        </button>
+        <button
+          onClick={toggleFullscreen}
+          className={iconButton}
+          aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+        >
+          {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function MenuItem({
+  label,
+  note,
+  selected,
+  onClick
+}: {
+  label: string
+  note?: string
+  selected: boolean
+  onClick: () => void
+}): React.JSX.Element {
+  return (
+    <button
+      onClick={onClick}
+      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] text-left text-foreground hover:bg-surface-container-high transition-colors"
+    >
+      <span className="truncate">
+        {label}
+        {note && <span className="ml-1.5 text-[11px] text-on-surface-variant">({note})</span>}
+      </span>
+      {selected && <Check size={14} className="flex-shrink-0 text-primary" />}
+    </button>
+  )
+}

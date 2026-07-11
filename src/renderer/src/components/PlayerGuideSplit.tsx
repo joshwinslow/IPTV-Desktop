@@ -97,9 +97,10 @@ export default function PlayerGuideSplit({ streams, initialStreamId }: Props): R
   const guideHidden = showPlayer && collapsed
 
   // Every drag frame re-renders this component; don't re-scan the stream
-  // list for the name each time.
-  const selectedStreamName = useMemo(
-    () => streams.find((s) => s.stream_id === selectedStream)?.name,
+  // list each time. The full stream object rides into the player so its
+  // control bar can show the channel icon and look up EPG data.
+  const selectedStreamObj = useMemo(
+    () => streams.find((s) => s.stream_id === selectedStream),
     [streams, selectedStream]
   )
 
@@ -111,7 +112,7 @@ export default function PlayerGuideSplit({ streams, initialStreamId }: Props): R
             <StreamPlayer
               key={selectedStream}
               streamId={selectedStream}
-              streamName={selectedStreamName}
+              stream={selectedStreamObj}
               onClose={closePlayer}
             />
           </div>
