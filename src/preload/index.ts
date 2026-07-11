@@ -27,6 +27,8 @@ const api = {
     username: string
     password: string
     channelIds: string[]
+    windowStart?: number
+    windowEnd?: number
   }) => ipcRenderer.invoke('epg:get-programs', request),
   getCredentials: (): Promise<XtreamCredentials | null> => ipcRenderer.invoke('credentials:get'),
   saveCredentials: (creds: XtreamCredentials): Promise<void> =>

@@ -24,23 +24,44 @@ async function probeVideoCodec(url: string): Promise<string | null> {
   if (videoCodecCache.has(url)) return videoCodecCache.get(url) ?? null
 
   const codec = await new Promise<string | null>((resolve) => {
-    const probe = spawn(ffmpegPath, ['-hide_banner', '-i', url], {
-      stdio: ['ignore', 'ignore', 'pipe']
-    })
+    // Cap ffmpeg's stream analysis (bytes / microseconds) — the defaults can
+    // chew through many seconds of a live stream before printing stream info,
+    // and this probe gates playback start.
+    const probe = spawn(
+      ffmpegPath,
+      ['-hide_banner', '-probesize', '5000000', '-analyzeduration', '5000000', '-i', url],
+      {
+        stdio: ['ignore', 'ignore', 'pipe']
+      }
+    )
     children.add(probe)
+
     let stderr = ''
+    let settled = false
+    const timer = setTimeout(() => probe.kill('SIGKILL'), 20000)
+    const finish = (result: string | null): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(result)
+    }
+
     probe.stderr.on('data', (chunk: Buffer) => {
       stderr += chunk.toString()
+      // The codec line appears as soon as ffmpeg has identified the streams;
+      // no need to wait out the rest of the probe once it's printed.
+      const match = stderr.match(/Video: (\w+)/)
+      if (match) {
+        finish(match[1])
+        probe.kill('SIGKILL')
+      }
     })
-    const timer = setTimeout(() => probe.kill('SIGKILL'), 20000)
     probe.on('error', () => {
-      clearTimeout(timer)
-      resolve(null)
+      finish(null)
     })
     probe.on('close', () => {
-      clearTimeout(timer)
       children.delete(probe)
-      resolve(stderr.match(/Video: (\w+)/)?.[1] ?? null)
+      finish(stderr.match(/Video: (\w+)/)?.[1] ?? null)
     })
   })
 

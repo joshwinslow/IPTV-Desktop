@@ -150,6 +150,9 @@ const RouteComponent = (): React.JSX.Element => {
 
 export const Route = createFileRoute('/categories/')({
   component: RouteComponent,
+  // Serve the cached loader result on re-navigation instead of re-hitting the
+  // slow, request-capped panel (router default is staleTime: 0).
+  staleTime: 5 * 60 * 1000,
   loader: async (): Promise<LoaderResult> => {
     try {
       const categories = await getAllCategories()

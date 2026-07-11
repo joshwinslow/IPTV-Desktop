@@ -50,15 +50,17 @@ export async function saveCredentials(creds: XtreamCredentials): Promise<void> {
   const trimmed: XtreamCredentials = {
     baseUrl: creds.baseUrl.trim(),
     username: creds.username.trim(),
-    password: creds.password.trim(),
+    password: creds.password.trim()
   }
   await window.api.saveCredentials(trimmed)
   cachedCredentials = trimmed
+  categoriesCache = null
 }
 
 export async function clearCredentials(): Promise<void> {
   await window.api.clearCredentials()
   cachedCredentials = null
+  categoriesCache = null
 }
 
 async function getCredentials(): Promise<XtreamCredentials> {
@@ -93,11 +95,23 @@ export type Category = {
   category_name: string
 }
 
+// Category lists barely change, but the loaders ask for them on every
+// navigation (the detail route needs them just to resolve one name) and this
+// panel is slow and caps concurrent requests — so serve from memory for a
+// while. Invalidated whenever credentials change.
+const CATEGORIES_TTL_MS = 5 * 60 * 1000
+let categoriesCache: { fetchedAt: number; data: Category[] } | null = null
+
 export const getAllCategories = async (): Promise<Array<Category>> => {
+  if (categoriesCache && Date.now() - categoriesCache.fetchedAt < CATEGORIES_TTL_MS) {
+    return categoriesCache.data
+  }
   const url = await buildApiUrl('get_live_categories')
   const response = await fetch(url, { method: 'GET' })
   if (!response.ok) throw new Error('Unable to fetch all categories')
-  return response.json() as Promise<Array<Category>>
+  const data = (await response.json()) as Array<Category>
+  categoriesCache = { fetchedAt: Date.now(), data }
+  return data
 }
 
 export type Stream = {
@@ -140,14 +154,43 @@ export type ElectonicProgramGuide = {
   end_date: Date
 }
 
+// How far ahead the guide displays. Also bounds the IPC payload: the main
+// process holds several days of programmes per channel, but only this window
+// is ever rendered, so only it crosses over. Guide.tsx caps its timeline
+// width to the same constant.
+export const EPG_WINDOW_HOURS = 24
+
 // The whole guide comes from one xmltv.php download parsed and cached in the
 // main process — per-stream player_api EPG calls 503 past ~12 concurrent
 // requests on this panel. Keyed by epg_channel_id, not stream_id.
 export const getBulkElectronicProgramGuide = async (
-  channelIds: string[],
+  channelIds: string[]
 ): Promise<Record<string, Array<ElectonicProgramGuide>>> => {
   const { baseUrl, username, password } = await getCredentials()
-  const byChannel = await window.api.getEpgPrograms({ baseUrl, username, password, channelIds })
+
+  // Window starts at the top of the current hour to match the guide timeline's
+  // origin, so a program already underway still comes through.
+  const nowDate = new Date()
+  const windowStart = Math.floor(
+    new Date(
+      nowDate.getFullYear(),
+      nowDate.getMonth(),
+      nowDate.getDate(),
+      nowDate.getHours(),
+      0,
+      0
+    ).getTime() / 1000
+  )
+  const windowEnd = windowStart + EPG_WINDOW_HOURS * 3600
+
+  const byChannel = await window.api.getEpgPrograms({
+    baseUrl,
+    username,
+    password,
+    channelIds,
+    windowStart,
+    windowEnd
+  })
 
   const now = Date.now() / 1000
   const result: Record<string, Array<ElectonicProgramGuide>> = {}
@@ -166,7 +209,7 @@ export const getBulkElectronicProgramGuide = async (
       now_playing: p.start_timestamp <= now && now < p.stop_timestamp ? 1 : 0,
       has_archive: 0,
       start_date: new Date(p.start_timestamp * 1000),
-      end_date: new Date(p.stop_timestamp * 1000),
+      end_date: new Date(p.stop_timestamp * 1000)
     }))
   }
   return result

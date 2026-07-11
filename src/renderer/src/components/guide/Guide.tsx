@@ -1,6 +1,20 @@
-import React, { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef } from 'react'
+import React, {
+  Dispatch,
+  SetStateAction,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { getBulkElectronicProgramGuide, type ElectonicProgramGuide, type Stream } from '@renderer/api/xtream-service'
+import {
+  getBulkElectronicProgramGuide,
+  EPG_WINDOW_HOURS,
+  type ElectonicProgramGuide,
+  type Stream
+} from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
 import { Clock, Star } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
@@ -8,9 +22,9 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuTrigger,
+  ContextMenuTrigger
 } from '@renderer/components/ui/context-menu'
-import { toggleFavoriteStream, useFavoriteStreams } from '@renderer/lib/favorites'
+import { toggleFavoriteStream, useFavoriteStreamIds } from '@renderer/lib/favorites'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -20,6 +34,13 @@ const ROW_HEIGHT = 64
 const TIME_HEADER_HEIGHT = 48
 const MIN_HOURS = 6
 const SCROLLBAR_THICKNESS = 10
+// Rows rendered beyond the visible viewport on each side, so fast wheel
+// scrolling doesn't outrun the virtualization window.
+const OVERSCAN_ROWS = 5
+
+// Stable empty array so channels without EPG data don't get a fresh `[]`
+// each render, which would defeat ProgramRow's React.memo.
+const NO_PROGRAMS: ElectonicProgramGuide[] = []
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -38,6 +59,7 @@ interface ProgramRowProps {
   programs: ElectonicProgramGuide[]
   isLoading: boolean
   startTimestamp: number
+  endTimestamp: number
   totalWidth: number
   setStream: Dispatch<SetStateAction<number | null>>
 }
@@ -47,8 +69,9 @@ const ProgramRow = React.memo(function ProgramRow({
   programs,
   isLoading,
   startTimestamp,
+  endTimestamp,
   totalWidth,
-  setStream,
+  setStream
 }: ProgramRowProps) {
   if (isLoading) {
     return (
@@ -57,7 +80,11 @@ const ProgramRow = React.memo(function ProgramRow({
         style={{ height: ROW_HEIGHT, width: totalWidth }}
       >
         {[120, 200, 160, 240].map((w, i) => (
-          <div key={i} className="h-8 rounded bg-muted animate-pulse flex-shrink-0" style={{ width: w }} />
+          <div
+            key={i}
+            className="h-8 rounded bg-muted animate-pulse flex-shrink-0"
+            style={{ width: w }}
+          />
         ))}
       </div>
     )
@@ -70,9 +97,12 @@ const ProgramRow = React.memo(function ProgramRow({
     >
       {programs.map((program) => {
         const left = ((program.start_timestamp - startTimestamp) / 1800) * PX_PER_HALF_HOUR
+        // Clamp the right edge to the timeline: a long program starting near
+        // the end of the window would otherwise widen the scrollable area.
         const width = Math.max(
-          ((program.stop_timestamp - program.start_timestamp) / 1800) * PX_PER_HALF_HOUR,
-          2,
+          ((Math.min(program.stop_timestamp, endTimestamp) - program.start_timestamp) / 1800) *
+            PX_PER_HALF_HOUR,
+          2
         )
         const showDetails = width > 140
         const isNow = program.now_playing === 1
@@ -84,7 +114,7 @@ const ProgramRow = React.memo(function ProgramRow({
               'absolute top-1.5 bottom-1.5 rounded px-3 py-1.5 border cursor-pointer overflow-hidden transition-colors',
               isNow
                 ? 'bg-primary text-primary-foreground border-primary/50 shadow-sm'
-                : 'bg-surface-container-lowest text-foreground border-outline-variant hover:bg-surface-container-high',
+                : 'bg-surface-container-lowest text-foreground border-outline-variant hover:bg-surface-container-high'
             ].join(' ')}
             style={{ left, width }}
             title={`${program.title}\n${buildShortDate(program.start_date)} – ${buildShortDate(program.end_date)}${program.description ? '\n' + program.description : ''}`}
@@ -106,18 +136,24 @@ const ProgramRow = React.memo(function ProgramRow({
                 </>
               )}
             </div>
-            {isNow && (() => {
-              const now = Date.now() / 1000
-              const pct = Math.min(
-                100,
-                ((now - program.start_timestamp) / (program.stop_timestamp - program.start_timestamp)) * 100,
-              )
-              return (
-                <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary-foreground/20 rounded-b">
-                  <div className="h-full bg-primary-foreground/60 rounded-b" style={{ width: `${pct}%` }} />
-                </div>
-              )
-            })()}
+            {isNow &&
+              (() => {
+                const now = Date.now() / 1000
+                const pct = Math.min(
+                  100,
+                  ((now - program.start_timestamp) /
+                    (program.stop_timestamp - program.start_timestamp)) *
+                    100
+                )
+                return (
+                  <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-primary-foreground/20 rounded-b">
+                    <div
+                      className="h-full bg-primary-foreground/60 rounded-b"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                )
+              })()}
           </div>
         )
       })}
@@ -136,32 +172,59 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
   const gridRef = useRef<HTMLDivElement>(null)
   const hscrollRef = useRef<HTMLDivElement>(null)
   const vscrollRef = useRef<HTMLDivElement>(null)
-  const favorites = useFavoriteStreams()
+  const favoriteIds = useFavoriteStreamIds()
 
   const channelIds = useMemo(
     () => [...new Set(streams.map((s) => s.epg_channel_id).filter(Boolean))].sort(),
-    [streams],
+    [streams]
   )
 
-  const { data: epgByChannel, isLoading: epgIsLoading, dataUpdatedAt } = useQuery({
+  const {
+    data: epgByChannel,
+    isLoading: epgIsLoading,
+    dataUpdatedAt
+  } = useQuery({
     queryKey: ['epg', channelIds],
     queryFn: () => getBulkElectronicProgramGuide(channelIds),
     staleTime: Infinity,
+    // Outlive the default 5-minute collection so leaving the guide and coming
+    // back doesn't redo the IPC transfer + mapping (main caches for 12h).
+    gcTime: 60 * 60 * 1000
   })
 
-  const { startTimestamp, halfHourSlots, currentOffset, totalWidth } = useMemo(() => {
+  const {
+    startTimestamp,
+    endTimestamp,
+    halfHourSlots,
+    currentOffset,
+    totalWidth,
+    programsByChannel
+  } = useMemo(() => {
     const now = new Date()
-    const startHour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0)
+    const startHour = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      now.getHours(),
+      0,
+      0
+    )
     const startTs = Math.floor(startHour.getTime() / 1000)
 
+    // Timeline runs to the latest known stop time, but never past the
+    // display window — multi-day guide data would otherwise stretch the
+    // grid to tens of thousands of pixels of unreachable cells.
     let maxEndTs = startTs + MIN_HOURS * 3600
+    const capTs = startTs + EPG_WINDOW_HOURS * 3600
     for (const programs of Object.values(epgByChannel ?? {})) {
       for (const epg of programs) {
         if (epg.stop_timestamp > maxEndTs) maxEndTs = epg.stop_timestamp
       }
     }
+    if (maxEndTs > capTs) maxEndTs = capTs
 
     const totalHalfHours = Math.ceil((maxEndTs - startTs) / 1800)
+    const endTs = startTs + totalHalfHours * 1800
     const slots: Date[] = []
     for (let i = 0; i < totalHalfHours; i++) {
       slots.push(new Date(startHour.getTime() + i * 30 * 60 * 1000))
@@ -170,14 +233,58 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
     const currentTs = Math.floor(Date.now() / 1000)
     const offset = Math.round(((currentTs - startTs) / 1800) * PX_PER_HALF_HOUR)
 
+    // Keep only programmes overlapping the timeline. The main process
+    // already windows the payload, but a cached query fetched hours ago can
+    // still hold programmes that have since ended — those would render as
+    // off-canvas DOM at negative offsets. Built here (not per render) so
+    // the arrays stay reference-stable for ProgramRow's memo.
+    const byChannel: Record<string, ElectonicProgramGuide[]> = {}
+    for (const [channelId, programs] of Object.entries(epgByChannel ?? {})) {
+      const visible = programs.filter(
+        (p) => p.stop_timestamp > startTs && p.start_timestamp < endTs
+      )
+      if (visible.length) byChannel[channelId] = visible
+    }
+
     return {
       startTimestamp: startTs,
+      endTimestamp: endTs,
       halfHourSlots: slots,
       currentOffset: offset,
       totalWidth: totalHalfHours * PX_PER_HALF_HOUR,
+      programsByChannel: byChannel
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dataUpdatedAt])
+
+  // ─── Row virtualization ────────────────────────────────────────────────────
+  // Rows are fixed-height, so the visible index range falls straight out of
+  // scrollTop arithmetic — only those channel cells and program rows are
+  // mounted, with a spacer standing in for everything above.
+  const [rowWindow, setRowWindow] = useState({ start: 0, end: 0 })
+
+  const updateRowWindow = useCallback(() => {
+    const grid = gridRef.current
+    if (!grid) return
+    const start = Math.max(0, Math.floor(grid.scrollTop / ROW_HEIGHT) - OVERSCAN_ROWS)
+    const end = Math.min(
+      streams.length,
+      Math.ceil((grid.scrollTop + grid.clientHeight) / ROW_HEIGHT) + OVERSCAN_ROWS
+    )
+    setRowWindow((prev) => (prev.start === start && prev.end === end ? prev : { start, end }))
+  }, [streams.length])
+
+  // Layout effect so the first window is computed before paint (no blank
+  // flash), and a ResizeObserver so dragging the player/guide split or
+  // resizing the window widens the range as needed.
+  useLayoutEffect(() => {
+    updateRowWindow()
+    const grid = gridRef.current
+    if (!grid) return
+    const observer = new ResizeObserver(updateRowWindow)
+    observer.observe(grid)
+    return () => observer.disconnect()
+  }, [updateRowWindow])
 
   // Drives the sticky program-title offset in ProgramRow without re-rendering rows,
   // and keeps the proxy scrollbars' thumbs in step. Header/channel-column
@@ -189,7 +296,8 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
     if (hscrollRef.current) hscrollRef.current.scrollLeft = scrollLeft
     if (vscrollRef.current) vscrollRef.current.scrollTop = scrollTop
     gridRef.current.style.setProperty('--epg-scroll-left', `${scrollLeft}px`)
-  }, [])
+    updateRowWindow()
+  }, [updateRowWindow])
 
   const handleHProxyScroll = useCallback(() => {
     if (gridRef.current && hscrollRef.current) {
@@ -214,166 +322,178 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
     return () => clearTimeout(timer)
   }, [jumpToNow])
 
+  const visibleStreams = streams.slice(rowWindow.start, rowWindow.end)
+  const topSpacerHeight = rowWindow.start * ROW_HEIGHT
+  const columnHeight = streams.length * ROW_HEIGHT
+
   return (
     <div className="flex flex-col h-full bg-background overflow-hidden">
       <div className="relative flex-1 min-h-0">
-      {/* Single scroll container — channel column and timeline header are
+        {/* Single scroll container — channel column and timeline header are
           position:sticky inside it, so all panes move in one native scroll. */}
-      <div
-        ref={gridRef}
-        className="h-full overflow-auto epg-scrollbar"
-        onScroll={handleGridScroll}
-      >
-        <div style={{ width: CHANNEL_COL_WIDTH + totalWidth }}>
-
-          {/* Timeline header — sticks to the top while scrolling vertically */}
-          <div
-            className="sticky top-0 z-30 flex bg-surface-container-high border-b border-outline-variant"
-            style={{ height: TIME_HEADER_HEIGHT }}
-          >
-            {/* Corner cell — also sticks left while scrolling horizontally */}
+        <div
+          ref={gridRef}
+          className="h-full overflow-auto epg-scrollbar"
+          onScroll={handleGridScroll}
+        >
+          <div style={{ width: CHANNEL_COL_WIDTH + totalWidth }}>
+            {/* Timeline header — sticks to the top while scrolling vertically */}
             <div
-              className="sticky left-0 z-10 flex-shrink-0 bg-surface-container-high border-r border-outline-variant flex items-center justify-between px-4"
-              style={{ width: CHANNEL_COL_WIDTH }}
+              className="sticky top-0 z-30 flex bg-surface-container-high border-b border-outline-variant"
+              style={{ height: TIME_HEADER_HEIGHT }}
             >
-              <span className="text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
-                Channels
-              </span>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    onClick={jumpToNow}
-                    aria-label="Jump to Now"
-                    className="flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
-                  >
-                    <Clock size={16} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Jump to Now</TooltipContent>
-              </Tooltip>
-            </div>
-            <div className="flex h-full" style={{ width: totalWidth }}>
-              {halfHourSlots.map((slot, idx) => (
-                <div
-                  key={idx}
-                  className="flex-shrink-0 border-r border-outline-variant/40 flex items-center px-3"
-                  style={{ width: PX_PER_HALF_HOUR }}
-                >
-                  <span className="text-[12px] font-medium text-foreground">{formatHour(slot)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex">
-            {/* Channel column — sticks to the left while scrolling horizontally */}
-            <div
-              className="sticky left-0 z-20 flex-shrink-0 bg-background border-r border-outline-variant"
-              style={{ width: CHANNEL_COL_WIDTH }}
-            >
-              {streams.map((stream) => {
-                const favorited = favorites.some((f) => f.streamId === stream.stream_id)
-                return (
-                  <ContextMenu key={stream.stream_id}>
-                    <ContextMenuTrigger asChild>
-                      <div
-                        className="border-b border-outline-variant flex items-center gap-3 px-4 cursor-context-menu"
-                        style={{ height: ROW_HEIGHT }}
-                        title={stream.name}
-                      >
-                        {stream.stream_icon ? (
-                          <img
-                            src={stream.stream_icon}
-                            alt=""
-                            className="w-8 h-8 rounded object-contain flex-shrink-0 bg-muted"
-                            onError={(e) => {
-                              ;(e.currentTarget as HTMLImageElement).style.display = 'none'
-                            }}
-                          />
-                        ) : (
-                          <div className="w-8 h-8 rounded bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
-                            {stream.name.slice(0, 3)}
-                          </div>
-                        )}
-                        <span className="flex-1 min-w-0 text-[13px] font-medium line-clamp-2 text-foreground leading-tight">
-                          {stream.name}
-                        </span>
-                        {favorited && (
-                          <Star size={14} className="flex-shrink-0 fill-yellow-400 text-yellow-400" />
-                        )}
-                      </div>
-                    </ContextMenuTrigger>
-                    <ContextMenuContent>
-                      <ContextMenuItem
-                        onClick={() =>
-                          toggleFavoriteStream({
-                            streamId: stream.stream_id,
-                            streamName: stream.name,
-                            streamIcon: stream.stream_icon,
-                            categoryId: stream.category_id,
-                          })
-                        }
-                      >
-                        <Star className={favorited ? 'fill-yellow-400 text-yellow-400' : ''} />
-                        {favorited ? 'Remove from Favorites' : 'Add to Favorites'}
-                      </ContextMenuItem>
-                    </ContextMenuContent>
-                  </ContextMenu>
-                )
-              })}
-            </div>
-
-            {/* Program grid */}
-            <div className="relative" style={{ width: totalWidth }}>
-              {/* Now-line */}
+              {/* Corner cell — also sticks left while scrolling horizontally */}
               <div
-                className="absolute top-0 bottom-0 z-10 pointer-events-none"
-                style={{ left: currentOffset, width: 2, background: 'var(--now-line)' }}
+                className="sticky left-0 z-10 flex-shrink-0 bg-surface-container-high border-r border-outline-variant flex items-center justify-between px-4"
+                style={{ width: CHANNEL_COL_WIDTH }}
               >
-                <div
-                  className="absolute top-0 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-background"
-                  style={{ background: 'var(--now-line)' }}
-                />
+                <span className="text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
+                  Channels
+                </span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      onClick={jumpToNow}
+                      aria-label="Jump to Now"
+                      className="flex items-center justify-center w-7 h-7 rounded text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
+                    >
+                      <Clock size={16} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Jump to Now</TooltipContent>
+                </Tooltip>
+              </div>
+              <div className="flex h-full" style={{ width: totalWidth }}>
+                {halfHourSlots.map((slot, idx) => (
+                  <div
+                    key={idx}
+                    className="flex-shrink-0 border-r border-outline-variant/40 flex items-center px-3"
+                    style={{ width: PX_PER_HALF_HOUR }}
+                  >
+                    <span className="text-[12px] font-medium text-foreground">
+                      {formatHour(slot)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex">
+              {/* Channel column — sticks to the left while scrolling horizontally.
+                Explicit height keeps the scroll extent constant while only the
+                windowed rows are mounted. */}
+              <div
+                className="sticky left-0 z-20 flex-shrink-0 bg-background border-r border-outline-variant"
+                style={{ width: CHANNEL_COL_WIDTH, height: columnHeight }}
+              >
+                {topSpacerHeight > 0 && <div style={{ height: topSpacerHeight }} />}
+                {visibleStreams.map((stream) => {
+                  const favorited = favoriteIds.has(stream.stream_id)
+                  return (
+                    <ContextMenu key={stream.stream_id}>
+                      <ContextMenuTrigger asChild>
+                        <div
+                          className="border-b border-outline-variant flex items-center gap-3 px-4 cursor-context-menu"
+                          style={{ height: ROW_HEIGHT }}
+                          title={stream.name}
+                        >
+                          {stream.stream_icon ? (
+                            <img
+                              src={stream.stream_icon}
+                              alt=""
+                              className="w-8 h-8 rounded object-contain flex-shrink-0 bg-muted"
+                              onError={(e) => {
+                                ;(e.currentTarget as HTMLImageElement).style.display = 'none'
+                              }}
+                            />
+                          ) : (
+                            <div className="w-8 h-8 rounded bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
+                              {stream.name.slice(0, 3)}
+                            </div>
+                          )}
+                          <span className="flex-1 min-w-0 text-[13px] font-medium line-clamp-2 text-foreground leading-tight">
+                            {stream.name}
+                          </span>
+                          {favorited && (
+                            <Star
+                              size={14}
+                              className="flex-shrink-0 fill-yellow-400 text-yellow-400"
+                            />
+                          )}
+                        </div>
+                      </ContextMenuTrigger>
+                      <ContextMenuContent>
+                        <ContextMenuItem
+                          onClick={() =>
+                            toggleFavoriteStream({
+                              streamId: stream.stream_id,
+                              streamName: stream.name,
+                              streamIcon: stream.stream_icon,
+                              categoryId: stream.category_id
+                            })
+                          }
+                        >
+                          <Star className={favorited ? 'fill-yellow-400 text-yellow-400' : ''} />
+                          {favorited ? 'Remove from Favorites' : 'Add to Favorites'}
+                        </ContextMenuItem>
+                      </ContextMenuContent>
+                    </ContextMenu>
+                  )
+                })}
               </div>
 
-              {streams.map((stream) => (
-                <ProgramRow
-                  key={stream.stream_id}
-                  stream={stream}
-                  programs={epgByChannel?.[stream.epg_channel_id] ?? []}
-                  isLoading={epgIsLoading}
-                  startTimestamp={startTimestamp}
-                  totalWidth={totalWidth}
-                  setStream={setStream}
-                />
-              ))}
+              {/* Program grid */}
+              <div className="relative" style={{ width: totalWidth, height: columnHeight }}>
+                {/* Now-line */}
+                <div
+                  className="absolute top-0 bottom-0 z-10 pointer-events-none"
+                  style={{ left: currentOffset, width: 2, background: 'var(--now-line)' }}
+                >
+                  <div
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-background"
+                    style={{ background: 'var(--now-line)' }}
+                  />
+                </div>
+
+                {topSpacerHeight > 0 && <div style={{ height: topSpacerHeight }} />}
+                {visibleStreams.map((stream) => (
+                  <ProgramRow
+                    key={stream.stream_id}
+                    stream={stream}
+                    programs={programsByChannel[stream.epg_channel_id] ?? NO_PROGRAMS}
+                    isLoading={epgIsLoading}
+                    startTimestamp={startTimestamp}
+                    endTimestamp={endTimestamp}
+                    totalWidth={totalWidth}
+                    setStream={setStream}
+                  />
+                ))}
+              </div>
             </div>
           </div>
-
         </div>
-      </div>
 
-      {/* Proxy scrollbars — overlay the grid's bottom/right edges starting after
+        {/* Proxy scrollbars — overlay the grid's bottom/right edges starting after
           the sticky channel column / timeline header, so the bars visually belong
           to the program area. Two-way synced with the grid's scroll offsets; each
           spacer is the grid's scrollable extent minus the proxy's inset, so both
           scroll ranges match exactly and offsets copy 1:1. */}
-      <div
-        ref={hscrollRef}
-        onScroll={handleHProxyScroll}
-        className="absolute bottom-0 z-30 overflow-x-auto overflow-y-hidden epg-hscroll"
-        style={{ left: CHANNEL_COL_WIDTH, right: SCROLLBAR_THICKNESS }}
-      >
-        <div style={{ width: totalWidth - SCROLLBAR_THICKNESS, height: 1 }} />
-      </div>
-      <div
-        ref={vscrollRef}
-        onScroll={handleVProxyScroll}
-        className="absolute right-0 z-30 overflow-y-auto overflow-x-hidden epg-vscroll"
-        style={{ top: TIME_HEADER_HEIGHT, bottom: SCROLLBAR_THICKNESS }}
-      >
-        <div style={{ width: 1, height: streams.length * ROW_HEIGHT - SCROLLBAR_THICKNESS }} />
-      </div>
+        <div
+          ref={hscrollRef}
+          onScroll={handleHProxyScroll}
+          className="absolute bottom-0 z-30 overflow-x-auto overflow-y-hidden epg-hscroll"
+          style={{ left: CHANNEL_COL_WIDTH, right: SCROLLBAR_THICKNESS }}
+        >
+          <div style={{ width: totalWidth - SCROLLBAR_THICKNESS, height: 1 }} />
+        </div>
+        <div
+          ref={vscrollRef}
+          onScroll={handleVProxyScroll}
+          className="absolute right-0 z-30 overflow-y-auto overflow-x-hidden epg-vscroll"
+          style={{ top: TIME_HEADER_HEIGHT, bottom: SCROLLBAR_THICKNESS }}
+        >
+          <div style={{ width: 1, height: streams.length * ROW_HEIGHT - SCROLLBAR_THICKNESS }} />
+        </div>
       </div>
     </div>
   )

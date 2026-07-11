@@ -33,6 +33,8 @@ declare global {
         username: string
         password: string
         channelIds: string[]
+        windowStart?: number
+        windowEnd?: number
       }) => Promise<Record<string, EpgProgram[]>>
       getCredentials: () => Promise<XtreamCredentials | null>
       saveCredentials: (creds: XtreamCredentials) => Promise<void>

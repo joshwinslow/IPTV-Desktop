@@ -50,13 +50,21 @@ function decodeXmlEntities(text: string): string {
     .replace(/&amp;/g, '&')
 }
 
-function readAttr(tag: string, name: string): string | null {
-  const m = tag.match(new RegExp(`${name}="([^"]*)"`))
+// Precompiled — these run for every attribute/element of ~280k programmes
+// per download, and constructing the RegExp per call dominated parse time.
+const CHANNEL_ATTR_RE = /channel="([^"]*)"/
+const START_ATTR_RE = /start="([^"]*)"/
+const STOP_ATTR_RE = /stop="([^"]*)"/
+const TITLE_RE = /<title[^>]*>([\s\S]*?)<\/title>/
+const DESC_RE = /<desc[^>]*>([\s\S]*?)<\/desc>/
+
+function readAttr(tag: string, re: RegExp): string | null {
+  const m = tag.match(re)
   return m ? m[1] : null
 }
 
-function readInnerText(body: string, element: string): string {
-  const m = body.match(new RegExp(`<${element}[^>]*>([\\s\\S]*?)</${element}>`))
+function readInnerText(body: string, re: RegExp): string {
+  const m = body.match(re)
   return m ? decodeXmlEntities(m[1]) : ''
 }
 
@@ -64,9 +72,9 @@ function parseProgramme(block: string, byChannel: EpgIndex): void {
   const tagEnd = block.indexOf('>')
   if (tagEnd === -1) return
   const tag = block.slice(0, tagEnd)
-  const channel = readAttr(tag, 'channel')
-  const start = readAttr(tag, 'start')
-  const stop = readAttr(tag, 'stop')
+  const channel = readAttr(tag, CHANNEL_ATTR_RE)
+  const start = readAttr(tag, START_ATTR_RE)
+  const stop = readAttr(tag, STOP_ATTR_RE)
   if (!channel || !start || !stop) return
 
   const body = block.slice(tagEnd + 1)
@@ -74,8 +82,8 @@ function parseProgramme(block: string, byChannel: EpgIndex): void {
     channel_id: channel,
     start_timestamp: parseXmltvTimestamp(start),
     stop_timestamp: parseXmltvTimestamp(stop),
-    title: readInnerText(body, 'title'),
-    description: readInnerText(body, 'desc'),
+    title: readInnerText(body, TITLE_RE),
+    description: readInnerText(body, DESC_RE)
   }
 
   let list = byChannel.get(channel)
@@ -129,13 +137,17 @@ async function downloadEpg(baseUrl: string, username: string, password: string):
     programs.sort((a, b) => a.start_timestamp - b.start_timestamp)
     byChannel.set(
       channel,
-      programs.filter((p, i) => i === 0 || p.start_timestamp !== programs[i - 1].start_timestamp),
+      programs.filter((p, i) => i === 0 || p.start_timestamp !== programs[i - 1].start_timestamp)
     )
   }
   return byChannel
 }
 
-async function getEpgIndex(baseUrl: string, username: string, password: string): Promise<CacheEntry> {
+async function getEpgIndex(
+  baseUrl: string,
+  username: string,
+  password: string
+): Promise<CacheEntry> {
   const key = `${baseUrl}|${username}`
   const cached = cache.get(key)
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached
@@ -166,17 +178,27 @@ export type EpgRequest = {
   username: string
   password: string
   channelIds: string[]
+  // Display window (unix seconds). The cached index holds several days of
+  // guide per channel; only programmes overlapping this window are worth
+  // structured-cloning across IPC.
+  windowStart?: number
+  windowEnd?: number
 }
 
 export function registerEpgService(): void {
   ipcMain.handle('epg:get-programs', async (_event, request: EpgRequest) => {
-    const { baseUrl, username, password, channelIds } = request
+    const { baseUrl, username, password, channelIds, windowStart, windowEnd } = request
     const entry = await getEpgIndex(baseUrl.replace(/\/+$/, ''), username, password)
 
     const result: Record<string, EpgProgram[]> = {}
     for (const channelId of channelIds) {
       const programs = entry.byChannel.get(channelId)
-      if (programs) result[channelId] = programs
+      if (!programs) continue
+      const windowed =
+        windowStart !== undefined && windowEnd !== undefined
+          ? programs.filter((p) => p.stop_timestamp > windowStart && p.start_timestamp < windowEnd)
+          : programs
+      if (windowed.length) result[channelId] = windowed
     }
     return result
   })

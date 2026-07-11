@@ -19,23 +19,27 @@ function load(): FavoriteStream[] {
 }
 
 let cache: FavoriteStream[] = load()
+// Derived alongside the array so per-stream lookups (one per guide row) are
+// O(1) instead of scanning the list.
+let idCache: ReadonlySet<number> = new Set(cache.map((f) => f.streamId))
 const listeners = new Set<() => void>()
 
 function persist(next: FavoriteStream[]): void {
   cache = next
+  idCache = new Set(cache.map((f) => f.streamId))
   localStorage.setItem(STORAGE_KEY, JSON.stringify(cache))
   listeners.forEach((listener) => listener())
 }
 
 export function isFavoriteStream(streamId: number): boolean {
-  return cache.some((f) => f.streamId === streamId)
+  return idCache.has(streamId)
 }
 
 export function toggleFavoriteStream(favorite: FavoriteStream): void {
   persist(
     isFavoriteStream(favorite.streamId)
       ? cache.filter((f) => f.streamId !== favorite.streamId)
-      : [...cache, favorite],
+      : [...cache, favorite]
   )
 }
 
@@ -48,6 +52,14 @@ function getSnapshot(): FavoriteStream[] {
   return cache
 }
 
+function getIdSnapshot(): ReadonlySet<number> {
+  return idCache
+}
+
 export function useFavoriteStreams(): FavoriteStream[] {
   return useSyncExternalStore(subscribe, getSnapshot)
+}
+
+export function useFavoriteStreamIds(): ReadonlySet<number> {
+  return useSyncExternalStore(subscribe, getIdSnapshot)
 }
