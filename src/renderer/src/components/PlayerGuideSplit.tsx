@@ -14,9 +14,16 @@ const COLLAPSE_THRESHOLD = GUIDE_MIN - 0.125
 type Props = {
   streams: Stream[]
   initialStreamId?: number | null
+  /** Forwarded to the guide when showing a channel list, so its row context
+      menu offers "Remove from <list>". */
+  channelList?: { id: string; name: string }
 }
 
-export default function PlayerGuideSplit({ streams, initialStreamId }: Props): React.JSX.Element {
+export default function PlayerGuideSplit({
+  streams,
+  initialStreamId,
+  channelList
+}: Props): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const [selectedStream, setSelectedStream] = useState<number | null>(initialStreamId ?? null)
   const [guideFrac, setGuideFrac] = useState(GUIDE_MAX)
@@ -147,7 +154,7 @@ export default function PlayerGuideSplit({ streams, initialStreamId }: Props): R
         className={guideHidden ? 'hidden' : showPlayer ? 'flex-shrink-0 min-h-0' : 'flex-1 min-h-0'}
         style={showPlayer && !collapsed ? { height: `${guideFrac * 100}%` } : undefined}
       >
-        <Guide streams={streams} setStream={setSelectedStream} />
+        <Guide streams={streams} setStream={setSelectedStream} channelList={channelList} />
       </div>
     </div>
   )

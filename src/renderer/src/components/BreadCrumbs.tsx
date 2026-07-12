@@ -4,7 +4,7 @@ import {
   BreadcrumbLink,
   BreadcrumbSeparator,
   BreadcrumbPage,
-  BreadcrumbList,
+  BreadcrumbList
 } from '@/components/ui/breadcrumb'
 import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react/jsx-runtime'
@@ -28,14 +28,18 @@ export default function BreadCrumbs({ crumbs }: Props): React.JSX.Element {
           return (
             <Fragment key={`${crumb.label}-${index}`}>
               <BreadcrumbItem>
-                {isLast || !crumb.to ? (
+                {isLast ? (
                   <BreadcrumbPage className="text-primary font-semibold">
                     {crumb.label}
                   </BreadcrumbPage>
-                ) : (
+                ) : crumb.to ? (
                   <BreadcrumbLink asChild>
                     <Link to={crumb.to}>{crumb.label}</Link>
                   </BreadcrumbLink>
+                ) : (
+                  // Non-clickable middle crumb (a grouping with no index
+                  // page, e.g. "Channel Lists") — plain muted label.
+                  <span>{crumb.label}</span>
                 )}
               </BreadcrumbItem>
               {!isLast && <BreadcrumbSeparator className="text-outline" />}

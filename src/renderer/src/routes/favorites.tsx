@@ -1,12 +1,8 @@
-import {
-  getStreamsByCategory,
-  NoCredentialsError,
-  type Stream
-} from '@renderer/api/xtream-service'
+import { getStreamsByCategory, NoCredentialsError, type Stream } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import NoCredentials from '@renderer/components/NoCredentials'
 import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
-import { getFavoriteStreams } from '@renderer/lib/favorites'
+import { getFavoriteStreams, useFavoriteStreamIds } from '@renderer/lib/favorites'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
 
@@ -34,10 +30,14 @@ function NoFavorites(): React.JSX.Element {
 
 const RouteComponent = (): React.JSX.Element => {
   const data = Route.useLoaderData()
+  // Filter the loader's streams by live membership (like /lists/$listId) so
+  // unfavoriting a channel from this page drops its row immediately instead
+  // of waiting for the loader to re-run on the next visit.
+  const favoriteIds = useFavoriteStreamIds()
 
   if ('noCredentials' in data) return <NoCredentials />
 
-  const { streams } = data
+  const streams = data.streams.filter((s) => favoriteIds.has(s.stream_id))
 
   return (
     <div className="h-full flex flex-col">

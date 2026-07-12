@@ -1,6 +1,20 @@
-import { Home, Tv, Settings } from 'lucide-react'
+import { useState } from 'react'
+import { ChevronDown, Home, ListVideo, Pencil, Settings, Star, Trash2, Tv } from 'lucide-react'
 import { useRouter, useLocation } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@renderer/components/ui/context-menu'
+import ChannelListNameDialog from '@renderer/components/ChannelListNameDialog'
+import {
+  deleteChannelList,
+  renameChannelList,
+  useChannelLists,
+  type ChannelList
+} from '@renderer/lib/channelLists'
 
 interface NavItem {
   label: string
@@ -19,29 +33,57 @@ const mainNavItems: NavItem[] = [
     icon: <Home className={iconClass} />
   },
   {
-    label: 'Live TV',
+    label: 'Favorites',
+    path: '/favorites',
+    icon: <Star className={iconClass} />
+  },
+  {
+    label: 'Categories',
     path: '/categories',
     icon: <Tv className={iconClass} />
   }
 ]
 
+// Shared by the nav links and the Channel Lists section header so the
+// collapsible section reads as part of the same nav.
+const rowClass =
+  'w-full flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 rounded-md text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] font-medium transition-colors text-left'
+
 export default function AppSidebar(): React.JSX.Element {
   const router = useRouter()
   const location = useLocation()
+  const channelLists = useChannelLists()
+  const [listsOpen, setListsOpen] = useState(true)
+  // List being renamed; the rename dialog is open while set.
+  const [renaming, setRenaming] = useState<ChannelList | null>(null)
 
-  const navigate = (path: string) => router.navigate({ to: path })
+  const navigate = (path: string): void => {
+    void router.navigate({ to: path })
+  }
 
-  const isActive = (path: string) => {
+  const isActive = (path: string): boolean => {
     if (path === '/categories') {
       return location.pathname.startsWith('/categories')
     }
     return location.pathname === path
   }
 
+  const openList = (list: ChannelList): void => {
+    void router.navigate({ to: '/lists/$listId', params: { listId: list.id } })
+  }
+
+  const handleDelete = (list: ChannelList): void => {
+    deleteChannelList(list.id)
+    // Don't leave the user on the page of a list that no longer exists.
+    if (location.pathname === `/lists/${list.id}`) {
+      router.navigate({ to: '/' })
+    }
+  }
+
   return (
     <div className="flex flex-col h-full py-3 md:py-3.5 lg:py-4 xl:py-4 2xl:py-4">
       {/* Main nav */}
-      <nav className="flex-1 flex flex-col gap-0.5 px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5">
+      <nav className="flex-1 min-h-0 flex flex-col gap-0.5 px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 overflow-y-auto">
         {mainNavItems.map((item) => (
           <NavLink
             key={item.path}
@@ -50,6 +92,58 @@ export default function AppSidebar(): React.JSX.Element {
             onClick={() => !item.disabled && navigate(item.path)}
           />
         ))}
+
+        {/* Channel Lists — collapsible section */}
+        <button
+          onClick={() => setListsOpen((open) => !open)}
+          aria-expanded={listsOpen}
+          className={cn(rowClass, 'text-on-surface-variant hover:bg-surface-container-high')}
+        >
+          <ListVideo className={iconClass} />
+          <span className="flex-1">Channel Lists</span>
+          <ChevronDown className={cn('size-4 transition-transform', !listsOpen && '-rotate-90')} />
+        </button>
+        {listsOpen &&
+          (channelLists.length === 0 ? (
+            <p className="px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 py-1.5 pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[12px] leading-snug text-muted-foreground">
+              Right-click a channel in the guide to create one
+            </p>
+          ) : (
+            channelLists.map((list) => {
+              const active = location.pathname === `/lists/${list.id}`
+              return (
+                <ContextMenu key={list.id}>
+                  <ContextMenuTrigger asChild>
+                    <button
+                      onClick={() => openList(list)}
+                      className={cn(
+                        rowClass,
+                        'pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12',
+                        active
+                          ? 'text-primary bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
+                          : 'text-on-surface-variant hover:bg-surface-container-high'
+                      )}
+                    >
+                      <span className="flex-1 truncate">{list.name}</span>
+                    </button>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem onClick={() => setRenaming(list)}>
+                      <Pencil />
+                      Rename
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      className="text-destructive focus:text-destructive [&_svg]:text-destructive"
+                      onClick={() => handleDelete(list)}
+                    >
+                      <Trash2 />
+                      Delete
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
+              )
+            })
+          ))}
       </nav>
 
       {/* Footer: Settings */}
@@ -60,6 +154,19 @@ export default function AppSidebar(): React.JSX.Element {
           onClick={() => navigate('/settings')}
         />
       </div>
+
+      <ChannelListNameDialog
+        open={renaming !== null}
+        onOpenChange={(open) => {
+          if (!open) setRenaming(null)
+        }}
+        title="Rename Channel List"
+        submitLabel="Save"
+        initialName={renaming?.name ?? ''}
+        onSubmit={(name) => {
+          if (renaming) renameChannelList(renaming.id, name)
+        }}
+      />
     </div>
   )
 }
@@ -72,13 +179,13 @@ function NavLink({
   item: NavItem
   active: boolean
   onClick: () => void
-}) {
+}): React.JSX.Element {
   return (
     <button
       onClick={onClick}
       disabled={item.disabled}
       className={cn(
-        'w-full flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 rounded-md text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] font-medium transition-colors text-left',
+        rowClass,
         active
           ? 'text-primary bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
           : 'text-on-surface-variant hover:bg-surface-container-high',

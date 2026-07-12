@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState
 } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   getBulkElectronicProgramGuide,
   EPG_WINDOW_HOURS,
@@ -16,15 +16,27 @@ import {
   type Stream
 } from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
-import { Clock, Star } from 'lucide-react'
+import { Check, Clock, ListPlus, ListX, Plus, Star } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger
 } from '@renderer/components/ui/context-menu'
 import { toggleFavoriteStream, useFavoriteStreamIds } from '@renderer/lib/favorites'
+import {
+  createChannelList,
+  isChannelInList,
+  toggleChannelInList,
+  useChannelLists,
+  type ChannelListEntry
+} from '@renderer/lib/channelLists'
+import ChannelListNameDialog from '@renderer/components/ChannelListNameDialog'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -169,13 +181,19 @@ const ProgramRow = React.memo(function ProgramRow({
 interface EPGViewerProps {
   streams: Stream[]
   setStream: Dispatch<SetStateAction<number | null>>
+  /** Set when this guide is showing a channel list — adds a direct
+      "Remove from <list>" item to the row context menu. */
+  channelList?: { id: string; name: string }
 }
 
-const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
+const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }) => {
   const gridRef = useRef<HTMLDivElement>(null)
   const hscrollRef = useRef<HTMLDivElement>(null)
   const vscrollRef = useRef<HTMLDivElement>(null)
   const favoriteIds = useFavoriteStreamIds()
+  const channelLists = useChannelLists()
+  // Channel awaiting a name for a new list; the dialog is open while set.
+  const [newListEntry, setNewListEntry] = useState<ChannelListEntry | null>(null)
 
   const channelIds = useMemo(
     () => [...new Set(streams.map((s) => s.epg_channel_id).filter(Boolean))].sort(),
@@ -190,6 +208,10 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
     queryKey: ['epg', channelIds],
     queryFn: () => getBulkElectronicProgramGuide(channelIds),
     staleTime: Infinity,
+    // Unfavoriting / removing a channel narrows channelIds, which is a new
+    // query key. Keep showing the previous guide while the subset refetches
+    // (fast — main caches 12h) instead of flashing every row's skeleton.
+    placeholderData: keepPreviousData,
     // Outlive the default 5-minute collection so leaving the guide and coming
     // back doesn't redo the IPC transfer + mapping (main caches for 12h).
     gcTime: 60 * 60 * 1000
@@ -398,6 +420,12 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
                 {topSpacerHeight > 0 && <div style={{ height: topSpacerHeight }} />}
                 {visibleStreams.map((stream) => {
                   const favorited = favoriteIds.has(stream.stream_id)
+                  const listEntry: ChannelListEntry = {
+                    streamId: stream.stream_id,
+                    streamName: stream.name,
+                    streamIcon: stream.stream_icon,
+                    categoryId: stream.category_id
+                  }
                   return (
                     <ContextMenu key={stream.stream_id}>
                       <ContextMenuTrigger asChild>
@@ -432,19 +460,46 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
                         </div>
                       </ContextMenuTrigger>
                       <ContextMenuContent>
-                        <ContextMenuItem
-                          onClick={() =>
-                            toggleFavoriteStream({
-                              streamId: stream.stream_id,
-                              streamName: stream.name,
-                              streamIcon: stream.stream_icon,
-                              categoryId: stream.category_id
-                            })
-                          }
-                        >
+                        <ContextMenuItem onClick={() => toggleFavoriteStream(listEntry)}>
                           <Star className={favorited ? 'fill-yellow-400 text-yellow-400' : ''} />
                           {favorited ? 'Remove from Favorites' : 'Add to Favorites'}
                         </ContextMenuItem>
+                        {channelList && (
+                          <ContextMenuItem
+                            onClick={() => toggleChannelInList(channelList.id, listEntry)}
+                          >
+                            <ListX />
+                            Remove from “{channelList.name}”
+                          </ContextMenuItem>
+                        )}
+                        <ContextMenuSub>
+                          <ContextMenuSubTrigger>
+                            <ListPlus />
+                            Add to Channel List
+                          </ContextMenuSubTrigger>
+                          <ContextMenuSubContent>
+                            <ContextMenuItem onClick={() => setNewListEntry(listEntry)}>
+                              <Plus />
+                              New Channel List…
+                            </ContextMenuItem>
+                            {channelLists.length > 0 && <ContextMenuSeparator />}
+                            {channelLists.map((list) => (
+                              <ContextMenuItem
+                                key={list.id}
+                                onClick={() => toggleChannelInList(list.id, listEntry)}
+                              >
+                                <Check
+                                  className={
+                                    isChannelInList(list, stream.stream_id)
+                                      ? 'opacity-100'
+                                      : 'opacity-0'
+                                  }
+                                />
+                                {list.name}
+                              </ContextMenuItem>
+                            ))}
+                          </ContextMenuSubContent>
+                        </ContextMenuSub>
                       </ContextMenuContent>
                     </ContextMenu>
                   )
@@ -510,6 +565,19 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream }) => {
           <div style={{ width: 1, height: streams.length * ROW_HEIGHT - SCROLLBAR_THICKNESS }} />
         </div>
       </div>
+
+      <ChannelListNameDialog
+        open={newListEntry !== null}
+        onOpenChange={(open) => {
+          if (!open) setNewListEntry(null)
+        }}
+        title="New Channel List"
+        submitLabel="Create"
+        onSubmit={(name) => {
+          const list = createChannelList(name)
+          if (newListEntry) toggleChannelInList(list.id, newListEntry)
+        }}
+      />
     </div>
   )
 }
