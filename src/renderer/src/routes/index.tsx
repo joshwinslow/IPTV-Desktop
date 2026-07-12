@@ -1,6 +1,6 @@
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Home, Star, Tv } from 'lucide-react'
+import { Star } from 'lucide-react'
 import { useFavoriteStreams, type FavoriteStream } from '@renderer/lib/favorites'
 
 export const Route = createFileRoute('/')({
@@ -56,47 +56,23 @@ function HomePage(): React.JSX.Element {
   const favorites = useFavoriteStreams()
 
   return (
-    <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8 pt-4">
-      {/* Breadcrumb */}
-      <div className="mb-4">
-        <BreadCrumbs crumbs={[{ label: 'Home' }]} />
-      </div>
+    <div>
+      <BreadCrumbs crumbs={[{ label: 'Home' }]} />
 
-      <div className="mb-8">
-        <h2 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
-          Welcome to IPTV Desktop
-        </h2>
-        <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant max-w-2xl">
-          Your media dashboard. Jump into Live TV to browse channels, or check back soon for more.
-        </p>
-      </div>
-
-      {favorites.length > 0 && (
-        <div className="mb-8">
-          <h3 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
-            Favorites
-          </h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
-            <ViewFavoritesCard />
-            {favorites.map((favorite) => (
-              <FavoriteCard key={favorite.streamId} favorite={favorite} />
-            ))}
+      <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
+        {favorites.length > 0 && (
+          <div className="mb-8">
+            <h3 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
+              Favorites
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+              <ViewFavoritesCard />
+              {favorites.map((favorite) => (
+                <FavoriteCard key={favorite.streamId} favorite={favorite} />
+              ))}
+            </div>
           </div>
-        </div>
-      )}
-
-      <div className="flex flex-col items-center justify-center gap-4 py-16 md:py-18 lg:py-20 xl:py-20 2xl:py-20 text-center border border-dashed border-outline-variant rounded-2xl">
-        <Home className="size-10 md:size-11 lg:size-12 xl:size-[52px] 2xl:size-14 text-muted-foreground" />
-        <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant max-w-sm">
-          The home dashboard is coming soon.
-        </p>
-        <Link
-          to="/categories"
-          className="mt-2 flex items-center gap-2 px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 bg-primary text-primary-foreground rounded-full text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_8px_20px_rgba(0,0,0,0.25)] hover:opacity-90 transition-opacity"
-        >
-          <Tv className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-5" />
-          Browse Live TV
-        </Link>
+        )}
       </div>
     </div>
   )

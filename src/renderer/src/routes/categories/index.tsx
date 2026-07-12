@@ -116,25 +116,24 @@ const RouteComponent = (): React.JSX.Element => {
   const { categories } = data
 
   return (
-    <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8 pt-4">
-      {/* Breadcrumb */}
-      <div className="mb-4">
-        <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Live TV' }]} />
-      </div>
+    <div>
+      <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Live TV' }]} />
 
-      <div className="mb-8">
-        <h2 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
-          Categories
-        </h2>
-        <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant max-w-2xl">
-          Browse our collection of live broadcast channels organised by genre for quick discovery.
-        </p>
-      </div>
+      <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
+        <div className="mb-8">
+          <h2 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
+            Categories
+          </h2>
+          <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant max-w-2xl">
+            Browse our collection of live broadcast channels organised by genre for quick discovery.
+          </p>
+        </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-4.5 lg:gap-5 xl:gap-5 2xl:gap-5">
-        {categories.map((cat, i) => (
-          <CategoryCard key={cat.category_id} category={cat} index={i} />
-        ))}
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-4.5 lg:gap-5 xl:gap-5 2xl:gap-5">
+          {categories.map((cat, i) => (
+            <CategoryCard key={cat.category_id} category={cat} index={i} />
+          ))}
+        </div>
       </div>
     </div>
   )

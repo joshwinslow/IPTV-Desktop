@@ -23,16 +23,13 @@ const RouteComponent = (): React.JSX.Element => {
 
   return (
     <div className="h-full flex flex-col">
-      {/* Breadcrumb */}
-      <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pt-4 mb-4 flex-shrink-0">
-        <BreadCrumbs
-          crumbs={[
-            { label: 'Home', to: '/' },
-            { label: 'Live TV', to: '/categories' },
-            { label: categoryName }
-          ]}
-        />
-      </div>
+      <BreadCrumbs
+        crumbs={[
+          { label: 'Home', to: '/' },
+          { label: 'Live TV', to: '/categories' },
+          { label: categoryName }
+        ]}
+      />
 
       <div className="flex-1 min-h-0">
         <PlayerGuideSplit streams={streams} initialStreamId={openStream ?? null} />

@@ -62,16 +62,13 @@ const RouteComponent = (): React.JSX.Element => {
 
   return (
     <div className="h-full flex flex-col">
-      {/* Breadcrumb */}
-      <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pt-4 mb-4 flex-shrink-0">
-        <BreadCrumbs
-          crumbs={[
-            { label: 'Home', to: '/' },
-            { label: 'Channel Lists' },
-            { label: list?.name ?? 'Not found' }
-          ]}
-        />
-      </div>
+      <BreadCrumbs
+        crumbs={[
+          { label: 'Home', to: '/' },
+          { label: 'Channel Lists' },
+          { label: list?.name ?? 'Not found' }
+        ]}
+      />
 
       {!list ? (
         <ListNotFound />
