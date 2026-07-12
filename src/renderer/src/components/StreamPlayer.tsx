@@ -283,14 +283,14 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
       <button
         onClick={onClose}
         aria-label="Close player"
-        className={`absolute top-3 right-3 z-20 p-2 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
+        className={`absolute top-3 right-3 z-20 p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
       >
-        <X size={16} />
+        <X className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
       </button>
 
       {/* Apple Music-style glass control bar */}
       <div
-        className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(680px,calc(100%-2rem))] ${uiVisibility}`}
+        className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(680px,calc(100%-2rem))] md:w-[min(760px,calc(100%-2rem))] lg:w-[min(840px,calc(100%-2rem))] xl:w-[min(900px,calc(100%-2rem))] 2xl:w-[min(960px,calc(100%-2rem))] ${uiVisibility}`}
       >
         <PlayerControls
           video={videoEl}

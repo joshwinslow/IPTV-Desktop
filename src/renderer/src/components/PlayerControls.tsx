@@ -220,22 +220,22 @@ export default function PlayerControls({
   const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
 
   const iconButton =
-    'p-2 rounded-full text-on-surface-variant hover:text-foreground hover:bg-surface-container-high transition-colors'
+    'p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3 rounded-full text-on-surface-variant hover:text-foreground hover:bg-surface-container-high transition-colors'
 
   return (
-    <div className="flex items-center gap-2 pl-2 pr-3 py-2 rounded-[22px] glass-panel">
+    <div className="flex items-center gap-2 md:gap-2.5 lg:gap-3 xl:gap-3.5 2xl:gap-4 pl-2 md:pl-2.5 lg:pl-3 xl:pl-3.5 2xl:pl-4 pr-3 md:pr-3.5 lg:pr-4 xl:pr-4.5 2xl:pr-5 py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 rounded-[22px] md:rounded-[24px] lg:rounded-[26px] xl:rounded-[28px] 2xl:rounded-[30px] glass-panel">
       {/* Transport */}
       <button
         onClick={togglePlay}
-        className="p-2.5 rounded-full text-foreground hover:bg-surface-container-high transition-colors flex-shrink-0"
+        className="p-2.5 md:p-3 lg:p-3 xl:p-3.5 2xl:p-3.5 rounded-full text-foreground hover:bg-surface-container-high transition-colors flex-shrink-0"
         aria-label={paused ? 'Play' : 'Pause'}
       >
         {buffering ? (
-          <Loader2 size={22} className="animate-spin" />
+          <Loader2 className="size-[22px] md:size-6 lg:size-[26px] xl:size-7 2xl:size-[30px] animate-spin" />
         ) : paused ? (
-          <Play size={22} className="fill-current" />
+          <Play className="size-[22px] md:size-6 lg:size-[26px] xl:size-7 2xl:size-[30px] fill-current" />
         ) : (
-          <Pause size={22} className="fill-current" />
+          <Pause className="size-[22px] md:size-6 lg:size-[26px] xl:size-7 2xl:size-[30px] fill-current" />
         )}
       </button>
 
@@ -245,21 +245,21 @@ export default function PlayerControls({
           <img
             src={streamIcon}
             alt=""
-            className="w-9 h-9 rounded-lg object-contain bg-muted flex-shrink-0"
+            className="size-9 md:size-10 lg:size-11 xl:size-[46px] 2xl:size-12 rounded-lg object-contain bg-muted flex-shrink-0"
             onError={() => setIconBroken(true)}
           />
         )}
         <div className="flex-1 min-w-0">
-          <div className="text-[13px] font-semibold text-foreground truncate leading-tight">
+          <div className="text-[13px] md:text-[14px] lg:text-[15px] xl:text-[16px] 2xl:text-[17px] font-semibold text-foreground truncate leading-tight">
             {streamName ?? 'Live Stream'}
           </div>
           {program && (
-            <div className="text-[12px] text-on-surface-variant truncate leading-tight mt-0.5">
+            <div className="text-[12px] md:text-[12px] lg:text-[13px] xl:text-[14px] 2xl:text-[15px] text-on-surface-variant truncate leading-tight mt-0.5">
               {program.title}
             </div>
           )}
           {program && (
-            <div className="mt-1.5 h-[3px] rounded-full bg-foreground/15 overflow-hidden">
+            <div className="mt-1.5 h-[3px] md:h-[3px] lg:h-[4px] xl:h-[4px] 2xl:h-[5px] rounded-full bg-foreground/15 overflow-hidden">
               <div
                 className="h-full rounded-full bg-foreground/60"
                 style={{ width: `${progressPct}%` }}
@@ -272,8 +272,8 @@ export default function PlayerControls({
       {/* Utility cluster — gap keeps hover targets apart so the volume
           slider's expand/collapse can't flicker at a shared button edge */}
       <div className="flex items-center gap-1 flex-shrink-0">
-        <span className="flex items-center gap-1.5 px-2 text-[10px] font-bold tracking-[0.08em] text-foreground/90 select-none">
-          <span className="w-1.5 h-1.5 rounded-full bg-now-line animate-pulse" />
+        <span className="flex items-center gap-1.5 px-2 text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.08em] text-foreground/90 select-none">
+          <span className="size-1.5 md:size-[7px] lg:size-2 xl:size-[9px] 2xl:size-2.5 rounded-full bg-now-line animate-pulse" />
           LIVE
         </span>
 
@@ -282,7 +282,7 @@ export default function PlayerControls({
             className="p-2 text-on-surface-variant"
             title="This channel broadcasts Dolby audio, which is converted to stereo for playback"
           >
-            <AudioLines size={16} />
+            <AudioLines className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
           </span>
         )}
 
@@ -295,7 +295,7 @@ export default function PlayerControls({
               aria-label="Playback settings"
               aria-expanded={menuOpen}
             >
-              <SlidersHorizontal size={18} />
+              <SlidersHorizontal className="size-[18px] md:size-[19px] lg:size-5 xl:size-[22px] 2xl:size-6" />
             </button>
             {menuOpen && (
               <div className="absolute bottom-full right-0 mb-3 w-56 max-h-72 overflow-y-auto rounded-2xl glass-panel p-2 z-30">
@@ -359,7 +359,7 @@ export default function PlayerControls({
         {/* Volume — slider expands on hover */}
         <div className="group/vol flex items-center">
           <button onClick={toggleMute} className={iconButton} aria-label="Toggle mute">
-            <VolumeIcon size={18} />
+            <VolumeIcon className="size-[18px] md:size-[19px] lg:size-5 xl:size-[22px] 2xl:size-6" />
           </button>
           <input
             type="range"
@@ -378,19 +378,23 @@ export default function PlayerControls({
             // several px to the right, so hovering near the PiP button would
             // open the slider, pull the thumb out from under the cursor, and
             // flicker in a collapse/expand loop
-            className="w-0 opacity-0 pointer-events-none group-hover/vol:w-20 group-hover/vol:opacity-100 group-hover/vol:pointer-events-auto transition-all duration-200 accent-primary cursor-pointer"
+            className="w-0 opacity-0 pointer-events-none group-hover/vol:w-20 md:group-hover/vol:w-[88px] lg:group-hover/vol:w-24 xl:group-hover/vol:w-[104px] 2xl:group-hover/vol:w-28 group-hover/vol:opacity-100 group-hover/vol:pointer-events-auto transition-all duration-200 accent-primary cursor-pointer"
           />
         </div>
 
         <button onClick={togglePiP} className={iconButton} aria-label="Picture in picture">
-          <PictureInPicture2 size={18} />
+          <PictureInPicture2 className="size-[18px] md:size-[19px] lg:size-5 xl:size-[22px] 2xl:size-6" />
         </button>
         <button
           onClick={toggleFullscreen}
           className={iconButton}
           aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
         >
-          {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+          {fullscreen ? (
+            <Minimize className="size-[18px] md:size-[19px] lg:size-5 xl:size-[22px] 2xl:size-6" />
+          ) : (
+            <Maximize className="size-[18px] md:size-[19px] lg:size-5 xl:size-[22px] 2xl:size-6" />
+          )}
         </button>
       </div>
     </div>
@@ -417,7 +421,7 @@ function MenuItem({
         {label}
         {note && <span className="ml-1.5 text-[11px] text-on-surface-variant">({note})</span>}
       </span>
-      {selected && <Check size={14} className="flex-shrink-0 text-primary" />}
+      {selected && <Check className="size-[14px] flex-shrink-0 text-primary" />}
     </button>
   )
 }
