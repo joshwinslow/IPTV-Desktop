@@ -2,6 +2,41 @@
 
 Project-specific instructions for Claude Code when working in this repo.
 
+## Project overview
+
+Electron + React + TypeScript desktop IPTV client (Xtream-codes API). Stack: Electron 39, React 19, TanStack Router (file-based) + TanStack Query, Tailwind v4, shadcn/ui (new-york style), lucide-react icons, hls.js for playback.
+
+- Tailwind v4 is CSS-variable based: all theme tokens live in `src/renderer/src/styles/globals.css` (`@theme inline` block). There is no tailwind.config.js.
+- File-based routing auto-generates `src/renderer/src/routeTree.gen.ts` — never edit that file.
+- Credentials are stored encrypted via Electron `safeStorage` in the main process (`src/main/credentialsStore.ts`) and fetched over IPC; the old plaintext localStorage keys (`iptv-desktop-server-url` etc.) exist only as a one-time migration path. `NoCredentialsError` is thrown when absent; routes catch it and show a "Go to Settings" prompt.
+- The main process hosts services exposed over IPC: `epgService.ts` (bulk EPG, see panel section below) and `audioProxy.ts` (localhost ffmpeg proxy for Dolby audio — Chromium can't decode AC-3/E-AC-3, so those channels would otherwise play silent).
+- MVP scope: do not add account systems, search, or VOD functionality.
+
+## Design system (Liquid Glass)
+
+The app uses an Apple Liquid Glass design language (replaced the earlier Material 3 / Stitch-generated look). Stitch was tried and rejected for redesign work — prototype directly in-app instead, because glass over live video can't be evaluated in static mockups.
+
+- Two glass surface classes in globals.css: `.glass-chrome` (titlebar/header/sidebar/EPG sticky panes) and `.glass-panel` (floating player bar, cards, popovers); `.app-ambient` gradient backdrop on the Layout root.
+- `--glass-chrome-bg` alpha is deliberately 0.8: at 0.55, channel names ghosted legibly through the EPG's sticky header while scrolling. Don't lower it without re-checking the scrolled guide.
+- Accent is Apple blue (#007AFF light / #0A84FF dark); system font stack.
+- `THEME_COLORS` in `src/main/index.ts` must stay synced to the palette (the Windows titlebar overlay needs opaque colors).
+
+### Titlebar
+
+The OS titlebar is a distinct slim drag strip above the app page (Discord-style), NOT the app header merged into the titlebar (VS Code-style) — that approach was explicitly rejected. Don't move app UI (buttons, branding) into the titlebar strip or overlay OS controls onto app content. Keep the titlebar height constants in sync between `Layout.tsx` and `src/main/index.ts` if either changes.
+
+### Icons
+
+lucide-react only. Heroicons was considered and rejected (shadcn/ui already depends on lucide; lucide's catalog covers media icons Heroicons lacks). Don't introduce another icon library.
+
+### Player
+
+The player uses fully custom controls (`PlayerControls.tsx`, Apple Music-style bar) — the native `controls` attribute is deliberately removed. Intentional omissions, don't "fix" them:
+
+- No seek bar: live scrubbing through the ffmpeg proxy is impossible; a fake one was rejected.
+- The quality/audio picker is deliberately NOT portaled — portals to document.body don't paint when the player container is fullscreened. Fullscreen targets the player container (not the video) so glass overlays render in fullscreen.
+- Dolby detection uses the hls.js `BUFFER_CODECS` event with no audio track, not the ERROR event — AC-3 is dropped silently by Chromium; only E-AC-3 errors.
+
 ## Responsive design
 
 Use Tailwind's standard viewport breakpoints (`sm`, `md`, `lg`, `xl`, `2xl`) as the app-wide responsive design system — not CSS container queries (`@container`/`cqh`) and not JS-driven sizing (`ResizeObserver` + `transform: scale()`). Those were tried first for the video player controls and either didn't react correctly in practice or added unneeded complexity; plain Tailwind breakpoints are the documented, reusable pattern (https://tailwindcss.com/docs/responsive-design) and are confirmed working across the player controls and a full app-wide sweep (sidebar, header, breadcrumbs, route pages, error screens).
@@ -9,6 +44,34 @@ Use Tailwind's standard viewport breakpoints (`sm`, `md`, `lg`, `xl`, `2xl`) as 
 Pattern: unprefixed/base Tailwind classes act as the `sm`-and-below floor (no separate "true base" tier below that). Then `md:`/`lg:`/`xl:`/`2xl:` each step up icon sizes, text sizes, padding, and gaps — exactly 5 meaningful visual sizes per element. lucide-react icons should use `className` with Tailwind `size-*` utilities (not the `size={n}` prop) so they can take breakpoint-prefixed classes.
 
 Exception: don't apply this to structural/JS-computed pixel values that drive layout math rather than pure visual size — e.g. the EPG grid's virtualized `ROW_HEIGHT`/`CHANNEL_COL_WIDTH` constants in `src/renderer/src/components/guide/Guide.tsx`, or the sidebar width/header height constants in `src/renderer/src/components/Layout.tsx`. Those would need real JS media-query logic to scale safely, not CSS breakpoint classes.
+
+## Dependencies convention
+
+`dependencies` in package.json must contain ONLY packages imported by `src/main` or `src/preload`. Everything renderer-only goes in `devDependencies` (install with `npm i -D`). The renderer is fully bundled by Vite, while `externalizeDepsPlugin` makes main/preload load `dependencies` from node_modules and electron-builder packages all of `dependencies` into the installer — so renderer libs in `dependencies` ship twice and bloat the app. If a misplaced dep is spotted, move it proactively and verify with `npm run build`.
+
+## IPTV panel (provider.example / Xtream) measured behavior
+
+Probed July 2026 — these are server-side facts, not code bugs:
+
+- **Concurrency cap causes 503s**: player_api requests succeed reliably at ≤12 concurrent, but ~half return 503 at 25-at-once. The server negotiates HTTP/2, so Chromium multiplexes unlimited parallel requests over one connection — no browser-side 6-connection throttle protects the app.
+- **Bulk EPG via `xmltv.php?username&password`** is supported: the full guide for all ~13k channels in one request (~87 MB raw, ~16 MB gzipped, ~4s download). The XML is a single line — stream-parse, don't line-parse. Titles are plain UTF-8 (the player_api EPG actions are base64). `src/main/epgService.ts` streams+parses this with a 12h in-memory cache, in-flight dedup, and stale-on-error. **Don't reintroduce per-stream player_api EPG fan-out** — that's what tripped the concurrency cap and made guide rows silently empty.
+- `get_short_epg&stream_id&limit=N` works (base64-encoded) — fine for now/next only.
+- Channels with an empty `epg_channel_id` genuinely have no guide data (verified against both endpoints) — empty guide rows are data absence, not a fetch failure.
+- The provider rate-limits after heavy API testing (errors surface as CORS-blocked; recovers after a few minutes).
+- provider streams are single-rendition (separate SD/HD/FHD channels), so the quality picker rarely shows on this panel; test multi-quality behavior against the Mux test stream instead.
+
+## Running and driving the app
+
+The full launch + CDP-drive recipe (selectors, credential seeding, test creds) lives in `.claude/skills/verify/SKILL.md` — use that. Cross-cutting gotchas worth knowing everywhere:
+
+- **`ELECTRON_RUN_AS_NODE=1` is set in Claude Code/VSCode environments** and makes Electron run as plain Node, crashing with `Cannot read properties of undefined (reading 'isPackaged')`. Always launch with `env -u ELECTRON_RUN_AS_NODE`.
+- **Synthetic clicks break history testing**: navigating via `el.dispatchEvent(new MouseEvent('click'))` creates history entries without user activation, which Chromium's history-manipulation intervention marks skippable — `history.back()` silently no-ops even though `history.length` looks right. Real users are unaffected. When testing back/forward navigation, use real input (`page.mouse.click(x, y)`); synthetic clicks are fine otherwise. Diagnose with CDP `Page.getNavigationHistory`.
+- The production build (`npx electron-vite build`) shows "Not Found" on launch — TanStack Router's browser history doesn't match routes under `file://` URLs. Known prod-packaging issue; dev is unaffected.
+- **macOS installs of CI builds** need two fixes before they'll launch: `xattr -dr com.apple.quarantine "/Applications/IPTV Desktop.app"` (quarantine flag) and `codesign --force --deep --sign - "/Applications/IPTV Desktop.app"` (the plain-zip artifact mangles symlinks/signatures → dyld "different Team IDs" crash). Permanent fix would be a DMG target or `ditto -c -k --keepParent` in the workflow.
+
+## App size
+
+The installed app measures ~300MB (254MB Electron runtime, ~44MB ffmpeg-static on mac / ~77MB on Windows, ~2.3MB app code). This was analyzed in July 2026 and accepted as normal for Electron — **don't re-suggest size optimizations**. If size ever becomes a priority, the ranked levers are: a slim custom ffmpeg build, `compression: maximum`, `electronLanguages: ['en-US']`, and avoiding universal mac binaries.
 
 ## UI change validation
 
