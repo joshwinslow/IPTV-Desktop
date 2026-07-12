@@ -90,12 +90,12 @@ function CategoryCard({
       {/* Subtle overlay darkens on hover */}
       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors duration-300" />
       {/* Scale effect on the content */}
-      <div className="absolute inset-0 flex flex-col justify-end p-4 transform group-hover:scale-[1.02] transition-transform duration-500 origin-center">
-        <div className="flex items-center gap-3 text-white">
-          <div className="w-10 h-10 rounded-full bg-white/20 backdrop-blur-md border border-white/30 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.4)] flex items-center justify-center flex-shrink-0">
-            <Icon size={20} />
+      <div className="absolute inset-0 flex flex-col justify-end p-3 md:p-3.5 lg:p-4 xl:p-4 2xl:p-4 transform group-hover:scale-[1.02] transition-transform duration-500 origin-center">
+        <div className="flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 text-white">
+          <div className="size-9 md:size-9 lg:size-10 xl:size-11 2xl:size-12 rounded-full bg-white/20 backdrop-blur-md border border-white/30 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.4)] flex items-center justify-center flex-shrink-0">
+            <Icon className="size-[18px] md:size-[18px] lg:size-5 xl:size-[22px] 2xl:size-6" />
           </div>
-          <span className="text-[18px] font-semibold leading-6 tracking-tight drop-shadow">
+          <span className="text-[15px] md:text-[16px] lg:text-[18px] xl:text-[19px] 2xl:text-[20px] font-semibold leading-6 tracking-tight drop-shadow">
             {category.category_name}
           </span>
         </div>
@@ -116,22 +116,22 @@ const RouteComponent = (): React.JSX.Element => {
   const { categories } = data
 
   return (
-    <div className="p-8 pt-4">
+    <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8 pt-4">
       {/* Breadcrumb */}
       <div className="mb-4">
         <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Live TV' }]} />
       </div>
 
       <div className="mb-8">
-        <h2 className="text-[24px] font-semibold leading-8 tracking-tight text-foreground mb-2">
+        <h2 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
           Categories
         </h2>
-        <p className="text-[14px] text-on-surface-variant max-w-2xl">
+        <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant max-w-2xl">
           Browse our collection of live broadcast channels organised by genre for quick discovery.
         </p>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-4.5 lg:gap-5 xl:gap-5 2xl:gap-5">
         {categories.map((cat, i) => (
           <CategoryCard key={cat.category_id} category={cat} index={i} />
         ))}

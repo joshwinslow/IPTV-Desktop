@@ -15,14 +15,16 @@ type LoaderResult = { streams: Stream[] } | { noCredentials: true }
 function NoFavorites(): React.JSX.Element {
   return (
     <div className="flex flex-col items-center justify-center flex-1 gap-4 p-12 text-center">
-      <Star size={48} className="text-muted-foreground" />
-      <h2 className="text-[24px] font-semibold text-foreground">No favorites yet</h2>
-      <p className="text-[14px] text-on-surface-variant max-w-sm">
+      <Star className="size-10 md:size-11 lg:size-12 xl:size-[52px] 2xl:size-14 text-muted-foreground" />
+      <h2 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold text-foreground">
+        No favorites yet
+      </h2>
+      <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant max-w-sm">
         Right-click a channel in the guide and choose “Add to Favorites” to see it here.
       </p>
       <Link
         to="/categories"
-        className="mt-2 px-6 py-2.5 bg-primary text-primary-foreground rounded-full text-[14px] font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_8px_20px_rgba(0,0,0,0.25)] hover:opacity-90 transition-opacity"
+        className="mt-2 px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 bg-primary text-primary-foreground rounded-full text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_8px_20px_rgba(0,0,0,0.25)] hover:opacity-90 transition-opacity"
       >
         Browse Live TV
       </Link>
@@ -40,7 +42,7 @@ const RouteComponent = (): React.JSX.Element => {
   return (
     <div className="h-full flex flex-col">
       {/* Breadcrumb */}
-      <div className="px-8 pt-4 mb-4 flex-shrink-0">
+      <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pt-4 mb-4 flex-shrink-0">
         <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Favorites' }]} />
       </div>
 

@@ -22,7 +22,7 @@ type Props = {
 export default function BreadCrumbs({ crumbs }: Props): React.JSX.Element {
   return (
     <Breadcrumb>
-      <BreadcrumbList className="text-[13px] text-on-surface-variant">
+      <BreadcrumbList className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
         {crumbs.map((crumb, index) => {
           const isLast = index === crumbs.length - 1
           return (

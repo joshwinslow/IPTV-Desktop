@@ -65,18 +65,18 @@ export default function Layout(): React.JSX.Element {
           {/* Top App Bar — floats over the scroll area so content passes
               under the glass instead of stopping above it */}
           <header
-            className="absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-8 glass-chrome glass-highlight-top border-b border-outline-variant"
+            className="absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 glass-chrome glass-highlight-top border-b border-outline-variant"
             style={{ height: HEADER_HEIGHT }}
           >
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3 md:gap-3.5 lg:gap-4 xl:gap-4 2xl:gap-4">
               <button
                 onClick={() => setSidebarOpen((v) => !v)}
                 className="p-2 rounded-full hover:bg-surface-container-high text-on-surface-variant transition-colors"
                 aria-label="Toggle sidebar"
               >
-                <Menu size={20} />
+                <Menu className="size-[18px] md:size-5 lg:size-5 xl:size-5 2xl:size-5" />
               </button>
-              <span className="text-[15px] font-semibold tracking-tight text-foreground select-none">
+              <span className="text-[14px] md:text-[15px] lg:text-[15px] xl:text-[16px] 2xl:text-[16px] font-semibold tracking-tight text-foreground select-none">
                 IPTV Desktop
               </span>
             </div>
@@ -86,7 +86,11 @@ export default function Layout(): React.JSX.Element {
               className="p-2 rounded-full hover:bg-surface-container-high text-on-surface-variant transition-colors"
               aria-label="Toggle theme"
             >
-              {isDark ? <Sun size={20} /> : <Moon size={20} />}
+              {isDark ? (
+                <Sun className="size-[18px] md:size-5 lg:size-5 xl:size-5 2xl:size-5" />
+              ) : (
+                <Moon className="size-[18px] md:size-5 lg:size-5 xl:size-5 2xl:size-5" />
+              )}
             </button>
           </header>
 

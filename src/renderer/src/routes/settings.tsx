@@ -76,7 +76,7 @@ function SettingsPage(): React.JSX.Element {
   }
 
   return (
-    <div className="p-8 pt-4">
+    <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8 pt-4">
       {/* Breadcrumb */}
       <div className="mb-4">
         <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Settings' }]} />
@@ -84,10 +84,10 @@ function SettingsPage(): React.JSX.Element {
 
       <div className="max-w-2xl mx-auto">
         <div className="mb-10">
-          <h1 className="text-[24px] font-semibold leading-8 tracking-tight text-foreground mb-2">
+          <h1 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
             Application Settings
           </h1>
-          <p className="text-[14px] text-on-surface-variant">
+          <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant">
             Manage your connection sources and application preferences.
           </p>
         </div>
@@ -95,25 +95,25 @@ function SettingsPage(): React.JSX.Element {
         {/* Settings card */}
         <div className="glass-panel rounded-2xl overflow-hidden">
           {/* Card header */}
-          <div className="px-6 py-5 border-b border-outline-variant">
-            <div className="flex items-center gap-3">
-              <Server size={20} className="text-primary" />
-              <h2 className="text-[18px] font-semibold tracking-tight text-foreground">
+          <div className="px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-4 md:py-4.5 lg:py-5 xl:py-5 2xl:py-5 border-b border-outline-variant">
+            <div className="flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+              <Server className="size-[18px] md:size-5 lg:size-5 xl:size-[22px] 2xl:size-6 text-primary" />
+              <h2 className="text-[16px] md:text-[17px] lg:text-[18px] xl:text-[19px] 2xl:text-[20px] font-semibold tracking-tight text-foreground">
                 EPG Source
               </h2>
             </div>
-            <p className="mt-1 text-[13px] text-on-surface-variant">
+            <p className="mt-1 text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
               Enter your XMLTV or M3U provider credentials to synchronize your TV guide.
             </p>
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSave} className="p-8 space-y-6">
+          <form onSubmit={handleSave} className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8 space-y-6">
             {/* Server URL */}
             <div className="space-y-1.5">
               <label
                 htmlFor="server_url"
-                className="block text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
+                className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
               >
                 Server URL
               </label>
@@ -138,7 +138,7 @@ function SettingsPage(): React.JSX.Element {
               <div className="space-y-1.5">
                 <label
                   htmlFor="username"
-                  className="block text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
+                  className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
                 >
                   Username
                 </label>
@@ -161,7 +161,7 @@ function SettingsPage(): React.JSX.Element {
               <div className="space-y-1.5">
                 <label
                   htmlFor="password"
-                  className="block text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
+                  className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
                 >
                   Password
                 </label>
@@ -184,16 +184,20 @@ function SettingsPage(): React.JSX.Element {
 
             {/* Actions */}
             <div className="pt-6 border-t border-outline-variant flex justify-end items-center gap-4">
-              {saveError && <span className="text-[13px] text-destructive">{saveError}</span>}
+              {saveError && (
+                <span className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-destructive">
+                  {saveError}
+                </span>
+              )}
               {saved && (
-                <span className="text-[13px] text-primary font-medium animate-in fade-in">
+                <span className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-primary font-medium animate-in fade-in">
                   Saved successfully
                 </span>
               )}
               <button
                 type="button"
                 onClick={handleReset}
-                className="px-5 py-2 text-[14px] text-on-surface-variant hover:bg-surface-container rounded-full transition-colors"
+                className="px-4 md:px-5 lg:px-5 xl:px-5.5 2xl:px-5.5 py-1.5 md:py-2 lg:py-2 xl:py-2 2xl:py-2 text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant hover:bg-surface-container rounded-full transition-colors"
               >
                 Reset to Default
               </button>
@@ -201,7 +205,7 @@ function SettingsPage(): React.JSX.Element {
                 type="submit"
                 className="gap-2 rounded-full shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_8px_20px_rgba(0,0,0,0.25)]"
               >
-                <Save size={16} />
+                <Save className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-5" />
                 Save Changes
               </Button>
             </div>
@@ -210,25 +214,27 @@ function SettingsPage(): React.JSX.Element {
 
         {/* Playback card */}
         <div className="mt-8 glass-panel rounded-2xl overflow-hidden">
-          <div className="px-6 py-5 border-b border-outline-variant">
-            <div className="flex items-center gap-3">
-              <MonitorPlay size={20} className="text-primary" />
-              <h2 className="text-[18px] font-semibold tracking-tight text-foreground">Playback</h2>
+          <div className="px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-4 md:py-4.5 lg:py-5 xl:py-5 2xl:py-5 border-b border-outline-variant">
+            <div className="flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+              <MonitorPlay className="size-[18px] md:size-5 lg:size-5 xl:size-[22px] 2xl:size-6 text-primary" />
+              <h2 className="text-[16px] md:text-[17px] lg:text-[18px] xl:text-[19px] 2xl:text-[20px] font-semibold tracking-tight text-foreground">
+                Playback
+              </h2>
             </div>
-            <p className="mt-1 text-[13px] text-on-surface-variant">
+            <p className="mt-1 text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
               Tune live stream buffering for smoother playback.
             </p>
           </div>
 
-          <div className="p-8">
+          <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="live_buffer"
-                className="block text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
+                className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
               >
                 Live Buffer
               </label>
-              <span className="text-[13px] font-semibold text-foreground tabular-nums">
+              <span className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] font-semibold text-foreground tabular-nums">
                 {liveBuffer}s
               </span>
             </div>
@@ -246,11 +252,11 @@ function SettingsPage(): React.JSX.Element {
               }}
               className="mt-3 w-full accent-primary cursor-pointer"
             />
-            <div className="mt-1 flex justify-between text-[11px] text-on-surface-variant">
+            <div className="mt-1 flex justify-between text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] text-on-surface-variant">
               <span>5s</span>
               <span>60s</span>
             </div>
-            <p className="mt-4 text-[13px] text-on-surface-variant">
+            <p className="mt-4 text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
               A larger buffer smooths out network hiccups, but playback runs further behind live.
               Takes effect the next time a stream starts.
             </p>
