@@ -1,5 +1,16 @@
 import { useState } from 'react'
-import { ChevronDown, Home, ListVideo, Pencil, Settings, Star, Trash2, Tv } from 'lucide-react'
+import {
+  ChevronDown,
+  Home,
+  ListVideo,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Pencil,
+  Settings,
+  Star,
+  Trash2,
+  Tv
+} from 'lucide-react'
 import { useRouter, useLocation } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import {
@@ -8,6 +19,15 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@renderer/components/ui/context-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@renderer/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import ChannelListNameDialog from '@renderer/components/ChannelListNameDialog'
 import {
   deleteChannelList,
@@ -49,11 +69,30 @@ const mainNavItems: NavItem[] = [
 const rowClass =
   'w-full flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 rounded-md text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] font-medium transition-colors text-left'
 
-export default function AppSidebar(): React.JSX.Element {
+// Collapsed-rail variant: same vertical rhythm, icon centered, no label.
+const railRowClass =
+  'w-full flex items-center justify-center py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 rounded-md transition-colors'
+
+const activeRowClass =
+  'text-primary bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
+const idleRowClass = 'text-on-surface-variant hover:bg-surface-container-high'
+
+export default function AppSidebar({
+  collapsed,
+  onToggle
+}: {
+  collapsed: boolean
+  onToggle: () => void
+}): React.JSX.Element {
   const router = useRouter()
   const location = useLocation()
   const channelLists = useChannelLists()
   const [listsOpen, setListsOpen] = useState(true)
+  // Collapsed-rail flyout state. The tooltip on the same trigger must be
+  // controlled too: Radix re-opens it when the closing menu focuses the
+  // trigger, leaving it stuck on screen with the cursor elsewhere.
+  const [listsMenuOpen, setListsMenuOpen] = useState(false)
+  const [listsTooltipOpen, setListsTooltipOpen] = useState(false)
   // List being renamed; the rename dialog is open while set.
   const [renaming, setRenaming] = useState<ChannelList | null>(null)
 
@@ -80,8 +119,38 @@ export default function AppSidebar(): React.JSX.Element {
     }
   }
 
+  const anyListActive = location.pathname.startsWith('/lists/')
+
   return (
     <div className="flex flex-col h-full py-3 md:py-3.5 lg:py-4 xl:py-4 2xl:py-4">
+      {/* Collapse/expand toggle */}
+      <div
+        className={cn(
+          'flex px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 pb-2',
+          collapsed ? 'justify-center' : 'justify-end'
+        )}
+      >
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              onClick={onToggle}
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant transition-colors"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className={iconClass} />
+              ) : (
+                <PanelLeftClose className={iconClass} />
+              )}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right">
+            {collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          </TooltipContent>
+        </Tooltip>
+      </div>
+
       {/* Main nav */}
       <nav className="flex-1 min-h-0 flex flex-col gap-0.5 px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 overflow-y-auto">
         {mainNavItems.map((item) => (
@@ -89,61 +158,113 @@ export default function AppSidebar(): React.JSX.Element {
             key={item.path}
             item={item}
             active={isActive(item.path)}
+            collapsed={collapsed}
             onClick={() => !item.disabled && navigate(item.path)}
           />
         ))}
 
-        {/* Channel Lists — collapsible section */}
-        <button
-          onClick={() => setListsOpen((open) => !open)}
-          aria-expanded={listsOpen}
-          className={cn(rowClass, 'text-on-surface-variant hover:bg-surface-container-high')}
-        >
-          <ListVideo className={iconClass} />
-          <span className="flex-1">Channel Lists</span>
-          <ChevronDown className={cn('size-4 transition-transform', !listsOpen && '-rotate-90')} />
-        </button>
-        {listsOpen &&
-          (channelLists.length === 0 ? (
-            <p className="px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 py-1.5 pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[12px] leading-snug text-muted-foreground">
-              Right-click a channel in the guide to create one
-            </p>
-          ) : (
-            channelLists.map((list) => {
-              const active = location.pathname === `/lists/${list.id}`
-              return (
-                <ContextMenu key={list.id}>
-                  <ContextMenuTrigger asChild>
-                    <button
-                      onClick={() => openList(list)}
-                      className={cn(
-                        rowClass,
-                        'pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12',
-                        active
-                          ? 'text-primary bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
-                          : 'text-on-surface-variant hover:bg-surface-container-high'
-                      )}
-                    >
-                      <span className="flex-1 truncate">{list.name}</span>
-                    </button>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent>
-                    <ContextMenuItem onClick={() => setRenaming(list)}>
-                      <Pencil />
-                      Rename
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      className="text-destructive focus:text-destructive [&_svg]:text-destructive"
-                      onClick={() => handleDelete(list)}
-                    >
-                      <Trash2 />
-                      Delete
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
-              )
-            })
-          ))}
+        {/* Channel Lists — collapsible section when expanded, flyout menu
+            from the rail icon when collapsed */}
+        {collapsed ? (
+          <DropdownMenu
+            open={listsMenuOpen}
+            onOpenChange={(open) => {
+              setListsMenuOpen(open)
+              setListsTooltipOpen(false)
+            }}
+          >
+            <Tooltip open={listsTooltipOpen && !listsMenuOpen} onOpenChange={setListsTooltipOpen}>
+              <DropdownMenuTrigger asChild>
+                <TooltipTrigger asChild>
+                  <button
+                    aria-label="Channel Lists"
+                    className={cn(railRowClass, anyListActive ? activeRowClass : idleRowClass)}
+                  >
+                    <ListVideo className={iconClass} />
+                  </button>
+                </TooltipTrigger>
+              </DropdownMenuTrigger>
+              <TooltipContent side="right">Channel Lists</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent
+              side="right"
+              align="start"
+              // Keep focus off the trigger on close — focusing it is what
+              // fires the tooltip without the pointer being there.
+              onCloseAutoFocus={(event) => event.preventDefault()}
+            >
+              <DropdownMenuLabel>Channel Lists</DropdownMenuLabel>
+              {channelLists.length === 0 ? (
+                <DropdownMenuLabel className="max-w-52 font-normal whitespace-normal">
+                  Right-click a channel in the guide to create one
+                </DropdownMenuLabel>
+              ) : (
+                <>
+                  <DropdownMenuSeparator />
+                  {channelLists.map((list) => (
+                    <DropdownMenuItem key={list.id} onClick={() => openList(list)}>
+                      <ListVideo />
+                      <span className="truncate">{list.name}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <>
+            <button
+              onClick={() => setListsOpen((open) => !open)}
+              aria-expanded={listsOpen}
+              className={cn(rowClass, idleRowClass)}
+            >
+              <ListVideo className={iconClass} />
+              <span className="flex-1">Channel Lists</span>
+              <ChevronDown
+                className={cn('size-4 transition-transform', !listsOpen && '-rotate-90')}
+              />
+            </button>
+            {listsOpen &&
+              (channelLists.length === 0 ? (
+                <p className="px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 py-1.5 pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[12px] leading-snug text-muted-foreground">
+                  Right-click a channel in the guide to create one
+                </p>
+              ) : (
+                channelLists.map((list) => {
+                  const active = location.pathname === `/lists/${list.id}`
+                  return (
+                    <ContextMenu key={list.id}>
+                      <ContextMenuTrigger asChild>
+                        <button
+                          onClick={() => openList(list)}
+                          className={cn(
+                            rowClass,
+                            'pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12',
+                            active ? activeRowClass : idleRowClass
+                          )}
+                        >
+                          <span className="flex-1 truncate">{list.name}</span>
+                        </button>
+                      </ContextMenuTrigger>
+                      <ContextMenuContent>
+                        <ContextMenuItem onClick={() => setRenaming(list)}>
+                          <Pencil />
+                          Rename
+                        </ContextMenuItem>
+                        <ContextMenuItem
+                          className="text-destructive focus:text-destructive [&_svg]:text-destructive"
+                          onClick={() => handleDelete(list)}
+                        >
+                          <Trash2 />
+                          Delete
+                        </ContextMenuItem>
+                      </ContextMenuContent>
+                    </ContextMenu>
+                  )
+                })
+              ))}
+          </>
+        )}
       </nav>
 
       {/* Footer: Settings */}
@@ -151,6 +272,7 @@ export default function AppSidebar(): React.JSX.Element {
         <NavLink
           item={{ label: 'Settings', path: '/settings', icon: <Settings className={iconClass} /> }}
           active={location.pathname === '/settings'}
+          collapsed={collapsed}
           onClick={() => navigate('/settings')}
         />
       </div>
@@ -174,31 +296,41 @@ export default function AppSidebar(): React.JSX.Element {
 function NavLink({
   item,
   active,
+  collapsed,
   onClick
 }: {
   item: NavItem
   active: boolean
+  collapsed: boolean
   onClick: () => void
 }): React.JSX.Element {
-  return (
+  const button = (
     <button
       onClick={onClick}
       disabled={item.disabled}
+      aria-label={collapsed ? item.label : undefined}
       className={cn(
-        rowClass,
-        active
-          ? 'text-primary bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
-          : 'text-on-surface-variant hover:bg-surface-container-high',
+        collapsed ? railRowClass : rowClass,
+        active ? activeRowClass : idleRowClass,
         item.disabled && 'opacity-50 cursor-not-allowed'
       )}
     >
       <span className={cn(active ? 'text-primary' : 'text-on-surface-variant')}>{item.icon}</span>
-      <span className="flex-1">{item.label}</span>
-      {item.badge && (
+      {!collapsed && <span className="flex-1">{item.label}</span>}
+      {!collapsed && item.badge && (
         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground tracking-wide uppercase">
           {item.badge}
         </span>
       )}
     </button>
+  )
+
+  if (!collapsed) return button
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="right">{item.label}</TooltipContent>
+    </Tooltip>
   )
 }

@@ -1,11 +1,31 @@
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { MonitorPlay, Save, Server } from 'lucide-react'
+import { Monitor, MonitorPlay, Moon, Save, Server, Sun, SunMoon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 import { loadCredentials, saveCredentials, clearCredentials } from '@renderer/api/xtream-service'
 import { getLiveBufferSeconds, setLiveBufferSeconds } from '@renderer/lib/playerSettings'
+import { setThemePreference, useThemePreference, type ThemePreference } from '@renderer/lib/theme'
+
+const THEME_OPTIONS: { value: ThemePreference; label: string; icon: React.ReactNode }[] = [
+  {
+    value: 'light',
+    label: 'Light',
+    icon: <Sun className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-[18px]" />
+  },
+  {
+    value: 'dark',
+    label: 'Dark',
+    icon: <Moon className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-[18px]" />
+  },
+  {
+    value: 'system',
+    label: 'System',
+    icon: <Monitor className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-[18px]" />
+  }
+]
 
 export const Route = createFileRoute('/settings')({
   component: SettingsPage
@@ -19,6 +39,7 @@ function SettingsPage(): React.JSX.Element {
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [liveBuffer, setLiveBuffer] = useState(getLiveBufferSeconds)
+  const themePreference = useThemePreference()
 
   useEffect(() => {
     let cancelled = false
@@ -259,6 +280,55 @@ function SettingsPage(): React.JSX.Element {
             <p className="mt-4 text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
               A larger buffer smooths out network hiccups, but playback runs further behind live.
               Takes effect the next time a stream starts.
+            </p>
+          </div>
+        </div>
+
+        {/* Appearance card */}
+        <div className="mt-8 glass-panel rounded-2xl overflow-hidden">
+          <div className="px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-4 md:py-4.5 lg:py-5 xl:py-5 2xl:py-5 border-b border-outline-variant">
+            <div className="flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+              <SunMoon className="size-[18px] md:size-5 lg:size-5 xl:size-[22px] 2xl:size-6 text-primary" />
+              <h2 className="text-[16px] md:text-[17px] lg:text-[18px] xl:text-[19px] 2xl:text-[20px] font-semibold tracking-tight text-foreground">
+                Appearance
+              </h2>
+            </div>
+            <p className="mt-1 text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
+              Choose a light or dark look, or follow your device.
+            </p>
+          </div>
+
+          <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8">
+            <div className="flex items-center justify-between gap-4">
+              <span className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
+                Theme
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Theme"
+                className="flex gap-1 p-1 rounded-full border border-outline-variant"
+              >
+                {THEME_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    role="radio"
+                    aria-checked={themePreference === option.value}
+                    onClick={() => setThemePreference(option.value)}
+                    className={cn(
+                      'flex items-center gap-1.5 md:gap-2 lg:gap-2 xl:gap-2 2xl:gap-2 px-3 md:px-3.5 lg:px-4 xl:px-4 2xl:px-4 py-1.5 md:py-1.5 lg:py-2 xl:py-2 2xl:py-2 rounded-full text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] font-medium transition-colors',
+                      themePreference === option.value
+                        ? 'text-primary bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
+                        : 'text-on-surface-variant hover:bg-surface-container-high'
+                    )}
+                  >
+                    {option.icon}
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="mt-4 text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
+              System matches your OS appearance and updates automatically when it changes.
             </p>
           </div>
         </div>

@@ -24,9 +24,15 @@ const THEME_COLORS = {
   dark: { titlebar: '#12141c', symbol: '#f2f3f7', background: '#0d0e13' }
 } as const
 
+// The effective palette after 'system' is resolved against the OS appearance.
+// Only valid once nativeTheme.themeSource has been set from settings.
+function themeColors(): (typeof THEME_COLORS)[keyof typeof THEME_COLORS] {
+  return THEME_COLORS[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']
+}
+
 function createWindow(): void {
-  const { windowWidth, windowHeight, theme } = getSettings()
-  const colors = THEME_COLORS[theme]
+  const { windowWidth, windowHeight } = getSettings()
+  const colors = themeColors()
 
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -141,12 +147,15 @@ app.whenReady().then(async () => {
   registerLogsService()
 
   // Keep the native window chrome (titlebar overlay, dialogs, menus) in sync
-  // with the app theme, both at startup and when the user toggles it.
+  // with the app theme. Settings changes just steer themeSource; the actual
+  // recoloring hangs off nativeTheme 'updated' so it also fires when the OS
+  // switches appearance while the theme is set to 'system'.
   nativeTheme.themeSource = getSettings().theme
   onSettingsChange(({ theme }) => {
-    if (!theme) return
-    nativeTheme.themeSource = theme
-    const colors = THEME_COLORS[theme]
+    if (theme) nativeTheme.themeSource = theme
+  })
+  nativeTheme.on('updated', () => {
+    const colors = themeColors()
     for (const win of BrowserWindow.getAllWindows()) {
       win.setBackgroundColor(colors.background)
       if (process.platform === 'win32') {

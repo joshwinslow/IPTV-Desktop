@@ -15,7 +15,7 @@ export type XtreamCredentials = {
 }
 
 export type AppSettings = {
-  theme: 'light' | 'dark'
+  theme: 'light' | 'dark' | 'system'
   volume: number
   windowWidth: number
   windowHeight: number

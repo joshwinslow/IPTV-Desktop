@@ -14,6 +14,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ErrorBoundary from './components/ErrorBoundary';
 import ErrorFallback from './components/ErrorFallback';
 import { initGestureNavigation } from './lib/gestureNavigation';
+// Applies the persisted theme class at module load, before the first render,
+// so the app never flashes the wrong theme on launch.
+import './lib/theme';
 
 // Route-render errors are caught by TanStack Router's own error boundary
 // before they'd ever reach <ErrorBoundary> below, so it needs its own
@@ -45,12 +48,6 @@ const router = createRouter({
 initGestureNavigation(router.history)
 
 const queryClient = new QueryClient()
-
-// Applied before the first render so the app never flashes the wrong theme
-// on launch.
-if (window.api.initialSettings.theme === 'dark') {
-  document.documentElement.classList.add('dark')
-}
 
 // Register the router instance for type safety
 declare module '@tanstack/react-router' {

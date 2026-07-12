@@ -3,7 +3,8 @@ import { readFileSync, promises as fs } from 'fs'
 import { join } from 'path'
 
 export type AppSettings = {
-  theme: 'light' | 'dark'
+  // 'system' follows the OS appearance (via nativeTheme.themeSource)
+  theme: 'light' | 'dark' | 'system'
   volume: number
   windowWidth: number
   windowHeight: number

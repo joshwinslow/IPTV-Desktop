@@ -16,7 +16,7 @@ Electron + React + TypeScript desktop IPTV client (Xtream-codes API). Stack: Ele
 
 The app uses an Apple Liquid Glass design language (replaced the earlier Material 3 / Stitch-generated look). Stitch was tried and rejected for redesign work — prototype directly in-app instead, because glass over live video can't be evaluated in static mockups.
 
-- Two glass surface classes in globals.css: `.glass-chrome` (titlebar/header/sidebar/EPG sticky panes) and `.glass-panel` (floating player bar, cards, popovers); `.app-ambient` gradient backdrop on the Layout root.
+- Two glass surface classes in globals.css: `.glass-chrome` (titlebar/EPG sticky panes) and `.glass-panel` (floating sidebar, player bar, cards, popovers); `.app-ambient` gradient backdrop on the Layout root.
 - `--glass-chrome-bg` alpha is deliberately 0.8: at 0.55, channel names ghosted legibly through the EPG's sticky header while scrolling. Don't lower it without re-checking the scrolled guide.
 - Accent is Apple blue (#007AFF light / #0A84FF dark); system font stack.
 - `THEME_COLORS` in `src/main/index.ts` must stay synced to the palette (the Windows titlebar overlay needs opaque colors).
@@ -24,6 +24,10 @@ The app uses an Apple Liquid Glass design language (replaced the earlier Materia
 ### Titlebar
 
 The OS titlebar is a distinct slim drag strip above the app page (Discord-style), NOT the app header merged into the titlebar (VS Code-style) — that approach was explicitly rejected. Don't move app UI (buttons, branding) into the titlebar strip or overlay OS controls onto app content. Keep the titlebar height constants in sync between `Layout.tsx` and `src/main/index.ts` if either changes.
+
+### Sidebar
+
+The sidebar is a standalone floating glass panel (macOS System Settings style) inset from every edge — don't reattach it to the window edges. It collapses to an icon-only rail (tooltips on the right, channel lists as a dropdown flyout); the toggle button (PanelLeftClose/PanelLeftOpen) lives at the top of the sidebar itself. There is no app header bar — it was removed with the hamburger/title, and the theme control moved to an Appearance card on the Settings page (Light/Dark/System; `nativeTheme` + Windows titlebar colors resolve via `shouldUseDarkColors` in main, renderer theme lives in `src/renderer/src/lib/theme.ts`).
 
 ### Icons
 
@@ -43,7 +47,7 @@ Use Tailwind's standard viewport breakpoints (`sm`, `md`, `lg`, `xl`, `2xl`) as 
 
 Pattern: unprefixed/base Tailwind classes act as the `sm`-and-below floor (no separate "true base" tier below that). Then `md:`/`lg:`/`xl:`/`2xl:` each step up icon sizes, text sizes, padding, and gaps — exactly 5 meaningful visual sizes per element. lucide-react icons should use `className` with Tailwind `size-*` utilities (not the `size={n}` prop) so they can take breakpoint-prefixed classes.
 
-Exception: don't apply this to structural/JS-computed pixel values that drive layout math rather than pure visual size — e.g. the EPG grid's virtualized `ROW_HEIGHT`/`CHANNEL_COL_WIDTH` constants in `src/renderer/src/components/guide/Guide.tsx`, or the sidebar width/header height constants in `src/renderer/src/components/Layout.tsx`. Those would need real JS media-query logic to scale safely, not CSS breakpoint classes.
+Exception: don't apply this to structural/JS-computed pixel values that drive layout math rather than pure visual size — e.g. the EPG grid's virtualized `ROW_HEIGHT`/`CHANNEL_COL_WIDTH` constants in `src/renderer/src/components/guide/Guide.tsx`, or the sidebar/rail width constants in `src/renderer/src/components/Layout.tsx`. Those would need real JS media-query logic to scale safely, not CSS breakpoint classes.
 
 ## Dependencies convention
 
