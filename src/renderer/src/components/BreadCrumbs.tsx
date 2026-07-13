@@ -17,13 +17,15 @@ export interface Crumb {
 
 type Props = {
   crumbs: Crumb[]
+  /** Right-aligned slot in the breadcrumb row, e.g. the guide's sort/jump-to-now pill. */
+  actions?: React.ReactNode
 }
 
-export default function BreadCrumbs({ crumbs }: Props): React.JSX.Element {
+export default function BreadCrumbs({ crumbs, actions }: Props): React.JSX.Element {
   return (
     // Canonical breadcrumb strip spacing for every route — keep it here (not
     // per-route) so the crumbs sit at the same spot on all pages.
-    <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pt-4 mb-4 flex-shrink-0">
+    <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pt-4 mb-4 flex-shrink-0 flex items-center justify-between gap-4">
       <Breadcrumb>
         <BreadcrumbList className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
           {crumbs.map((crumb, index) => {
@@ -51,6 +53,7 @@ export default function BreadCrumbs({ crumbs }: Props): React.JSX.Element {
           })}
         </BreadcrumbList>
       </Breadcrumb>
+      {actions}
     </div>
   )
 }

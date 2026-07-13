@@ -5,6 +5,7 @@ import {
   type Stream
 } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import EpgOptions from '@renderer/components/guide/EpgOptions'
 import NoCredentials from '@renderer/components/NoCredentials'
 import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
 import { createFileRoute } from '@tanstack/react-router'
@@ -29,6 +30,7 @@ const RouteComponent = (): React.JSX.Element => {
           { label: 'Live TV', to: '/categories' },
           { label: categoryName }
         ]}
+        actions={<EpgOptions />}
       />
 
       <div className="flex-1 min-h-0">

@@ -81,25 +81,16 @@ function CategoryCard({
     <Link
       to="/categories/$categoryId"
       params={{ categoryId: category.category_id }}
-      className="group relative aspect-video rounded-2xl overflow-hidden border border-white/15 hover:border-white/30 shadow-lg shadow-black/10 hover:shadow-xl hover:shadow-black/20 hover:-translate-y-0.5 transition-all duration-300 cursor-pointer block"
+      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
     >
-      {/* Gradient background */}
-      <div className={`absolute inset-0 bg-gradient-to-br ${gradient}`} />
-      {/* Specular sheen across the top of the glass */}
-      <div className="absolute inset-0 bg-gradient-to-b from-white/20 via-white/5 to-transparent pointer-events-none" />
-      {/* Subtle overlay darkens on hover */}
-      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors duration-300" />
-      {/* Scale effect on the content */}
-      <div className="absolute inset-0 flex flex-col justify-end p-3 md:p-3.5 lg:p-4 xl:p-4 2xl:p-4 transform group-hover:scale-[1.02] transition-transform duration-500 origin-center">
-        <div className="flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 text-white">
-          <div className="size-9 md:size-9 lg:size-10 xl:size-11 2xl:size-12 rounded-full bg-white/20 backdrop-blur-md border border-white/30 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.4)] flex items-center justify-center flex-shrink-0">
-            <Icon className="size-[18px] md:size-[18px] lg:size-5 xl:size-[22px] 2xl:size-6" />
-          </div>
-          <span className="text-[15px] md:text-[16px] lg:text-[18px] xl:text-[19px] 2xl:text-[20px] font-semibold leading-6 tracking-tight drop-shadow">
-            {category.category_name}
-          </span>
-        </div>
+      <div
+        className={`size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-gradient-to-br ${gradient} flex items-center justify-center flex-shrink-0`}
+      >
+        <Icon className="size-4 md:size-[18px] lg:size-[18px] xl:size-5 2xl:size-5 text-white" />
       </div>
+      <span className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] font-semibold text-foreground line-clamp-2 leading-tight">
+        {category.category_name}
+      </span>
     </Link>
   )
 }
@@ -117,7 +108,7 @@ const RouteComponent = (): React.JSX.Element => {
 
   return (
     <div>
-      <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Live TV' }]} />
+      <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Categories' }]} />
 
       <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
         <div className="mb-8">
@@ -129,7 +120,7 @@ const RouteComponent = (): React.JSX.Element => {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-4.5 lg:gap-5 xl:gap-5 2xl:gap-5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
           {categories.map((cat, i) => (
             <CategoryCard key={cat.category_id} category={cat} index={i} />
           ))}

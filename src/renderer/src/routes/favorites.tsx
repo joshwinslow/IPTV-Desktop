@@ -1,5 +1,6 @@
 import { getStreamsByCategory, NoCredentialsError, type Stream } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import EpgOptions from '@renderer/components/guide/EpgOptions'
 import NoCredentials from '@renderer/components/NoCredentials'
 import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
 import { getFavoriteStreams, useFavoriteStreamIds } from '@renderer/lib/favorites'
@@ -41,7 +42,10 @@ const RouteComponent = (): React.JSX.Element => {
 
   return (
     <div className="h-full flex flex-col">
-      <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Favorites' }]} />
+      <BreadCrumbs
+        crumbs={[{ label: 'Home', to: '/' }, { label: 'Favorites' }]}
+        actions={streams.length > 0 ? <EpgOptions /> : undefined}
+      />
 
       {streams.length === 0 ? (
         <NoFavorites />

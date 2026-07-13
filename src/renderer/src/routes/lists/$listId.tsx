@@ -1,5 +1,6 @@
 import { getStreamsByCategory, NoCredentialsError, type Stream } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import EpgOptions from '@renderer/components/guide/EpgOptions'
 import NoCredentials from '@renderer/components/NoCredentials'
 import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
 import { getChannelLists, useChannelLists, type ChannelList } from '@renderer/lib/channelLists'
@@ -68,6 +69,7 @@ const RouteComponent = (): React.JSX.Element => {
           { label: 'Channel Lists' },
           { label: list?.name ?? 'Not found' }
         ]}
+        actions={list && streams.length > 0 ? <EpgOptions /> : undefined}
       />
 
       {!list ? (

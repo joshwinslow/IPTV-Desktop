@@ -16,8 +16,7 @@ import {
   type Stream
 } from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
-import { Check, Clock, ListPlus, ListX, Plus, Star } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
+import { Check, ListPlus, ListX, Plus, Star } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -29,6 +28,8 @@ import {
   ContextMenuTrigger
 } from '@renderer/components/ui/context-menu'
 import { toggleFavoriteStream, useFavoriteStreamIds } from '@renderer/lib/favorites'
+import { sortStreams, useGuideSortMode } from '@renderer/lib/guideSort'
+import { registerJumpToNow } from '@renderer/lib/guideJumpToNow'
 import {
   createChannelList,
   isChannelInList,
@@ -195,6 +196,12 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
   // Channel awaiting a name for a new list; the dialog is open while set.
   const [newListEntry, setNewListEntry] = useState<ChannelListEntry | null>(null)
 
+  const sortMode = useGuideSortMode()
+  const sortedStreams = useMemo(
+    () => sortStreams(streams, sortMode, favoriteIds),
+    [streams, sortMode, favoriteIds]
+  )
+
   const channelIds = useMemo(
     () => [...new Set(streams.map((s) => s.epg_channel_id).filter(Boolean))].sort(),
     [streams]
@@ -348,14 +355,20 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
     }
   }, [startTimestamp])
 
-  useEffect(() => {
-    const timer = setTimeout(jumpToNow, 100)
-    return () => clearTimeout(timer)
+  // Layout effect (not a plain effect) so this runs before the browser paints —
+  // otherwise the grid flashes at scrollLeft 0 for a frame and then visibly
+  // jumps to the real "now" position.
+  useLayoutEffect(() => {
+    jumpToNow()
   }, [jumpToNow])
 
-  const visibleStreams = streams.slice(rowWindow.start, rowWindow.end)
+  // Lets the floating EpgOptions pill in the breadcrumb row (outside this
+  // component's tree) trigger the same scroll.
+  useEffect(() => registerJumpToNow(jumpToNow), [jumpToNow])
+
+  const visibleStreams = sortedStreams.slice(rowWindow.start, rowWindow.end)
   const topSpacerHeight = rowWindow.start * ROW_HEIGHT
-  const columnHeight = streams.length * ROW_HEIGHT
+  const columnHeight = sortedStreams.length * ROW_HEIGHT
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -375,24 +388,12 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
             >
               {/* Corner cell — also sticks left while scrolling horizontally */}
               <div
-                className="sticky left-0 z-10 flex-shrink-0 glass-chrome border-r border-outline-variant flex items-center justify-between px-4"
+                className="sticky left-0 z-10 flex-shrink-0 glass-chrome border-r border-outline-variant flex items-center px-4"
                 style={{ width: CHANNEL_COL_WIDTH }}
               >
                 <span className="text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
                   Channels
                 </span>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      onClick={jumpToNow}
-                      aria-label="Jump to Now"
-                      className="flex items-center justify-center w-7 h-7 rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
-                    >
-                      <Clock size={16} />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent>Jump to Now</TooltipContent>
-                </Tooltip>
               </div>
               <div className="flex h-full" style={{ width: totalWidth }}>
                 {halfHourSlots.map((slot, idx) => (
