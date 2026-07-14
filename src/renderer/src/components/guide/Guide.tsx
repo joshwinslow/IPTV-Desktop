@@ -30,6 +30,7 @@ import {
 import { toggleFavoriteStream, useFavoriteStreamIds } from '@renderer/lib/favorites'
 import { sortStreams, useGuideSortMode } from '@renderer/lib/guideSort'
 import { registerJumpToNow } from '@renderer/lib/guideJumpToNow'
+import { setGuideFilterText, useGuideFilterText } from '@renderer/lib/guideFilter'
 import {
   createChannelList,
   isChannelInList,
@@ -202,6 +203,17 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
     [streams, sortMode, favoriteIds]
   )
 
+  // Clears any filter left over from a previously viewed channel list —
+  // EpgOptions' filter box is a module-level singleton (see guideFilter.ts)
+  // shared across every Guide instance, so switching category/list/favorites
+  // without unmounting (e.g. category A -> category B) would otherwise leave
+  // a stale filter silently hiding channels here.
+  useEffect(() => {
+    setGuideFilterText('')
+  }, [streams])
+
+  const filterText = useGuideFilterText()
+
   const channelIds = useMemo(
     () => [...new Set(streams.map((s) => s.epg_channel_id).filter(Boolean))].sort(),
     [streams]
@@ -279,6 +291,20 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dataUpdatedAt])
 
+  // Filters against data the guide already holds in memory (channel names,
+  // already-fetched program titles) — no fetch, so this is instant on every
+  // keystroke. Matches either the channel name or any of its currently loaded
+  // programs' titles, so "search what's on" and "search channels" are one box.
+  const trimmedFilter = filterText.trim().toLowerCase()
+  const filteredStreams = useMemo(() => {
+    if (!trimmedFilter) return sortedStreams
+    return sortedStreams.filter((stream) => {
+      if (stream.name.toLowerCase().includes(trimmedFilter)) return true
+      const programs = programsByChannel[stream.epg_channel_id]
+      return programs?.some((p) => p.title.toLowerCase().includes(trimmedFilter)) ?? false
+    })
+  }, [sortedStreams, trimmedFilter, programsByChannel])
+
   // The EPG query never refetches on its own (staleTime: Infinity), so any
   // time-derived value would freeze at fetch time. A shared clock ticking
   // once a minute keeps the now-line and "now playing" highlights moving;
@@ -302,11 +328,11 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
     if (!grid) return
     const start = Math.max(0, Math.floor(grid.scrollTop / ROW_HEIGHT) - OVERSCAN_ROWS)
     const end = Math.min(
-      streams.length,
+      filteredStreams.length,
       Math.ceil((grid.scrollTop + grid.clientHeight) / ROW_HEIGHT) + OVERSCAN_ROWS
     )
     setRowWindow((prev) => (prev.start === start && prev.end === end ? prev : { start, end }))
-  }, [streams.length])
+  }, [filteredStreams.length])
 
   // Layout effect so the first window is computed before paint (no blank
   // flash), and a ResizeObserver so dragging the player/guide split or
@@ -366,9 +392,19 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
   // component's tree) trigger the same scroll.
   useEffect(() => registerJumpToNow(jumpToNow), [jumpToNow])
 
-  const visibleStreams = sortedStreams.slice(rowWindow.start, rowWindow.end)
+  const visibleStreams = filteredStreams.slice(rowWindow.start, rowWindow.end)
   const topSpacerHeight = rowWindow.start * ROW_HEIGHT
-  const columnHeight = sortedStreams.length * ROW_HEIGHT
+  const columnHeight = filteredStreams.length * ROW_HEIGHT
+
+  if (trimmedFilter && filteredStreams.length === 0) {
+    return (
+      <div className="flex items-center justify-center h-full p-12">
+        <p className="text-[14px] text-on-surface-variant text-center max-w-sm">
+          No channels or programs match “{filterText.trim()}”.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -563,7 +599,9 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
           className="absolute right-0 z-30 overflow-y-auto overflow-x-hidden epg-vscroll"
           style={{ top: TIME_HEADER_HEIGHT, bottom: SCROLLBAR_THICKNESS }}
         >
-          <div style={{ width: 1, height: streams.length * ROW_HEIGHT - SCROLLBAR_THICKNESS }} />
+          <div
+            style={{ width: 1, height: filteredStreams.length * ROW_HEIGHT - SCROLLBAR_THICKNESS }}
+          />
         </div>
       </div>
 

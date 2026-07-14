@@ -1,8 +1,9 @@
 import { getAllCategories, NoCredentialsError, type Category } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import FilterInput from '@renderer/components/FilterInput'
 import NoCredentials from '@renderer/components/NoCredentials'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Tv,
   Trophy,
@@ -101,14 +102,24 @@ type LoaderResult = { categories: Category[] } | { noCredentials: true }
 
 const RouteComponent = (): React.JSX.Element => {
   const data = Route.useLoaderData()
+  const [query, setQuery] = useState('')
+
+  const categories = useMemo(() => ('noCredentials' in data ? [] : data.categories), [data])
+
+  const filteredCategories = useMemo(() => {
+    const trimmed = query.trim().toLowerCase()
+    if (!trimmed) return categories
+    return categories.filter((cat) => cat.category_name.toLowerCase().includes(trimmed))
+  }, [categories, query])
 
   if ('noCredentials' in data) return <NoCredentials />
 
-  const { categories } = data
-
   return (
     <div>
-      <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Categories' }]} />
+      <BreadCrumbs
+        crumbs={[{ label: 'Home', to: '/' }, { label: 'Categories' }]}
+        actions={<FilterInput value={query} onChange={setQuery} placeholder="Search" />}
+      />
 
       <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
         <div className="mb-8">
@@ -120,11 +131,17 @@ const RouteComponent = (): React.JSX.Element => {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
-          {categories.map((cat, i) => (
-            <CategoryCard key={cat.category_id} category={cat} index={i} />
-          ))}
-        </div>
+        {filteredCategories.length === 0 ? (
+          <p className="text-[13px] md:text-[14px] text-on-surface-variant">
+            No categories match “{query.trim()}”.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+            {filteredCategories.map((cat, i) => (
+              <CategoryCard key={cat.category_id} category={cat} index={i} />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
