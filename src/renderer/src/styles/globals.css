@@ -5,9 +5,10 @@
 
 /* ── Liquid Glass design system ──────────────────────────────────────────────
    Surfaces are translucent overlays (not opaque fills) so every hover/panel
-   reads as a tint over the ambient background. Chrome (titlebar, header,
-   sidebar, EPG sticky panes) uses .glass-chrome; floating elements over
-   content (player bar, popovers) use .glass-panel. */
+   reads as a tint over the ambient background. Chrome (titlebar, EPG sticky
+   panes) uses .glass-chrome; floating elements over content (player bar,
+   popovers) use .glass-panel; .glass-blur is the bare frosting for the EPG's
+   underlay strips (see .glass-blur below). */
 
 :root {
   /* IPTV Desktop — light */
@@ -54,8 +55,8 @@
   --sidebar-border: rgba(15, 20, 40, 0.1);
   --sidebar-ring: #007aff;
 
-  /* Glass material — chrome opacity is tuned so high-contrast content
-     scrolling beneath the EPG's sticky panes doesn't ghost through */
+  /* Glass material — chrome alpha was raised from 0.55 so content behind
+     chrome panes reads as a tint, not legible ghosting */
   --glass-chrome-bg: rgba(248, 250, 255, 0.78);
   --glass-panel-bg: rgba(252, 253, 255, 0.62);
   --glass-border: rgba(255, 255, 255, 0.55);
@@ -189,9 +190,19 @@
     background: var(--ambient-bg);
   }
 
-  /* App chrome: titlebar, header, sidebar, EPG sticky panes */
+  /* App chrome: titlebar, header, sidebar */
   .glass-chrome {
     background: var(--glass-chrome-bg);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
+  }
+
+  /* Blur-only glass, no tint — for underlay strips beneath the EPG's sticky
+     panes. backdrop-filter on an element inside a scroll container never
+     blurs that scroller's own scrolled content in Chromium, so the EPG
+     layers these strips outside the scroller, under the panes' .glass-chrome
+     tint, to do the frosting the panes themselves can't. */
+  .glass-blur {
     -webkit-backdrop-filter: blur(28px) saturate(180%);
     backdrop-filter: blur(28px) saturate(180%);
   }

@@ -16,8 +16,8 @@ Electron + React + TypeScript desktop IPTV client (Xtream-codes API). Stack: Ele
 
 The app uses an Apple Liquid Glass design language (replaced the earlier Material 3 / Stitch-generated look). Stitch was tried and rejected for redesign work — prototype directly in-app instead, because glass over live video can't be evaluated in static mockups.
 
-- Two glass surface classes in globals.css: `.glass-chrome` (titlebar/EPG sticky panes) and `.glass-panel` (floating sidebar, player bar, cards, popovers); `.app-ambient` gradient backdrop on the Layout root.
-- `--glass-chrome-bg` alpha is deliberately 0.8: at 0.55, channel names ghosted legibly through the EPG's sticky header while scrolling. Don't lower it without re-checking the scrolled guide.
+- Three glass surface classes in globals.css: `.glass-chrome` (titlebar + EPG sticky panes), `.glass-panel` (floating sidebar, player bar, cards, popovers) and `.glass-blur` (frosting-only, no tint — EPG underlays); `.app-ambient` gradient backdrop on the Layout root.
+- **Chromium can't blur same-scroller content**: `backdrop-filter` on an element *inside* a scroll container (e.g. the EPG's sticky panes) never blurs that scroller's own scrolled content — only what's behind the whole scroller. Verified empirically (July 2026, Chromium 142; `will-change`/`translateZ(0)` don't fix it). That's why program titles ghosted legibly through the EPG time header at any alpha. The fix: the panes keep the `.glass-chrome` tint, and blur-only `.glass-blur` underlay strips + the corner "Channels" cell live *outside* the scroller in Guide.tsx at the panes' pinned positions. Don't move those back inside the scroller, and don't fight ghosting with alpha again — raise the underlay blur instead.
 - Accent is Apple blue (#007AFF light / #0A84FF dark); system font stack.
 - `THEME_COLORS` in `src/main/index.ts` must stay synced to the palette (the Windows titlebar overlay needs opaque colors).
 

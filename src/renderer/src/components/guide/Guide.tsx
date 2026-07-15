@@ -422,15 +422,10 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
               className="sticky top-0 z-30 flex glass-chrome glass-highlight-top border-b border-outline-variant"
               style={{ height: TIME_HEADER_HEIGHT }}
             >
-              {/* Corner cell — also sticks left while scrolling horizontally */}
-              <div
-                className="sticky left-0 z-10 flex-shrink-0 glass-chrome border-r border-outline-variant flex items-center px-4"
-                style={{ width: CHANNEL_COL_WIDTH }}
-              >
-                <span className="text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
-                  Channels
-                </span>
-              </div>
+              {/* Spacer keeping the slot row aligned with the program grid —
+                the visible corner cell is an overlay outside the scroller
+                (below) so its backdrop blur can frost labels sliding under. */}
+              <div className="flex-shrink-0" style={{ width: CHANNEL_COL_WIDTH }} />
               <div className="flex h-full" style={{ width: totalWidth }}>
                 {halfHourSlots.map((slot, idx) => (
                   <div
@@ -578,6 +573,36 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Blur-only glass underlays for the sticky panes. backdrop-filter on
+          elements inside a scroll container never blurs that scroller's own
+          scrolled content in Chromium — the panes' .glass-chrome blur only
+          frosts what's behind the whole grid. These strips sit outside the
+          scroller at the panes' fixed on-screen positions, above the grid
+          content (chips z-auto, now-line z-10) but below the panes' tint
+          (column z-20, header z-30), and supply the frosting. */}
+        <div
+          className="absolute top-0 left-0 right-0 z-[25] pointer-events-none glass-blur"
+          style={{ height: TIME_HEADER_HEIGHT }}
+        />
+        <div
+          className="absolute left-0 bottom-0 z-[15] pointer-events-none glass-blur"
+          style={{ top: TIME_HEADER_HEIGHT, width: CHANNEL_COL_WIDTH }}
+        />
+
+        {/* Corner cell — outside the scroller (it's pinned to the container's
+          top-left anyway) so its backdrop blur actually frosts the time labels
+          sliding beneath it; nested inside the header that blur is inert, and
+          the labels ghosted through the tint. pointer-events-none lets wheel
+          events fall through to the grid. */}
+        <div
+          className="absolute top-0 left-0 z-[35] pointer-events-none glass-chrome border-r border-b border-outline-variant flex items-center px-4"
+          style={{ width: CHANNEL_COL_WIDTH, height: TIME_HEADER_HEIGHT }}
+        >
+          <span className="text-[11px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
+            Channels
+          </span>
         </div>
 
         {/* Proxy scrollbars — overlay the grid's bottom/right edges starting after
