@@ -117,10 +117,13 @@ const ProgramRow = React.memo(function ProgramRow({
         const left = ((program.start_timestamp - startTimestamp) / 1800) * PX_PER_HALF_HOUR
         // Clamp the right edge to the timeline: a long program starting near
         // the end of the window would otherwise widen the scrollable area.
+        // Floor is 8px, not the visually-exact 1-2px a very short program would
+        // compute to — narrower than that and the cell stops being a reliable
+        // click/tap target.
         const width = Math.max(
           ((Math.min(program.stop_timestamp, endTimestamp) - program.start_timestamp) / 1800) *
             PX_PER_HALF_HOUR,
-          2
+          8
         )
         const showDetails = width > 140
         const isNow = program.start_timestamp <= nowTs && nowTs < program.stop_timestamp
@@ -128,15 +131,25 @@ const ProgramRow = React.memo(function ProgramRow({
         return (
           <div
             key={program.id}
+            role="button"
+            tabIndex={0}
             className={[
               'absolute top-1.5 bottom-1.5 rounded-[10px] px-3 py-1.5 border cursor-pointer overflow-hidden transition-colors',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               isNow
-                ? 'bg-primary/90 text-primary-foreground border-white/25 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_4px_12px_rgba(0,0,0,0.25)]'
+                ? 'bg-primary/90 text-primary-foreground border-white/25 shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
                 : 'bg-surface-container-lowest text-foreground border-outline-variant hover:bg-surface-container-high'
             ].join(' ')}
             style={{ left, width }}
             title={`${program.title}\n${buildShortDate(program.start_date)} – ${buildShortDate(program.end_date)}${program.description ? '\n' + program.description : ''}`}
+            aria-label={program.title}
             onClick={() => setStream(stream.stream_id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setStream(stream.stream_id)
+              }
+            }}
           >
             {/* Shift text right by however far the cell extends past the viewport's
                 left edge (--epg-scroll-left is set by the grid's scroll handler), so
@@ -462,7 +475,9 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
                     <ContextMenu key={stream.stream_id}>
                       <ContextMenuTrigger asChild>
                         <div
-                          className="border-b border-outline-variant flex items-center gap-3 px-4 cursor-context-menu"
+                          tabIndex={0}
+                          aria-haspopup="menu"
+                          className="border-b border-outline-variant flex items-center gap-3 px-4 cursor-context-menu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                           style={{ height: ROW_HEIGHT }}
                           title={stream.name}
                         >
@@ -547,7 +562,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
                     left: currentOffset,
                     width: 2,
                     background: 'var(--now-line)',
-                    boxShadow: '0 0 12px rgba(255, 69, 58, 0.55)'
+                    boxShadow: '0 0 12px color-mix(in srgb, var(--now-line) 55%, transparent)'
                   }}
                 >
                   <div

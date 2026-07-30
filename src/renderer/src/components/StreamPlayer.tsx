@@ -246,11 +246,13 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
   return (
     <div
       ref={containerRef}
-      className="relative h-full bg-black overflow-hidden outline-none"
+      className="relative h-full bg-black overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       style={{ cursor: controlsVisible ? undefined : 'none' }}
       onPointerMove={wake}
       onKeyDown={onKeyDown}
       tabIndex={0}
+      role="region"
+      aria-label="Video player"
     >
       <video
         ref={attachVideo}
@@ -269,12 +271,20 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
       />
 
       {!error && useProxy && !started && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none">
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none"
+        >
           <p className="text-[14px] text-white/80 animate-pulse">Converting Dolby audio…</p>
         </div>
       )}
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center">
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center"
+        >
           <p className="text-[14px] text-white/80">{error}</p>
         </div>
       )}
@@ -283,7 +293,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
       <button
         onClick={onClose}
         aria-label="Close player"
-        className={`absolute top-3 right-3 z-20 p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
+        className={`absolute top-3 right-3 z-20 p-2.5 md:p-2.5 lg:p-3 xl:p-3 2xl:p-3.5 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
       >
         <X className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
       </button>
