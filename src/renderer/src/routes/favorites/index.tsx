@@ -43,7 +43,7 @@ const RouteComponent = (): React.JSX.Element => {
   return (
     <div className="h-full flex flex-col">
       <BreadCrumbs
-        crumbs={[{ label: 'Home', to: '/' }, { label: 'Favorites' }]}
+        crumbs={[{ label: 'Home', to: '/' }, { label: 'Favorites' }, { label: 'Channels' }]}
         actions={streams.length > 0 ? <EpgOptions /> : undefined}
       />
 
@@ -58,7 +58,7 @@ const RouteComponent = (): React.JSX.Element => {
   )
 }
 
-export const Route = createFileRoute('/favorites')({
+export const Route = createFileRoute('/favorites/')({
   component: RouteComponent,
   // No staleTime here (unlike the category routes): the loader must re-run on
   // every navigation so favorites toggled since the last visit show up.

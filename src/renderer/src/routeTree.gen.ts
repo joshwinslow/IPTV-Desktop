@@ -10,10 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as FavoritesRouteImport } from './routes/favorites'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as FavoritesIndexRouteImport } from './routes/favorites/index'
 import { Route as CategoriesIndexRouteImport } from './routes/categories/index'
 import { Route as ListsListIdRouteImport } from './routes/lists/$listId'
+import { Route as FavoritesCategoriesRouteImport } from './routes/favorites/categories'
 import { Route as CategoriesCategoryIdRouteImport } from './routes/categories/$categoryId'
 
 const SettingsRoute = SettingsRouteImport.update({
@@ -21,14 +22,14 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
-const FavoritesRoute = FavoritesRouteImport.update({
-  id: '/favorites',
-  path: '/favorites',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FavoritesIndexRoute = FavoritesIndexRouteImport.update({
+  id: '/favorites/',
+  path: '/favorites/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CategoriesIndexRoute = CategoriesIndexRouteImport.update({
@@ -41,6 +42,11 @@ const ListsListIdRoute = ListsListIdRouteImport.update({
   path: '/lists/$listId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FavoritesCategoriesRoute = FavoritesCategoriesRouteImport.update({
+  id: '/favorites/categories',
+  path: '/favorites/categories',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CategoriesCategoryIdRoute = CategoriesCategoryIdRouteImport.update({
   id: '/categories/$categoryId',
   path: '/categories/$categoryId',
@@ -49,63 +55,70 @@ const CategoriesCategoryIdRoute = CategoriesCategoryIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/favorites': typeof FavoritesRoute
   '/settings': typeof SettingsRoute
   '/categories/$categoryId': typeof CategoriesCategoryIdRoute
+  '/favorites/categories': typeof FavoritesCategoriesRoute
   '/lists/$listId': typeof ListsListIdRoute
   '/categories/': typeof CategoriesIndexRoute
+  '/favorites/': typeof FavoritesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/favorites': typeof FavoritesRoute
   '/settings': typeof SettingsRoute
   '/categories/$categoryId': typeof CategoriesCategoryIdRoute
+  '/favorites/categories': typeof FavoritesCategoriesRoute
   '/lists/$listId': typeof ListsListIdRoute
   '/categories': typeof CategoriesIndexRoute
+  '/favorites': typeof FavoritesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/favorites': typeof FavoritesRoute
   '/settings': typeof SettingsRoute
   '/categories/$categoryId': typeof CategoriesCategoryIdRoute
+  '/favorites/categories': typeof FavoritesCategoriesRoute
   '/lists/$listId': typeof ListsListIdRoute
   '/categories/': typeof CategoriesIndexRoute
+  '/favorites/': typeof FavoritesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/favorites'
     | '/settings'
     | '/categories/$categoryId'
+    | '/favorites/categories'
     | '/lists/$listId'
     | '/categories/'
+    | '/favorites/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/favorites'
     | '/settings'
     | '/categories/$categoryId'
+    | '/favorites/categories'
     | '/lists/$listId'
     | '/categories'
+    | '/favorites'
   id:
     | '__root__'
     | '/'
-    | '/favorites'
     | '/settings'
     | '/categories/$categoryId'
+    | '/favorites/categories'
     | '/lists/$listId'
     | '/categories/'
+    | '/favorites/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  FavoritesRoute: typeof FavoritesRoute
   SettingsRoute: typeof SettingsRoute
   CategoriesCategoryIdRoute: typeof CategoriesCategoryIdRoute
+  FavoritesCategoriesRoute: typeof FavoritesCategoriesRoute
   ListsListIdRoute: typeof ListsListIdRoute
   CategoriesIndexRoute: typeof CategoriesIndexRoute
+  FavoritesIndexRoute: typeof FavoritesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -117,18 +130,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/favorites': {
-      id: '/favorites'
-      path: '/favorites'
-      fullPath: '/favorites'
-      preLoaderRoute: typeof FavoritesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/': {
       id: '/'
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/favorites/': {
+      id: '/favorites/'
+      path: '/favorites'
+      fullPath: '/favorites/'
+      preLoaderRoute: typeof FavoritesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/categories/': {
@@ -145,6 +158,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ListsListIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/favorites/categories': {
+      id: '/favorites/categories'
+      path: '/favorites/categories'
+      fullPath: '/favorites/categories'
+      preLoaderRoute: typeof FavoritesCategoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/categories/$categoryId': {
       id: '/categories/$categoryId'
       path: '/categories/$categoryId'
@@ -157,11 +177,12 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  FavoritesRoute: FavoritesRoute,
   SettingsRoute: SettingsRoute,
   CategoriesCategoryIdRoute: CategoriesCategoryIdRoute,
+  FavoritesCategoriesRoute: FavoritesCategoriesRoute,
   ListsListIdRoute: ListsListIdRoute,
   CategoriesIndexRoute: CategoriesIndexRoute,
+  FavoritesIndexRoute: FavoritesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

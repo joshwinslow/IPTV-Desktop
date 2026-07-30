@@ -51,17 +51,25 @@ const mainNavItems: NavItem[] = [
     label: 'Home',
     path: '/',
     icon: <Home className={iconClass} />
-  },
-  {
-    label: 'Favorites',
-    path: '/favorites',
-    icon: <Star className={iconClass} />
-  },
+  }
+]
+
+const secondaryNavItems: NavItem[] = [
   {
     label: 'Categories',
     path: '/categories',
     icon: <Tv className={iconClass} />
   }
+]
+
+interface FavoritesSubItem {
+  label: string
+  path: string
+}
+
+const favoritesSubItems: FavoritesSubItem[] = [
+  { label: 'Channels', path: '/favorites' },
+  { label: 'Categories', path: '/favorites/categories' }
 ]
 
 // Shared by the nav links and the Channel Lists section header so the
@@ -96,6 +104,10 @@ export default function AppSidebar({
   // List being renamed; the rename dialog is open while set.
   const [renaming, setRenaming] = useState<ChannelList | null>(null)
 
+  const [favoritesOpen, setFavoritesOpen] = useState(true)
+  const [favoritesMenuOpen, setFavoritesMenuOpen] = useState(false)
+  const [favoritesTooltipOpen, setFavoritesTooltipOpen] = useState(false)
+
   const navigate = (path: string): void => {
     void router.navigate({ to: path })
   }
@@ -120,6 +132,7 @@ export default function AppSidebar({
   }
 
   const anyListActive = location.pathname.startsWith('/lists/')
+  const anyFavoritesActive = location.pathname.startsWith('/favorites')
 
   return (
     <div className="flex flex-col h-full py-3 md:py-3.5 lg:py-4 xl:py-4 2xl:py-4">
@@ -154,6 +167,91 @@ export default function AppSidebar({
       {/* Main nav */}
       <nav className="flex-1 min-h-0 flex flex-col gap-0.5 px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 overflow-y-auto">
         {mainNavItems.map((item) => (
+          <NavLink
+            key={item.path}
+            item={item}
+            active={isActive(item.path)}
+            collapsed={collapsed}
+            onClick={() => !item.disabled && navigate(item.path)}
+          />
+        ))}
+
+        {/* Favorites — collapsible section (Channels / Categories) when
+            expanded, flyout menu from the rail icon when collapsed. Mirrors
+            the Channel Lists section below, but with a fixed pair of
+            sub-items instead of a dynamic list. */}
+        {collapsed ? (
+          <DropdownMenu
+            open={favoritesMenuOpen}
+            onOpenChange={(open) => {
+              setFavoritesMenuOpen(open)
+              setFavoritesTooltipOpen(false)
+            }}
+          >
+            <Tooltip
+              open={favoritesTooltipOpen && !favoritesMenuOpen}
+              onOpenChange={setFavoritesTooltipOpen}
+            >
+              <DropdownMenuTrigger asChild>
+                <TooltipTrigger asChild>
+                  <button
+                    aria-label="Favorites"
+                    className={cn(railRowClass, anyFavoritesActive ? activeRowClass : idleRowClass)}
+                  >
+                    <Star className={iconClass} />
+                  </button>
+                </TooltipTrigger>
+              </DropdownMenuTrigger>
+              <TooltipContent side="right">Favorites</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent
+              side="right"
+              align="start"
+              onCloseAutoFocus={(event) => event.preventDefault()}
+            >
+              <DropdownMenuLabel>Favorites</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {favoritesSubItems.map((item) => (
+                <DropdownMenuItem key={item.path} onClick={() => navigate(item.path)}>
+                  <span className="truncate">{item.label}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <>
+            <button
+              onClick={() => setFavoritesOpen((open) => !open)}
+              aria-expanded={favoritesOpen}
+              className={cn(rowClass, idleRowClass)}
+            >
+              <Star className={iconClass} />
+              <span className="flex-1">Favorites</span>
+              <ChevronDown
+                className={cn('size-4 transition-transform', !favoritesOpen && '-rotate-90')}
+              />
+            </button>
+            {favoritesOpen &&
+              favoritesSubItems.map((item) => {
+                const active = location.pathname === item.path
+                return (
+                  <button
+                    key={item.path}
+                    onClick={() => navigate(item.path)}
+                    className={cn(
+                      rowClass,
+                      'pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12',
+                      active ? activeRowClass : idleRowClass
+                    )}
+                  >
+                    <span className="flex-1 truncate">{item.label}</span>
+                  </button>
+                )
+              })}
+          </>
+        )}
+
+        {secondaryNavItems.map((item) => (
           <NavLink
             key={item.path}
             item={item}

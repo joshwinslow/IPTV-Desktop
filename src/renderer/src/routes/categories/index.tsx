@@ -1,98 +1,42 @@
 import { getAllCategories, NoCredentialsError, type Category } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import CategoryCard from '@renderer/components/CategoryCard'
 import FilterInput from '@renderer/components/FilterInput'
 import NoCredentials from '@renderer/components/NoCredentials'
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import SortDropdown, { type SortOption } from '@renderer/components/SortDropdown'
+import { useFavoriteCategoryIds } from '@renderer/lib/categoryFavorites'
 import {
-  Tv,
-  Trophy,
-  Newspaper,
-  Film,
-  Baby,
-  Globe,
-  Music,
-  Heart,
-  Cpu,
-  Gamepad2,
-  Utensils,
-  Plane,
-  BookOpen,
-  FlaskConical,
-  type LucideIcon
-} from 'lucide-react'
+  setCategorySortMode,
+  sortCategories,
+  useCategorySortMode,
+  type CategorySortMode
+} from '@renderer/lib/categorySort'
+import { createFileRoute } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
 
-// ─── Icon + gradient map ─────────────────────────────────────────────────────
+// ─── Sort menu ────────────────────────────────────────────────────────────
+// Mirrors EpgOptions' sort dropdown (guideSort.ts), but categories have no
+// channel-number equivalent, so the default/first option is alphabetical
+// rather than "number".
 
-interface CategoryStyle {
-  icon: LucideIcon
-  gradient: string
-}
-
-const KEYWORD_MAP: Array<[RegExp, CategoryStyle]> = [
-  [/sport/i, { icon: Trophy, gradient: 'from-blue-600 to-blue-800' }],
-  [/news/i, { icon: Newspaper, gradient: 'from-red-600 to-red-800' }],
-  [/movie|film|cinema/i, { icon: Film, gradient: 'from-amber-600 to-amber-800' }],
-  [/kid|child|cartoon/i, { icon: Baby, gradient: 'from-orange-500 to-orange-700' }],
-  [/doc|nature|wild/i, { icon: Globe, gradient: 'from-emerald-600 to-emerald-800' }],
-  [/music|musi/i, { icon: Music, gradient: 'from-purple-600 to-purple-800' }],
-  [/life|style|food|cook/i, { icon: Heart, gradient: 'from-rose-500 to-rose-700' }],
-  [/tech|sci/i, { icon: Cpu, gradient: 'from-cyan-600 to-cyan-800' }],
-  [/game|gaming/i, { icon: Gamepad2, gradient: 'from-violet-600 to-violet-800' }],
-  [/food|cook|kitchen/i, { icon: Utensils, gradient: 'from-yellow-600 to-yellow-800' }],
-  [/travel|tour/i, { icon: Plane, gradient: 'from-sky-600 to-sky-800' }],
-  [/learn|edu|school/i, { icon: BookOpen, gradient: 'from-indigo-600 to-indigo-800' }],
-  [/science|lab/i, { icon: FlaskConical, gradient: 'from-teal-600 to-teal-800' }]
+const SORT_OPTIONS: SortOption<CategorySortMode>[] = [
+  { value: 'alphabetical', label: 'A–Z' },
+  { value: 'favorites', label: 'Favorites First' }
 ]
 
-const FALLBACK_GRADIENTS = [
-  'from-blue-600 to-blue-800',
-  'from-slate-600 to-slate-800',
-  'from-zinc-600 to-zinc-800',
-  'from-stone-600 to-stone-800',
-  'from-neutral-600 to-neutral-800',
-  'from-gray-600 to-gray-800'
-]
-
-function getCategoryStyle(name: string, index: number): CategoryStyle {
-  for (const [pattern, style] of KEYWORD_MAP) {
-    if (pattern.test(name)) return style
-  }
-  return {
-    icon: Tv,
-    gradient: FALLBACK_GRADIENTS[index % FALLBACK_GRADIENTS.length]
-  }
-}
-
-// ─── Category card ────────────────────────────────────────────────────────────
-
-function CategoryCard({
-  category,
-  index
-}: {
-  category: Category
-  index: number
-}): React.JSX.Element {
-  const { icon: Icon, gradient } = useMemo(
-    () => getCategoryStyle(category.category_name, index),
-    [category.category_name, index]
-  )
+function CategorySortMenu(): React.JSX.Element {
+  const sortMode = useCategorySortMode()
 
   return (
-    <Link
-      to="/categories/$categoryId"
-      params={{ categoryId: category.category_id }}
-      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
-    >
-      <div
-        className={`size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-gradient-to-br ${gradient} flex items-center justify-center flex-shrink-0`}
-      >
-        <Icon className="size-4 md:size-[18px] lg:size-[18px] xl:size-5 2xl:size-5 text-white" />
-      </div>
-      <span className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] font-semibold text-foreground line-clamp-2 leading-tight">
-        {category.category_name}
-      </span>
-    </Link>
+    <div className="flex items-center px-1 py-1 rounded-full glass-panel">
+      <SortDropdown
+        ariaLabel="Sort categories"
+        menuLabel="Sort categories by"
+        value={sortMode}
+        options={SORT_OPTIONS}
+        onChange={setCategorySortMode}
+      />
+    </div>
   )
 }
 
@@ -103,6 +47,8 @@ type LoaderResult = { categories: Category[] } | { noCredentials: true }
 const RouteComponent = (): React.JSX.Element => {
   const data = Route.useLoaderData()
   const [query, setQuery] = useState('')
+  const favoriteCategoryIds = useFavoriteCategoryIds()
+  const sortMode = useCategorySortMode()
 
   const categories = useMemo(() => ('noCredentials' in data ? [] : data.categories), [data])
 
@@ -112,13 +58,23 @@ const RouteComponent = (): React.JSX.Element => {
     return categories.filter((cat) => cat.category_name.toLowerCase().includes(trimmed))
   }, [categories, query])
 
+  const sortedCategories = useMemo(
+    () => sortCategories(filteredCategories, sortMode, favoriteCategoryIds),
+    [filteredCategories, sortMode, favoriteCategoryIds]
+  )
+
   if ('noCredentials' in data) return <NoCredentials />
 
   return (
     <div>
       <BreadCrumbs
         crumbs={[{ label: 'Home', to: '/' }, { label: 'Categories' }]}
-        actions={<FilterInput value={query} onChange={setQuery} placeholder="Search" />}
+        actions={
+          <div className="flex items-center gap-2">
+            <FilterInput value={query} onChange={setQuery} placeholder="Search" />
+            <CategorySortMenu />
+          </div>
+        }
       />
 
       <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
@@ -131,14 +87,18 @@ const RouteComponent = (): React.JSX.Element => {
           </p>
         </div>
 
-        {filteredCategories.length === 0 ? (
+        {sortedCategories.length === 0 ? (
           <p className="text-[13px] md:text-[14px] text-on-surface-variant">
             No categories match “{query.trim()}”.
           </p>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
-            {filteredCategories.map((cat, i) => (
-              <CategoryCard key={cat.category_id} category={cat} index={i} />
+            {sortedCategories.map((cat) => (
+              <CategoryCard
+                key={cat.category_id}
+                category={cat}
+                favorited={favoriteCategoryIds.has(cat.category_id)}
+              />
             ))}
           </div>
         )}

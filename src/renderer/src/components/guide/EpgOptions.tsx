@@ -1,20 +1,19 @@
-import { ArrowUpDown, Clock } from 'lucide-react'
+import { Clock } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger
-} from '@renderer/components/ui/dropdown-menu'
+import SortDropdown, {
+  glassPillIconButtonClass,
+  type SortOption
+} from '@renderer/components/SortDropdown'
 import { setGuideSortMode, useGuideSortMode, type GuideSortMode } from '@renderer/lib/guideSort'
 import { jumpToNow } from '@renderer/lib/guideJumpToNow'
 import { setGuideFilterText, useGuideFilterText } from '@renderer/lib/guideFilter'
 import FilterInput from '@renderer/components/FilterInput'
 
-const iconButtonClass =
-  'flex items-center justify-center w-7 h-7 rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors'
+const SORT_OPTIONS: SortOption<GuideSortMode>[] = [
+  { value: 'number', label: 'Channel Number' },
+  { value: 'alphabetical', label: 'A–Z' },
+  { value: 'favorites', label: 'Favorites First' }
+]
 
 // Floating glass pill for the guide's two viewing controls (sort + jump to
 // now), plus a filter box that narrows the guide below to channels whose
@@ -31,31 +30,24 @@ export default function EpgOptions(): React.JSX.Element {
       <FilterInput value={filterText} onChange={setGuideFilterText} placeholder="Search" />
 
       <div className="flex items-center gap-0.5 px-1 py-1 rounded-full glass-panel">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button aria-label="Sort channels" className={iconButtonClass}>
-              <ArrowUpDown size={14} />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuLabel>Sort channels by</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={sortMode}
-              onValueChange={(value) => setGuideSortMode(value as GuideSortMode)}
-            >
-              <DropdownMenuRadioItem value="number">Channel Number</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="alphabetical">A–Z</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="favorites">Favorites First</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <SortDropdown
+          ariaLabel="Sort channels"
+          menuLabel="Sort channels by"
+          value={sortMode}
+          options={SORT_OPTIONS}
+          onChange={setGuideSortMode}
+        />
 
         <div className="w-px h-4 bg-outline-variant/60" />
 
         <Tooltip>
           <TooltipTrigger asChild>
-            <button onClick={jumpToNow} aria-label="Jump to Now" className={iconButtonClass}>
-              <Clock size={16} />
+            <button
+              onClick={jumpToNow}
+              aria-label="Jump to Now"
+              className={glassPillIconButtonClass}
+            >
+              <Clock className="size-4 md:size-4 lg:size-[18px] xl:size-[18px] 2xl:size-[18px]" />
             </button>
           </TooltipTrigger>
           <TooltipContent side="bottom">Jump to Now</TooltipContent>

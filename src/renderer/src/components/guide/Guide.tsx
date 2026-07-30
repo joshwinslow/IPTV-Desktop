@@ -499,10 +499,14 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
                             {stream.name}
                           </span>
                           {favorited && (
-                            <Star
-                              size={14}
-                              className="flex-shrink-0 fill-yellow-400 text-yellow-400"
-                            />
+                            <>
+                              <Star
+                                size={14}
+                                aria-hidden="true"
+                                className="flex-shrink-0 fill-yellow-400 text-yellow-400"
+                              />
+                              <span className="sr-only">Favorited</span>
+                            </>
                           )}
                         </div>
                       </ContextMenuTrigger>
