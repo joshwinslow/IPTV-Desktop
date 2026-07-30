@@ -1,11 +1,27 @@
 import { createServer, type Server } from 'http'
 import type { AddressInfo } from 'net'
-import { spawn, type ChildProcess } from 'child_process'
+import { spawn, execFileSync, type ChildProcess } from 'child_process'
 import ffmpegStatic from 'ffmpeg-static'
 
 // ffmpeg-static resolves inside app.asar when packaged, but binaries can only
 // run from the unpacked copy (see asarUnpack in electron-builder.yml)
-const ffmpegPath = (ffmpegStatic as string).replace('app.asar', 'app.asar.unpacked')
+const bundledFfmpegPath = (ffmpegStatic as string).replace('app.asar', 'app.asar.unpacked')
+
+// On Linux, ffmpeg-static's statically-linked binary can segfault during
+// hostname resolution (glibc/NSS ABI mismatch) on distros with a newer glibc
+// than the binary was built against. A dynamically-linked system ffmpeg
+// doesn't have that problem, so prefer it when available.
+function resolveFfmpegPath(): string {
+  if (process.platform !== 'linux') return bundledFfmpegPath
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' })
+    return 'ffmpeg'
+  } catch {
+    return bundledFfmpegPath
+  }
+}
+
+const ffmpegPath = resolveFfmpegPath()
 
 let server: Server | null = null
 const children = new Set<ChildProcess>()
@@ -136,6 +152,12 @@ export async function startAudioProxy(): Promise<number> {
     child.stderr.on('data', (chunk: Buffer) => {
       console.error(`[audio-proxy] ffmpeg: ${chunk.toString().trim()}`)
     })
+    child.on('error', (err) => {
+      console.error(`[audio-proxy] ffmpeg spawn error: ${err.message}`)
+      children.delete(child)
+      if (!res.headersSent) res.writeHead(502)
+      if (!res.writableEnded) res.end()
+    })
 
     res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' })
     child.stdout.pipe(res)
@@ -147,7 +169,7 @@ export async function startAudioProxy(): Promise<number> {
     req.on('close', stop)
     child.on('close', () => {
       children.delete(child)
-      res.end()
+      if (!res.writableEnded) res.end()
     })
   })
 
