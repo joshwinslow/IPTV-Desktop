@@ -95,6 +95,29 @@ export default function PlayerGuideSplit({
     window.addEventListener('pointercancel', onUp)
   }, [])
 
+  // Keyboard equivalent of the drag gesture above (WAI-ARIA separator
+  // pattern) — Up grows the guide, Down shrinks it and collapses past the
+  // same threshold the pointer drag uses.
+  const RESIZE_STEP = 0.02
+  const onSeparatorKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setCollapsed(false)
+      setGuideFrac((frac) => Math.min(GUIDE_MAX, frac + RESIZE_STEP))
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setGuideFrac((frac) => {
+        const next = frac - RESIZE_STEP
+        if (next < COLLAPSE_THRESHOLD) {
+          setCollapsed(true)
+          return frac
+        }
+        setCollapsed(false)
+        return Math.max(GUIDE_MIN, next)
+      })
+    }
+  }, [])
+
   // `<Guide>` renders a large, unvirtualized DOM tree, so it stays mounted
   // continuously here — only its wrapping container's class/style change
   // between the three layouts (full-height, resizable split, collapsed).
@@ -126,10 +149,15 @@ export default function PlayerGuideSplit({
 
           <div
             onPointerDown={startDrag}
+            onKeyDown={onSeparatorKeyDown}
             role="separator"
             aria-orientation="horizontal"
             aria-label="Resize guide"
-            className="flex-shrink-0 h-2 flex items-center justify-center cursor-row-resize select-none touch-none bg-surface-container-high hover:bg-surface-container-highest transition-colors"
+            aria-valuenow={collapsed ? 0 : Math.round(guideFrac * 100)}
+            aria-valuemin={Math.round(GUIDE_MIN * 100)}
+            aria-valuemax={Math.round(GUIDE_MAX * 100)}
+            tabIndex={0}
+            className="flex-shrink-0 h-2 flex items-center justify-center cursor-row-resize select-none touch-none bg-surface-container-high hover:bg-surface-container-highest transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <div className="w-10 h-1 rounded-full bg-on-surface-variant/40" />
           </div>

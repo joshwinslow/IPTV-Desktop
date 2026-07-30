@@ -377,8 +377,10 @@ export default function PlayerControls({
             // zero-width range input still overflows the box and hit-tests
             // several px to the right, so hovering near the PiP button would
             // open the slider, pull the thumb out from under the cursor, and
-            // flicker in a collapse/expand loop
-            className="w-0 opacity-0 pointer-events-none group-hover/vol:w-20 md:group-hover/vol:w-[88px] lg:group-hover/vol:w-24 xl:group-hover/vol:w-[104px] 2xl:group-hover/vol:w-28 group-hover/vol:opacity-100 group-hover/vol:pointer-events-auto transition-all duration-200 accent-primary cursor-pointer"
+            // flicker in a collapse/expand loop. Keyboard focus reveals it
+            // too (group-focus-within), same pattern as ui/sidebar.tsx, so
+            // tabbing to it doesn't land on an invisible control.
+            className="w-0 opacity-0 pointer-events-none group-hover/vol:w-20 md:group-hover/vol:w-[88px] lg:group-hover/vol:w-24 xl:group-hover/vol:w-[104px] 2xl:group-hover/vol:w-28 group-hover/vol:opacity-100 group-hover/vol:pointer-events-auto group-focus-within/vol:w-20 md:group-focus-within/vol:w-[88px] lg:group-focus-within/vol:w-24 xl:group-focus-within/vol:w-[104px] 2xl:group-focus-within/vol:w-28 group-focus-within/vol:opacity-100 group-focus-within/vol:pointer-events-auto transition-all duration-200 accent-primary cursor-pointer"
           />
         </div>
 
