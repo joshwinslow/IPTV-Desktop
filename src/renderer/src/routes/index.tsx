@@ -1,9 +1,18 @@
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import CategoryCard from '@renderer/components/CategoryCard'
+import ChannelListCard from '@renderer/components/ChannelListCard'
+import ChannelListNameDialog from '@renderer/components/ChannelListNameDialog'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
+import { useState } from 'react'
 import { useFavoriteStreams, type FavoriteStream } from '@renderer/lib/favorites'
 import { useFavoriteCategories } from '@renderer/lib/categoryFavorites'
+import {
+  deleteChannelList,
+  renameChannelList,
+  useChannelLists,
+  type ChannelList
+} from '@renderer/lib/channelLists'
 
 export const Route = createFileRoute('/')({
   component: HomePage
@@ -64,6 +73,13 @@ function FavoriteCard({ favorite }: { favorite: FavoriteStream }): React.JSX.Ele
 function HomePage(): React.JSX.Element {
   const favoriteStreams = useFavoriteStreams()
   const favoriteCategories = useFavoriteCategories()
+  const channelLists = useChannelLists()
+  // List being renamed; the rename dialog is open while set.
+  const [renaming, setRenaming] = useState<ChannelList | null>(null)
+
+  const handleDelete = (list: ChannelList): void => {
+    deleteChannelList(list.id)
+  }
 
   return (
     <div>
@@ -82,7 +98,7 @@ function HomePage(): React.JSX.Element {
           </div>
         </div>
 
-        <div>
+        <div className="mb-8">
           <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
             Categories
           </h2>
@@ -100,7 +116,42 @@ function HomePage(): React.JSX.Element {
             ))}
           </div>
         </div>
+
+        <div>
+          <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
+            Channel Lists
+          </h2>
+          {channelLists.length === 0 ? (
+            <p className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-muted-foreground">
+              Right-click a channel in the guide and choose “Add to Channel List” to create one.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+              {channelLists.map((list) => (
+                <ChannelListCard
+                  key={list.id}
+                  list={list}
+                  onRename={setRenaming}
+                  onDelete={handleDelete}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
+
+      <ChannelListNameDialog
+        open={renaming !== null}
+        onOpenChange={(open) => {
+          if (!open) setRenaming(null)
+        }}
+        title="Rename Channel List"
+        submitLabel="Save"
+        initialName={renaming?.name ?? ''}
+        onSubmit={(name) => {
+          if (renaming) renameChannelList(renaming.id, name)
+        }}
+      />
     </div>
   )
 }
