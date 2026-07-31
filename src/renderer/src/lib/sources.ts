@@ -233,6 +233,13 @@ export async function updateSource(id: string, input: SourceInput): Promise<void
   mutationHandlers.forEach((fn) => fn(id))
 }
 
+// Purges a source's favorites, favorite categories, and channel lists
+// without deleting the source itself - same registry as deleteSource, just
+// without removing the source or dropping the API client's in-memory caches.
+export function clearSourceData(id: string): void {
+  deleteHandlers.forEach((fn) => fn(id))
+}
+
 export async function deleteSource(id: string): Promise<void> {
   const next = sources.filter((s) => s.id !== id)
   await persistSources(next)

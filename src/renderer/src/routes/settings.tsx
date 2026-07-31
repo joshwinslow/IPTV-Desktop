@@ -2,6 +2,7 @@ import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
+  Eraser,
   Monitor,
   MonitorPlay,
   Moon,
@@ -28,6 +29,7 @@ import type { SourceFormValues } from '@renderer/components/SourceForm'
 import { getLiveBufferSeconds, setLiveBufferSeconds } from '@renderer/lib/playerSettings'
 import {
   addSource,
+  clearSourceData,
   deleteSource,
   sourceDisplayName,
   updateSource,
@@ -72,6 +74,7 @@ function SettingsPage(): React.JSX.Element {
   const [deleteTarget, setDeleteTarget] = useState<XtreamSource | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [clearTarget, setClearTarget] = useState<XtreamSource | null>(null)
 
   const handleEditorSubmit = async (values: SourceFormValues): Promise<void> => {
     if (!editorState) return
@@ -83,6 +86,12 @@ function SettingsPage(): React.JSX.Element {
       // cached the old ones, so drop them.
       if (editorState.source.id === activeSource?.id) router.invalidate()
     }
+  }
+
+  const confirmClear = (): void => {
+    if (!clearTarget) return
+    clearSourceData(clearTarget.id)
+    setClearTarget(null)
   }
 
   const confirmDelete = async (): Promise<void> => {
@@ -157,6 +166,13 @@ function SettingsPage(): React.JSX.Element {
                       className="p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-foreground transition-colors"
                     >
                       <Pencil className="size-3.5 md:size-4 lg:size-4 xl:size-4 2xl:size-4" />
+                    </button>
+                    <button
+                      onClick={() => setClearTarget(source)}
+                      aria-label={`Clear cache for ${sourceDisplayName(source)}`}
+                      className="p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-destructive transition-colors"
+                    >
+                      <Eraser className="size-3.5 md:size-4 lg:size-4 xl:size-4 2xl:size-4" />
                     </button>
                     <button
                       onClick={() => {
@@ -305,6 +321,33 @@ function SettingsPage(): React.JSX.Element {
         }
         onSubmit={handleEditorSubmit}
       />
+
+      <Dialog
+        open={clearTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setClearTarget(null)
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
+              Clear cache for {clearTarget ? sourceDisplayName(clearTarget) : 'source'}?
+            </DialogTitle>
+            <DialogDescription>
+              This clears its favorites, favorite categories, and channel lists. The source
+              itself stays configured. This can&apos;t be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setClearTarget(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={confirmClear}>
+              Clear cache
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={deleteTarget !== null}

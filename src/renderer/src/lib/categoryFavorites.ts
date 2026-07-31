@@ -94,4 +94,12 @@ onActiveSourceChange(() => {
 
 registerSourceDeleteHandler((sourceId) => {
   localStorage.removeItem(storageKey(sourceId))
+  // If the cleared/deleted source is the active one, reload the now-empty
+  // cache and notify so useSyncExternalStore consumers re-render immediately
+  // instead of showing stale data until next reload.
+  if (sourceId === getActiveSourceId()) {
+    cache = load()
+    idCache = new Set(cache.map((f) => f.categoryId))
+    notify()
+  }
 })
