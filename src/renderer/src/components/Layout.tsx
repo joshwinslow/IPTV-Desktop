@@ -1,6 +1,8 @@
 import { Outlet } from '@tanstack/react-router'
 import { useState } from 'react'
 import AppSidebar from './AppSidebar'
+import FirstRunSetup from './FirstRunSetup'
+import { useSources, useSourcesReady } from '@renderer/lib/sources'
 
 const SIDEBAR_WIDTH = 260
 // Collapsed icon rail — wide enough for the centered icon buttons.
@@ -23,6 +25,8 @@ const hasCustomTitlebar = platform === 'darwin' || platform === 'win32'
 const drag = { WebkitAppRegion: 'drag' } as React.CSSProperties
 
 export default function Layout(): React.JSX.Element {
+  const sourcesReady = useSourcesReady()
+  const sources = useSources()
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true'
   )
@@ -45,27 +49,37 @@ export default function Layout(): React.JSX.Element {
         />
       )}
 
-      <div className="flex flex-1 min-h-0 overflow-hidden gap-3">
-        {/* Sidebar — floating glass panel inset from every edge, collapsing
-            to an icon rail. Pages carry their own padding, so the gap-3 above
-            is the only structural spacing between it and the content. */}
-        <aside
-          className="flex-shrink-0 my-3 ml-3 glass-panel rounded-2xl overflow-hidden transition-[width] duration-300"
-          style={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH }}
-        >
-          {/* Inner wrapper jumps straight to the target width while the aside
-              animates and clips it — otherwise labels wrap in the mid-animation
-              widths and force a transient vertical scrollbar. */}
-          <div className="h-full" style={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH }}>
-            <AppSidebar collapsed={collapsed} onToggle={toggleSidebar} />
-          </div>
-        </aside>
+      {/* Until sources finish loading over IPC, show nothing but the ambient
+          backdrop — otherwise a fresh source list flashes FirstRunSetup on
+          every launch before the real list arrives. */}
+      {sourcesReady && sources.length === 0 ? (
+        <FirstRunSetup />
+      ) : sourcesReady ? (
+        <div className="flex flex-1 min-h-0 overflow-hidden gap-3">
+          {/* Sidebar — floating glass panel inset from every edge, collapsing
+              to an icon rail. Pages carry their own padding, so the gap-3 above
+              is the only structural spacing between it and the content. */}
+          <aside
+            className="flex-shrink-0 my-3 ml-3 glass-panel rounded-2xl overflow-hidden transition-[width] duration-300"
+            style={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH }}
+          >
+            {/* Inner wrapper jumps straight to the target width while the aside
+                animates and clips it — otherwise labels wrap in the mid-animation
+                widths and force a transient vertical scrollbar. */}
+            <div
+              className="h-full"
+              style={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH }}
+            >
+              <AppSidebar collapsed={collapsed} onToggle={toggleSidebar} />
+            </div>
+          </aside>
 
-        {/* Page content */}
-        <main className="flex-1 min-h-0 min-w-0 overflow-auto">
-          <Outlet />
-        </main>
-      </div>
+          {/* Page content */}
+          <main className="flex-1 min-h-0 min-w-0 overflow-auto">
+            <Outlet />
+          </main>
+        </div>
+      ) : null}
     </div>
   )
 }

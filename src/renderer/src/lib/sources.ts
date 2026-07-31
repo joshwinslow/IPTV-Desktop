@@ -60,6 +60,26 @@ export function sourceDisplayName(source: XtreamSource): string {
   }
 }
 
+// ── Ready flag ──────────────────────────────────────────────────────────
+// False until boot() resolves. Layout gates the first-run setup screen on
+// this so a fresh launch doesn't flash "no sources" while the IPC read for
+// the real list is still in flight.
+let sourcesReady = false
+const readyListeners = new Set<() => void>()
+
+function subscribeReady(onStoreChange: () => void): () => void {
+  readyListeners.add(onStoreChange)
+  return () => readyListeners.delete(onStoreChange)
+}
+
+function getReadySnapshot(): boolean {
+  return sourcesReady
+}
+
+export function useSourcesReady(): boolean {
+  return useSyncExternalStore(subscribeReady, getReadySnapshot)
+}
+
 // ── Sources list ────────────────────────────────────────────────────────
 let sources: XtreamSource[] = []
 const sourceListListeners = new Set<() => void>()
@@ -278,6 +298,9 @@ async function boot(): Promise<void> {
   if (!activeSourceId || !loaded.some((s) => s.id === activeSourceId)) {
     applyActiveSourceId(loaded[0]?.id ?? null)
   }
+
+  sourcesReady = true
+  readyListeners.forEach((listener) => listener())
 }
 
 void ensureSourcesLoaded()

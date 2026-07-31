@@ -29,6 +29,68 @@ function buildApiUrl(source: XtreamSource, action: string, extra?: Record<string
   return url.toString()
 }
 
+export type ConnectionTestErrorReason = 'unreachable' | 'auth' | 'invalid'
+
+export class ConnectionTestError extends Error {
+  reason: ConnectionTestErrorReason
+  constructor(reason: ConnectionTestErrorReason, message: string) {
+    super(message)
+    this.name = 'ConnectionTestError'
+    this.reason = reason
+  }
+}
+
+const CONNECTION_TEST_TIMEOUT_MS = 10_000
+
+// Validates candidate credentials with a single player_api auth call before a
+// source is saved (first-run setup and the Settings add/edit dialog both use
+// this). The panel 503s past ~12-25 concurrent requests, but one call here is
+// well under that and catches a bad URL or bad credentials before they're
+// ever stored.
+export async function testSourceConnection(input: {
+  baseUrl: string
+  username: string
+  password: string
+}): Promise<void> {
+  const baseUrl = input.baseUrl.trim().replace(/\/+$/, '')
+  let url: URL
+  try {
+    url = new URL(`${baseUrl}/player_api.php`)
+  } catch {
+    throw new ConnectionTestError('invalid', "That URL doesn't look like an Xtream server")
+  }
+  url.searchParams.set('username', input.username.trim())
+  url.searchParams.set('password', input.password.trim())
+
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), CONNECTION_TEST_TIMEOUT_MS)
+
+  let response: Response
+  try {
+    response = await fetch(url.toString(), { method: 'GET', signal: controller.signal })
+  } catch {
+    throw new ConnectionTestError('unreachable', "Couldn't reach the server")
+  } finally {
+    clearTimeout(timeout)
+  }
+
+  if (!response.ok) {
+    throw new ConnectionTestError('unreachable', "Couldn't reach the server")
+  }
+
+  let data: unknown
+  try {
+    data = await response.json()
+  } catch {
+    throw new ConnectionTestError('invalid', "That URL doesn't look like an Xtream server")
+  }
+
+  const auth = (data as { user_info?: { auth?: number } })?.user_info?.auth
+  if (auth !== 1) {
+    throw new ConnectionTestError('auth', 'Sign-in failed — check your username and password')
+  }
+}
+
 export type Category = {
   category_id: string
   category_name: string

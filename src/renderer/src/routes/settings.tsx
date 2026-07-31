@@ -23,7 +23,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import SourceEditorDialog, { type SourceFormValues } from '@renderer/components/SourceEditorDialog'
+import SourceEditorDialog from '@renderer/components/SourceEditorDialog'
+import type { SourceFormValues } from '@renderer/components/SourceForm'
 import { getLiveBufferSeconds, setLiveBufferSeconds } from '@renderer/lib/playerSettings'
 import {
   addSource,
