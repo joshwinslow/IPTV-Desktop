@@ -9,8 +9,10 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
+        // bg-primary (#007AFF/#0A84FF) with white text fails WCAG AA contrast (3.6-4.0:1 vs 4.5:1
+        // required) at this badge's 12px size; this darker blue clears it while staying in-family.
         default:
-          "border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
+          "border-transparent bg-[#0064ff] text-primary-foreground [a&]:hover:bg-[#0064ff]/90",
         secondary:
           "border-transparent bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90",
         destructive:
