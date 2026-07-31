@@ -182,6 +182,37 @@
       sans-serif;
     -webkit-font-smoothing: antialiased;
   }
+
+  /* App-wide scrollbar language: thin, tinted with the same neutral tokens as
+     the rest of the glass system (--outline at rest, --on-surface-variant on
+     hover) instead of an OS-default bar that clashes with dark glass panels.
+     Defining any ::-webkit-scrollbar rule switches Chromium off the
+     auto-hiding overlay scrollbar, so this also keeps a visible scroll
+     affordance on macOS. 10px matches the EPG proxy bars' SCROLLBAR_THICKNESS
+     constant (Guide.tsx) so there's one scrollbar thickness app-wide. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--outline) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--outline);
+    border-radius: 5px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--on-surface-variant);
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }
 
 @layer components {
@@ -224,34 +255,11 @@
   }
 }
 
-/* The EPG grid's native scrollbars are hidden — scrolling is surfaced by the
-   .epg-hscroll / .epg-vscroll proxy bars, which start after the sticky channel
-   column / timeline header. (Always-visible styling also keeps them shown where
-   macOS overlay scrollbars would hide them.) */
+/* The EPG grid's native scrollbar is hidden — scrolling is surfaced instead by
+   the .epg-hscroll / .epg-vscroll proxy bars, which start after the sticky
+   channel column / timeline header and otherwise pick up the app-wide
+   scrollbar styling from the base layer above. */
 .epg-scrollbar::-webkit-scrollbar {
   width: 0;
   height: 0;
-}
-.epg-hscroll::-webkit-scrollbar {
-  height: 10px;
-}
-.epg-vscroll::-webkit-scrollbar {
-  width: 10px;
-}
-.epg-hscroll::-webkit-scrollbar-track,
-.epg-vscroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.epg-hscroll::-webkit-scrollbar-thumb,
-.epg-vscroll::-webkit-scrollbar-thumb {
-  background: var(--outline);
-  border-radius: 5px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-.epg-hscroll::-webkit-scrollbar-thumb:hover,
-.epg-vscroll::-webkit-scrollbar-thumb:hover {
-  background: var(--on-surface-variant);
-  border: 2px solid transparent;
-  background-clip: padding-box;
 }
