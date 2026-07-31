@@ -4,6 +4,7 @@ out
 .DS_Store
 .eslintcache
 *.log*
+*.tsbuildinfo
 
 # Vendored by `npm run skills:install` (impeccable devDependency) — not our
 # code, regenerate rather than commit.
