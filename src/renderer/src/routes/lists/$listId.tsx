@@ -1,13 +1,10 @@
-import { getStreamsByCategory, NoCredentialsError, type Stream } from '@renderer/api/xtream-service'
+import { getStreamsByCategory, type Stream } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import EpgOptions from '@renderer/components/guide/EpgOptions'
-import NoCredentials from '@renderer/components/NoCredentials'
 import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
 import { getChannelLists, useChannelLists, type ChannelList } from '@renderer/lib/channelLists'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ListVideo } from 'lucide-react'
-
-type LoaderResult = { streams: Stream[] } | { noCredentials: true }
 
 function EmptyList({ list }: { list: ChannelList }): React.JSX.Element {
   return (
@@ -50,16 +47,14 @@ function ListNotFound(): React.JSX.Element {
 }
 
 const RouteComponent = (): React.JSX.Element => {
-  const data = Route.useLoaderData()
+  const allStreams = Route.useLoaderData()
   const { listId } = Route.useParams()
   // Read the list from the live store (not the loader) so renames update the
   // breadcrumb and "Remove from <list>" drops the row without re-navigating.
   const list = useChannelLists().find((l) => l.id === listId)
 
-  if ('noCredentials' in data) return <NoCredentials />
-
   const memberIds = new Set(list?.channels.map((c) => c.streamId))
-  const streams = data.streams.filter((s) => memberIds.has(s.stream_id))
+  const streams = allStreams.filter((s) => memberIds.has(s.stream_id))
 
   return (
     <div className="h-full flex flex-col">
@@ -90,41 +85,32 @@ export const Route = createFileRoute('/lists/$listId')({
   // No staleTime (like /favorites): the loader must re-run on every
   // navigation so channels added since the last visit show up. Repeat visits
   // stay cheap because getStreamsByCategory serves from its in-memory cache.
-  loader: async ({ params }): Promise<LoaderResult> => {
+  loader: async ({ params }): Promise<Stream[]> => {
     const list = getChannelLists().find((l) => l.id === params.listId)
-    if (!list || list.channels.length === 0) return { streams: [] }
+    if (!list || list.channels.length === 0) return []
 
-    try {
-      const categoryIds = [...new Set(list.channels.map((c) => c.categoryId))]
+    const categoryIds = [...new Set(list.channels.map((c) => c.categoryId))]
 
-      // The panel 503s past ~12 concurrent requests, so fetch the category
-      // stream lists in small batches rather than all at once.
-      const byCategory: Stream[][] = []
-      for (let i = 0; i < categoryIds.length; i += 8) {
-        byCategory.push(
-          ...(await Promise.all(categoryIds.slice(i, i + 8).map(getStreamsByCategory)))
-        )
-      }
-
-      // Keep the order the channels were added in. A stream can be listed
-      // under more than one fetched category, so dedupe by stream_id;
-      // channels no longer present on the panel drop out here.
-      const order = new Map(list.channels.map((c, i) => [c.streamId, i]))
-      const seen = new Set<number>()
-      const streams = byCategory
-        .flat()
-        .filter((s) => {
-          if (!order.has(s.stream_id) || seen.has(s.stream_id)) return false
-          seen.add(s.stream_id)
-          return true
-        })
-        .sort((a, b) => order.get(a.stream_id)! - order.get(b.stream_id)!)
-
-      return { streams }
-    } catch (err) {
-      if (err instanceof NoCredentialsError) return { noCredentials: true }
-      throw err
+    // The panel 503s past ~12 concurrent requests, so fetch the category
+    // stream lists in small batches rather than all at once.
+    const byCategory: Stream[][] = []
+    for (let i = 0; i < categoryIds.length; i += 8) {
+      byCategory.push(...(await Promise.all(categoryIds.slice(i, i + 8).map(getStreamsByCategory))))
     }
+
+    // Keep the order the channels were added in. A stream can be listed
+    // under more than one fetched category, so dedupe by stream_id;
+    // channels no longer present on the panel drop out here.
+    const order = new Map(list.channels.map((c, i) => [c.streamId, i]))
+    const seen = new Set<number>()
+    return byCategory
+      .flat()
+      .filter((s) => {
+        if (!order.has(s.stream_id) || seen.has(s.stream_id)) return false
+        seen.add(s.stream_id)
+        return true
+      })
+      .sort((a, b) => order.get(a.stream_id)! - order.get(b.stream_id)!)
   },
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">

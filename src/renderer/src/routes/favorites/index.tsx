@@ -1,13 +1,10 @@
-import { getStreamsByCategory, NoCredentialsError, type Stream } from '@renderer/api/xtream-service'
+import { getStreamsByCategory, type Stream } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import EpgOptions from '@renderer/components/guide/EpgOptions'
-import NoCredentials from '@renderer/components/NoCredentials'
 import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
 import { getFavoriteStreams, useFavoriteStreamIds } from '@renderer/lib/favorites'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
-
-type LoaderResult = { streams: Stream[] } | { noCredentials: true }
 
 function NoFavorites(): React.JSX.Element {
   return (
@@ -30,15 +27,13 @@ function NoFavorites(): React.JSX.Element {
 }
 
 const RouteComponent = (): React.JSX.Element => {
-  const data = Route.useLoaderData()
+  const allStreams = Route.useLoaderData()
   // Filter the loader's streams by live membership (like /lists/$listId) so
   // unfavoriting a channel from this page drops its row immediately instead
   // of waiting for the loader to re-run on the next visit.
   const favoriteIds = useFavoriteStreamIds()
 
-  if ('noCredentials' in data) return <NoCredentials />
-
-  const streams = data.streams.filter((s) => favoriteIds.has(s.stream_id))
+  const streams = allStreams.filter((s) => favoriteIds.has(s.stream_id))
 
   return (
     <div className="h-full flex flex-col">
@@ -64,41 +59,32 @@ export const Route = createFileRoute('/favorites/')({
   // every navigation so favorites toggled since the last visit show up.
   // Repeat visits stay cheap because getStreamsByCategory serves from its
   // in-memory cache instead of re-hitting the slow, request-capped panel.
-  loader: async (): Promise<LoaderResult> => {
+  loader: async (): Promise<Stream[]> => {
     const favorites = getFavoriteStreams()
-    if (favorites.length === 0) return { streams: [] }
+    if (favorites.length === 0) return []
 
-    try {
-      const categoryIds = [...new Set(favorites.map((f) => f.categoryId))]
+    const categoryIds = [...new Set(favorites.map((f) => f.categoryId))]
 
-      // The panel 503s past ~12 concurrent requests, so fetch the category
-      // stream lists in small batches rather than all at once.
-      const byCategory: Stream[][] = []
-      for (let i = 0; i < categoryIds.length; i += 8) {
-        byCategory.push(
-          ...(await Promise.all(categoryIds.slice(i, i + 8).map(getStreamsByCategory)))
-        )
-      }
-
-      // Keep the order the channels were favorited in (same as the Home grid).
-      // A stream can be listed under more than one fetched category, so dedupe
-      // by stream_id; favorites no longer present on the panel drop out here.
-      const order = new Map(favorites.map((f, i) => [f.streamId, i]))
-      const seen = new Set<number>()
-      const streams = byCategory
-        .flat()
-        .filter((s) => {
-          if (!order.has(s.stream_id) || seen.has(s.stream_id)) return false
-          seen.add(s.stream_id)
-          return true
-        })
-        .sort((a, b) => order.get(a.stream_id)! - order.get(b.stream_id)!)
-
-      return { streams }
-    } catch (err) {
-      if (err instanceof NoCredentialsError) return { noCredentials: true }
-      throw err
+    // The panel 503s past ~12 concurrent requests, so fetch the category
+    // stream lists in small batches rather than all at once.
+    const byCategory: Stream[][] = []
+    for (let i = 0; i < categoryIds.length; i += 8) {
+      byCategory.push(...(await Promise.all(categoryIds.slice(i, i + 8).map(getStreamsByCategory))))
     }
+
+    // Keep the order the channels were favorited in (same as the Home grid).
+    // A stream can be listed under more than one fetched category, so dedupe
+    // by stream_id; favorites no longer present on the panel drop out here.
+    const order = new Map(favorites.map((f, i) => [f.streamId, i]))
+    const seen = new Set<number>()
+    return byCategory
+      .flat()
+      .filter((s) => {
+        if (!order.has(s.stream_id) || seen.has(s.stream_id)) return false
+        seen.add(s.stream_id)
+        return true
+      })
+      .sort((a, b) => order.get(a.stream_id)! - order.get(b.stream_id)!)
   },
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">

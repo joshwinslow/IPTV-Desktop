@@ -1,8 +1,7 @@
-import { getAllCategories, NoCredentialsError, type Category } from '@renderer/api/xtream-service'
+import { getAllCategories, type Category } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import CategoryCard from '@renderer/components/CategoryCard'
 import FilterInput from '@renderer/components/FilterInput'
-import NoCredentials from '@renderer/components/NoCredentials'
 import SortDropdown, { type SortOption } from '@renderer/components/SortDropdown'
 import { useFavoriteCategoryIds } from '@renderer/lib/categoryFavorites'
 import {
@@ -42,15 +41,11 @@ function CategorySortMenu(): React.JSX.Element {
 
 // ─── Route ───────────────────────────────────────────────────────────────────
 
-type LoaderResult = { categories: Category[] } | { noCredentials: true }
-
 const RouteComponent = (): React.JSX.Element => {
-  const data = Route.useLoaderData()
+  const categories = Route.useLoaderData()
   const [query, setQuery] = useState('')
   const favoriteCategoryIds = useFavoriteCategoryIds()
   const sortMode = useCategorySortMode()
-
-  const categories = useMemo(() => ('noCredentials' in data ? [] : data.categories), [data])
 
   const filteredCategories = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
@@ -62,8 +57,6 @@ const RouteComponent = (): React.JSX.Element => {
     () => sortCategories(filteredCategories, sortMode, favoriteCategoryIds),
     [filteredCategories, sortMode, favoriteCategoryIds]
   )
-
-  if ('noCredentials' in data) return <NoCredentials />
 
   return (
     <div>
@@ -112,15 +105,7 @@ export const Route = createFileRoute('/categories/')({
   // Serve the cached loader result on re-navigation instead of re-hitting the
   // slow, request-capped panel (router default is staleTime: 0).
   staleTime: 5 * 60 * 1000,
-  loader: async (): Promise<LoaderResult> => {
-    try {
-      const categories = await getAllCategories()
-      return { categories }
-    } catch (err) {
-      if (err instanceof NoCredentialsError) return { noCredentials: true }
-      throw err
-    }
-  },
+  loader: async (): Promise<Category[]> => getAllCategories(),
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">
       <p className="text-[14px] text-on-surface-variant animate-pulse">Loading categories…</p>

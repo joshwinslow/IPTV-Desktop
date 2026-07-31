@@ -131,74 +131,57 @@ function SettingsPage(): React.JSX.Element {
               </p>
             </div>
 
-            {sources.length === 0 ? (
-              <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8 text-center">
-                <p className="mb-4 text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant">
-                  No sources configured yet. Add one to start browsing channels.
-                </p>
-                <Button
-                  onClick={() => setEditorState({ mode: 'add' })}
-                  className="gap-2 rounded-full shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_8px_20px_rgba(0,0,0,0.25)]"
+            <div className="divide-y divide-outline-variant">
+              {sources.map((source) => (
+                <div
+                  key={source.id}
+                  className="flex items-center gap-3 md:gap-4 lg:gap-4 xl:gap-4 2xl:gap-4 px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-3.5 md:py-4 lg:py-4 xl:py-4 2xl:py-4"
                 >
-                  <Plus className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-5" />
-                  Add Source
-                </Button>
-              </div>
-            ) : (
-              <>
-                <div className="divide-y divide-outline-variant">
-                  {sources.map((source) => (
-                    <div
-                      key={source.id}
-                      className="flex items-center gap-3 md:gap-4 lg:gap-4 xl:gap-4 2xl:gap-4 px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-3.5 md:py-4 lg:py-4 xl:py-4 2xl:py-4"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] font-semibold text-foreground truncate">
-                            {sourceDisplayName(source)}
-                          </p>
-                          {source.id === activeSource?.id && (
-                            <Badge className="flex-shrink-0">Active</Badge>
-                          )}
-                        </div>
-                        <p className="mt-0.5 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant truncate">
-                          {source.baseUrl} · {source.username}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1 flex-shrink-0">
-                        <button
-                          onClick={() => setEditorState({ mode: 'edit', source })}
-                          aria-label={`Edit ${sourceDisplayName(source)}`}
-                          className="p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-foreground transition-colors"
-                        >
-                          <Pencil className="size-3.5 md:size-4 lg:size-4 xl:size-4 2xl:size-4" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            setDeleteTarget(source)
-                            setDeleteError(null)
-                          }}
-                          aria-label={`Delete ${sourceDisplayName(source)}`}
-                          className="p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-destructive transition-colors"
-                        >
-                          <Trash2 className="size-3.5 md:size-4 lg:size-4 xl:size-4 2xl:size-4" />
-                        </button>
-                      </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] font-semibold text-foreground truncate">
+                        {sourceDisplayName(source)}
+                      </p>
+                      {source.id === activeSource?.id && (
+                        <Badge className="flex-shrink-0">Active</Badge>
+                      )}
                     </div>
-                  ))}
+                    <p className="mt-0.5 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant truncate">
+                      {source.baseUrl} · {source.username}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <button
+                      onClick={() => setEditorState({ mode: 'edit', source })}
+                      aria-label={`Edit ${sourceDisplayName(source)}`}
+                      className="p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-foreground transition-colors"
+                    >
+                      <Pencil className="size-3.5 md:size-4 lg:size-4 xl:size-4 2xl:size-4" />
+                    </button>
+                    <button
+                      onClick={() => {
+                        setDeleteTarget(source)
+                        setDeleteError(null)
+                      }}
+                      aria-label={`Delete ${sourceDisplayName(source)}`}
+                      className="p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-destructive transition-colors"
+                    >
+                      <Trash2 className="size-3.5 md:size-4 lg:size-4 xl:size-4 2xl:size-4" />
+                    </button>
+                  </div>
                 </div>
-                <div className="px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-4 border-t border-outline-variant">
-                  <Button
-                    variant="outline"
-                    onClick={() => setEditorState({ mode: 'add' })}
-                    className="gap-2 rounded-full"
-                  >
-                    <Plus className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-5" />
-                    Add Source
-                  </Button>
-                </div>
-              </>
-            )}
+              ))}
+            </div>
+            <div className="px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-4 border-t border-outline-variant">
+              <Button
+                variant="outline"
+                onClick={() => setEditorState({ mode: 'add' })}
+                className="gap-2 rounded-full"
+              >
+                <Plus className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-5" />
+                Add Source
+              </Button>
+            </div>
           </div>
 
           {/* Playback card */}

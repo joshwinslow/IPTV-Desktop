@@ -41,13 +41,6 @@ export type SourceInput = {
   password: string
 }
 
-export class NoCredentialsError extends Error {
-  constructor() {
-    super('No source configured. Please go to Settings.')
-    this.name = 'NoCredentialsError'
-  }
-}
-
 // The common name the user gave the source, falling back to its hostname so
 // there's always something short and recognizable to show in the sidebar and
 // Settings instead of the raw URL.
@@ -176,9 +169,12 @@ export function useActiveSource(): XtreamSource | null {
   return useSyncExternalStore(subscribeActiveSource, getActiveSource)
 }
 
+// Layout only mounts routes once sourcesReady && sources.length > 0, and
+// boot()/deleteSource() always fix up activeSourceId to a valid source
+// whenever one exists - so callers can rely on this never actually being null.
 export function getActiveSourceOrThrow(): XtreamSource {
   const source = getActiveSource()
-  if (!source) throw new NoCredentialsError()
+  if (!source) throw new Error('No active source')
   return source
 }
 

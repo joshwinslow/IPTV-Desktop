@@ -1,24 +1,14 @@
-import {
-  getAllCategories,
-  getStreamsByCategory,
-  NoCredentialsError,
-  type Stream
-} from '@renderer/api/xtream-service'
+import { getAllCategories, getStreamsByCategory, type Stream } from '@renderer/api/xtream-service'
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import EpgOptions from '@renderer/components/guide/EpgOptions'
-import NoCredentials from '@renderer/components/NoCredentials'
 import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
 import { createFileRoute } from '@tanstack/react-router'
 
-type LoaderResult =
-  | { streams: Stream[]; categoryId: string; categoryName: string }
-  | { noCredentials: true }
+type LoaderResult = { streams: Stream[]; categoryId: string; categoryName: string }
 
 const RouteComponent = (): React.JSX.Element => {
   const data = Route.useLoaderData()
   const { openStream } = Route.useSearch()
-
-  if ('noCredentials' in data) return <NoCredentials />
 
   const { streams, categoryName } = data
 
@@ -52,18 +42,13 @@ export const Route = createFileRoute('/categories/$categoryId')({
       search.openStream === undefined ? undefined : Number(search.openStream as string | number)
   }),
   loader: async ({ params }): Promise<LoaderResult> => {
-    try {
-      const [streams, categories] = await Promise.all([
-        getStreamsByCategory(params.categoryId),
-        getAllCategories()
-      ])
-      const categoryName =
-        categories.find((c) => c.category_id === params.categoryId)?.category_name ??
-        params.categoryId
-      return { streams, categoryId: params.categoryId, categoryName }
-    } catch (err) {
-      if (err instanceof NoCredentialsError) return { noCredentials: true }
-      throw err
-    }
+    const [streams, categories] = await Promise.all([
+      getStreamsByCategory(params.categoryId),
+      getAllCategories()
+    ])
+    const categoryName =
+      categories.find((c) => c.category_id === params.categoryId)?.category_name ??
+      params.categoryId
+    return { streams, categoryId: params.categoryId, categoryName }
   }
 })

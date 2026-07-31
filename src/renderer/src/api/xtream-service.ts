@@ -5,8 +5,6 @@ import {
   type XtreamSource
 } from '@renderer/lib/sources'
 
-export { NoCredentialsError } from '@renderer/lib/sources'
-
 async function getCredentials(): Promise<XtreamSource> {
   await ensureSourcesLoaded()
   const source = getActiveSourceOrThrow()
