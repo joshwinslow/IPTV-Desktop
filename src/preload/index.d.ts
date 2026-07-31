@@ -8,7 +8,9 @@ export type EpgProgram = {
   description: string
 }
 
-export type XtreamCredentials = {
+export type XtreamSource = {
+  id: string
+  name: string
   baseUrl: string
   username: string
   password: string
@@ -37,9 +39,8 @@ declare global {
         windowStart?: number
         windowEnd?: number
       }) => Promise<Record<string, EpgProgram[]>>
-      getCredentials: () => Promise<XtreamCredentials | null>
-      saveCredentials: (creds: XtreamCredentials) => Promise<void>
-      clearCredentials: () => Promise<void>
+      getSources: () => Promise<XtreamSource[]>
+      saveSources: (sources: XtreamSource[]) => Promise<void>
       reportRendererError: (message: string, stack?: string) => Promise<void>
       openLogsFolder: () => Promise<void>
       getLogFilePath: () => Promise<string>

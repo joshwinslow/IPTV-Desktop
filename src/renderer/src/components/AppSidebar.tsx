@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   ChevronDown,
+  ChevronsUpDown,
   Home,
   ListVideo,
   PanelLeftClose,
@@ -24,6 +25,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@renderer/components/ui/dropdown-menu'
@@ -35,6 +38,13 @@ import {
   useChannelLists,
   type ChannelList
 } from '@renderer/lib/channelLists'
+import {
+  setActiveSource,
+  sourceDisplayName,
+  useActiveSource,
+  useSources,
+  type XtreamSource
+} from '@renderer/lib/sources'
 
 interface NavItem {
   label: string
@@ -95,6 +105,8 @@ export default function AppSidebar({
   const router = useRouter()
   const location = useLocation()
   const channelLists = useChannelLists()
+  const sources = useSources()
+  const activeSource = useActiveSource()
   const [listsOpen, setListsOpen] = useState(true)
   // Collapsed-rail flyout state. The tooltip on the same trigger must be
   // controlled too: Radix re-opens it when the closing menu focuses the
@@ -134,22 +146,40 @@ export default function AppSidebar({
   const anyListActive = location.pathname.startsWith('/lists/')
   const anyFavoritesActive = location.pathname.startsWith('/favorites')
 
+  // Switching sources swaps the entire channel/category/guide universe (and
+  // the favorites/lists scoped to it), so any source-specific page the user
+  // is currently on (category detail, a list, favorites) would be invalid
+  // under the new source. Always land on Home instead of trying to preserve
+  // location. Navigate before invalidating - invalidating first would re-run
+  // the *current* route's loader against the new source before the nav away.
+  const switchSource = async (id: string): Promise<void> => {
+    if (id === activeSource?.id) return
+    setActiveSource(id)
+    await router.navigate({ to: '/' })
+    router.invalidate()
+  }
+
+  const showSourceSwitcher = !collapsed && sources.length > 0
+
   return (
     <div className="flex flex-col h-full py-3 md:py-3.5 lg:py-4 xl:py-4 2xl:py-4">
-      {/* Collapse/expand toggle */}
+      {/* Source switcher + collapse/expand toggle */}
       <div
         className={cn(
-          'flex px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 pb-2',
-          collapsed ? 'justify-center' : 'justify-end'
+          'flex items-center gap-1 px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 pb-2',
+          collapsed ? 'justify-center' : showSourceSwitcher ? 'justify-between' : 'justify-end'
         )}
       >
+        {showSourceSwitcher && (
+          <SourceSwitcher sources={sources} activeSource={activeSource} onSwitch={switchSource} />
+        )}
         <Tooltip>
           <TooltipTrigger asChild>
             <button
               onClick={onToggle}
               aria-expanded={!collapsed}
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant transition-colors"
+              className="flex-shrink-0 p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant transition-colors"
             >
               {collapsed ? (
                 <PanelLeftOpen className={iconClass} />
@@ -388,6 +418,53 @@ export default function AppSidebar({
         }}
       />
     </div>
+  )
+}
+
+// Expanded-sidebar-only dropdown for switching between provider sources —
+// left of the collapse toggle, hidden entirely on the collapsed icon rail
+// (there's no room for a truncated name there, and switching sources is not
+// a frequent-enough action to warrant a flyout on the rail).
+function SourceSwitcher({
+  sources,
+  activeSource,
+  onSwitch
+}: {
+  sources: XtreamSource[]
+  activeSource: XtreamSource | null
+  onSwitch: (id: string) => void
+}): React.JSX.Element {
+  const router = useRouter()
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button className="flex-1 min-w-0 flex items-center gap-1.5 md:gap-2 lg:gap-2 xl:gap-2 2xl:gap-2 px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 py-1.5 md:py-2 lg:py-2 xl:py-2 2xl:py-2 rounded-md text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] font-semibold text-foreground hover:bg-surface-container-high transition-colors">
+          <span className="flex-1 min-w-0 truncate text-left">
+            {activeSource ? sourceDisplayName(activeSource) : 'Select source'}
+          </span>
+          <ChevronsUpDown className="size-3.5 md:size-4 lg:size-4 xl:size-4 2xl:size-4 text-on-surface-variant flex-shrink-0" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="bottom" align="start" className="w-56">
+        <DropdownMenuLabel>Sources</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {/* Radio semantics (role="menuitemradio" + aria-checked, via Radix)
+            so screen readers get the active source, not just the sighted
+            checkmark-equivalent dot. */}
+        <DropdownMenuRadioGroup value={activeSource?.id} onValueChange={onSwitch}>
+          {sources.map((source) => (
+            <DropdownMenuRadioItem key={source.id} value={source.id}>
+              <span className="truncate">{sourceDisplayName(source)}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => router.navigate({ to: '/settings' })}>
+          Manage Sources…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

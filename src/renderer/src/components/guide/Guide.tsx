@@ -28,6 +28,7 @@ import {
   ContextMenuTrigger
 } from '@renderer/components/ui/context-menu'
 import { toggleFavoriteStream, useFavoriteStreamIds } from '@renderer/lib/favorites'
+import { useActiveSource } from '@renderer/lib/sources'
 import { sortStreams, useGuideSortMode } from '@renderer/lib/guideSort'
 import { registerJumpToNow } from '@renderer/lib/guideJumpToNow'
 import { setGuideFilterText, useGuideFilterText } from '@renderer/lib/guideFilter'
@@ -207,6 +208,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
   const vscrollRef = useRef<HTMLDivElement>(null)
   const favoriteIds = useFavoriteStreamIds()
   const channelLists = useChannelLists()
+  const activeSourceId = useActiveSource()?.id
   // Channel awaiting a name for a new list; the dialog is open while set.
   const [newListEntry, setNewListEntry] = useState<ChannelListEntry | null>(null)
 
@@ -237,7 +239,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
     isLoading: epgIsLoading,
     dataUpdatedAt
   } = useQuery({
-    queryKey: ['epg', channelIds],
+    queryKey: ['epg', activeSourceId, channelIds],
     queryFn: () => getBulkElectronicProgramGuide(channelIds),
     staleTime: Infinity,
     // Unfavoriting / removing a channel narrows channelIds, which is a new

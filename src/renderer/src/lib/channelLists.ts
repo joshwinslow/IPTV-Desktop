@@ -1,6 +1,15 @@
 import { useSyncExternalStore } from 'react'
+import {
+  getActiveSourceId,
+  onActiveSourceChange,
+  registerSourceDeleteHandler
+} from '@renderer/lib/sources'
 
-const STORAGE_KEY = 'iptv-desktop-channel-lists'
+const BASE_KEY = 'iptv-desktop-channel-lists'
+
+function storageKey(sourceId: string): string {
+  return `${BASE_KEY}:${sourceId}`
+}
 
 // Same shape as FavoriteStream: everything needed to re-resolve the live
 // Stream object from the panel (categoryId drives the loader fetch).
@@ -18,8 +27,10 @@ export type ChannelList = {
 }
 
 function load(): ChannelList[] {
+  const sourceId = getActiveSourceId()
+  if (!sourceId) return []
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(storageKey(sourceId))
     return raw ? (JSON.parse(raw) as ChannelList[]) : []
   } catch {
     return []
@@ -29,10 +40,15 @@ function load(): ChannelList[] {
 let cache: ChannelList[] = load()
 const listeners = new Set<() => void>()
 
-function persist(next: ChannelList[]): void {
-  cache = next
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(cache))
+function notify(): void {
   listeners.forEach((listener) => listener())
+}
+
+function persist(next: ChannelList[]): void {
+  const sourceId = getActiveSourceId()
+  cache = next
+  if (sourceId) localStorage.setItem(storageKey(sourceId), JSON.stringify(cache))
+  notify()
 }
 
 export function createChannelList(name: string): ChannelList {
@@ -81,3 +97,15 @@ export function getChannelLists(): ChannelList[] {
 export function useChannelLists(): ChannelList[] {
   return useSyncExternalStore(subscribe, getSnapshot)
 }
+
+// Reload from the newly-active source's scoped key when the active source
+// switches (or is fixed up at boot), and notify this store's own listeners
+// so useSyncExternalStore consumers re-render.
+onActiveSourceChange(() => {
+  cache = load()
+  notify()
+})
+
+registerSourceDeleteHandler((sourceId) => {
+  localStorage.removeItem(storageKey(sourceId))
+})

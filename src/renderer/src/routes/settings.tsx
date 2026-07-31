@@ -1,12 +1,39 @@
 import BreadCrumbs from '@renderer/components/BreadCrumbs'
-import { createFileRoute } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
-import { Monitor, MonitorPlay, Moon, Save, Server, Sun, SunMoon } from 'lucide-react'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
+import {
+  Monitor,
+  MonitorPlay,
+  Moon,
+  Pencil,
+  Plus,
+  Server,
+  Sun,
+  SunMoon,
+  Trash2
+} from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { loadCredentials, saveCredentials, clearCredentials } from '@renderer/api/xtream-service'
+import SourceEditorDialog, { type SourceFormValues } from '@renderer/components/SourceEditorDialog'
 import { getLiveBufferSeconds, setLiveBufferSeconds } from '@renderer/lib/playerSettings'
+import {
+  addSource,
+  deleteSource,
+  sourceDisplayName,
+  updateSource,
+  useActiveSource,
+  useSources,
+  type XtreamSource
+} from '@renderer/lib/sources'
 import { setThemePreference, useThemePreference, type ThemePreference } from '@renderer/lib/theme'
 
 const THEME_OPTIONS: { value: ThemePreference; label: string; icon: React.ReactNode }[] = [
@@ -31,69 +58,45 @@ export const Route = createFileRoute('/settings')({
   component: SettingsPage
 })
 
+type EditorState = { mode: 'add' } | { mode: 'edit'; source: XtreamSource }
+
 function SettingsPage(): React.JSX.Element {
-  const [serverUrl, setServerUrl] = useState('')
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [saved, setSaved] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
+  const router = useRouter()
+  const sources = useSources()
+  const activeSource = useActiveSource()
   const [liveBuffer, setLiveBuffer] = useState(getLiveBufferSeconds)
   const themePreference = useThemePreference()
 
-  useEffect(() => {
-    let cancelled = false
-    loadCredentials().then((creds) => {
-      if (cancelled || !creds) return
-      setServerUrl(creds.baseUrl)
-      setUsername(creds.username)
-      setPassword(creds.password)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const [editorState, setEditorState] = useState<EditorState | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<XtreamSource | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
 
-  const validate = (): Record<string, string> => {
-    const e: Record<string, string> = {}
-    if (!serverUrl.trim()) e.serverUrl = 'Server URL is required'
-    else {
-      try {
-        new URL(serverUrl.trim())
-      } catch {
-        e.serverUrl = 'Enter a valid URL (e.g. https://provider.example.com)'
-      }
+  const handleEditorSubmit = async (values: SourceFormValues): Promise<void> => {
+    if (!editorState) return
+    if (editorState.mode === 'add') {
+      await addSource(values)
+    } else {
+      await updateSource(editorState.source.id, values)
+      // The active source's credentials may have changed - route loaders
+      // cached the old ones, so drop them.
+      if (editorState.source.id === activeSource?.id) router.invalidate()
     }
-    if (!username.trim()) e.username = 'Username is required'
-    if (!password.trim()) e.password = 'Password is required'
-    return e
   }
 
-  const handleSave = async (e: React.FormEvent): Promise<void> => {
-    e.preventDefault()
-    const errs = validate()
-    if (Object.keys(errs).length) {
-      setErrors(errs)
-      return
-    }
+  const confirmDelete = async (): Promise<void> => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    setDeleteError(null)
     try {
-      await saveCredentials({ baseUrl: serverUrl, username, password })
-      setErrors({})
-      setSaveError(null)
-      setSaved(true)
-      setTimeout(() => setSaved(false), 3000)
+      await deleteSource(deleteTarget.id)
+      router.invalidate()
+      setDeleteTarget(null)
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Unable to save credentials')
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete source')
+    } finally {
+      setDeleting(false)
     }
-  }
-
-  const handleReset = async (): Promise<void> => {
-    setServerUrl('')
-    setUsername('')
-    setPassword('')
-    setErrors({})
-    setSaveError(null)
-    await clearCredentials()
   }
 
   return (
@@ -111,124 +114,90 @@ function SettingsPage(): React.JSX.Element {
             </p>
           </div>
 
-          {/* Settings card */}
+          {/* Sources card */}
           <div className="glass-panel rounded-2xl overflow-hidden">
             {/* Card header */}
             <div className="px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-4 md:py-4.5 lg:py-5 xl:py-5 2xl:py-5 border-b border-outline-variant">
               <div className="flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
                 <Server className="size-[18px] md:size-5 lg:size-5 xl:size-[22px] 2xl:size-6 text-primary" />
                 <h2 className="text-[16px] md:text-[17px] lg:text-[18px] xl:text-[19px] 2xl:text-[20px] font-semibold tracking-tight text-foreground">
-                  EPG Source
+                  Sources
                 </h2>
               </div>
               <p className="mt-1 text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
-                Enter your XMLTV or M3U provider credentials to synchronize your TV guide.
+                Manage your provider accounts. Favorites and channel lists are kept separately per
+                source.
               </p>
             </div>
 
-            {/* Form */}
-            <form onSubmit={handleSave} className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8 space-y-6">
-              {/* Server URL */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="server_url"
-                  className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
-                >
-                  Server URL
-                </label>
-                <Input
-                  id="server_url"
-                  type="text"
-                  value={serverUrl}
-                  onChange={(e) => {
-                    setServerUrl(e.target.value)
-                    if (errors.serverUrl) setErrors((prev) => ({ ...prev, serverUrl: '' }))
-                  }}
-                  placeholder="https://provider.example.com/api/v1"
-                  className={errors.serverUrl ? 'border-destructive' : ''}
-                />
-                {errors.serverUrl && (
-                  <p className="text-[12px] text-destructive">{errors.serverUrl}</p>
-                )}
-              </div>
-
-              {/* Username + Password row */}
-              <div className="grid grid-cols-2 gap-6">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="username"
-                    className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
-                  >
-                    Username
-                  </label>
-                  <Input
-                    id="username"
-                    type="text"
-                    value={username}
-                    onChange={(e) => {
-                      setUsername(e.target.value)
-                      if (errors.username) setErrors((prev) => ({ ...prev, username: '' }))
-                    }}
-                    placeholder="johndoe_123"
-                    className={errors.username ? 'border-destructive' : ''}
-                  />
-                  {errors.username && (
-                    <p className="text-[12px] text-destructive">{errors.username}</p>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="password"
-                    className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
-                  >
-                    Password
-                  </label>
-                  <Input
-                    id="password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value)
-                      if (errors.password) setErrors((prev) => ({ ...prev, password: '' }))
-                    }}
-                    placeholder="••••••••"
-                    className={errors.password ? 'border-destructive' : ''}
-                  />
-                  {errors.password && (
-                    <p className="text-[12px] text-destructive">{errors.password}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="pt-6 border-t border-outline-variant flex justify-end items-center gap-4">
-                {saveError && (
-                  <span className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-destructive">
-                    {saveError}
-                  </span>
-                )}
-                {saved && (
-                  <span className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-primary font-medium animate-in fade-in">
-                    Saved successfully
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="px-4 md:px-5 lg:px-5 xl:px-5.5 2xl:px-5.5 py-1.5 md:py-2 lg:py-2 xl:py-2 2xl:py-2 text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant hover:bg-surface-container rounded-full transition-colors"
-                >
-                  Reset to Default
-                </button>
+            {sources.length === 0 ? (
+              <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8 text-center">
+                <p className="mb-4 text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant">
+                  No sources configured yet. Add one to start browsing channels.
+                </p>
                 <Button
-                  type="submit"
+                  onClick={() => setEditorState({ mode: 'add' })}
                   className="gap-2 rounded-full shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_8px_20px_rgba(0,0,0,0.25)]"
                 >
-                  <Save className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-5" />
-                  Save Changes
+                  <Plus className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-5" />
+                  Add Source
                 </Button>
               </div>
-            </form>
+            ) : (
+              <>
+                <div className="divide-y divide-outline-variant">
+                  {sources.map((source) => (
+                    <div
+                      key={source.id}
+                      className="flex items-center gap-3 md:gap-4 lg:gap-4 xl:gap-4 2xl:gap-4 px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-3.5 md:py-4 lg:py-4 xl:py-4 2xl:py-4"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] font-semibold text-foreground truncate">
+                            {sourceDisplayName(source)}
+                          </p>
+                          {source.id === activeSource?.id && (
+                            <Badge className="flex-shrink-0">Active</Badge>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant truncate">
+                          {source.baseUrl} · {source.username}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <button
+                          onClick={() => setEditorState({ mode: 'edit', source })}
+                          aria-label={`Edit ${sourceDisplayName(source)}`}
+                          className="p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-foreground transition-colors"
+                        >
+                          <Pencil className="size-3.5 md:size-4 lg:size-4 xl:size-4 2xl:size-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setDeleteTarget(source)
+                            setDeleteError(null)
+                          }}
+                          aria-label={`Delete ${sourceDisplayName(source)}`}
+                          className="p-2 rounded-md hover:bg-surface-container-high text-on-surface-variant hover:text-destructive transition-colors"
+                        >
+                          <Trash2 className="size-3.5 md:size-4 lg:size-4 xl:size-4 2xl:size-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-4 border-t border-outline-variant">
+                  <Button
+                    variant="outline"
+                    onClick={() => setEditorState({ mode: 'add' })}
+                    className="gap-2 rounded-full"
+                  >
+                    <Plus className="size-3.5 md:size-4 lg:size-4 xl:size-[18px] 2xl:size-5" />
+                    Add Source
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Playback card */}
@@ -332,6 +301,54 @@ function SettingsPage(): React.JSX.Element {
           </div>
         </div>
       </div>
+
+      <SourceEditorDialog
+        open={editorState !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditorState(null)
+        }}
+        title={editorState?.mode === 'edit' ? 'Edit Source' : 'Add Source'}
+        submitLabel={editorState?.mode === 'edit' ? 'Save' : 'Add'}
+        initialValues={
+          editorState?.mode === 'edit'
+            ? {
+                name: editorState.source.name,
+                baseUrl: editorState.source.baseUrl,
+                username: editorState.source.username,
+                password: editorState.source.password
+              }
+            : undefined
+        }
+        onSubmit={handleEditorSubmit}
+      />
+
+      <Dialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
+              Delete {deleteTarget ? sourceDisplayName(deleteTarget) : 'source'}?
+            </DialogTitle>
+            <DialogDescription>
+              This also deletes its favorites, favorite categories, and channel lists. This
+              can&apos;t be undone.
+            </DialogDescription>
+          </DialogHeader>
+          {deleteError && <p className="text-[12px] text-destructive">{deleteError}</p>}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={confirmDelete} disabled={deleting}>
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

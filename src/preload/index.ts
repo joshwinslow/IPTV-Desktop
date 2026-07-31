@@ -1,7 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
-type XtreamCredentials = {
+type XtreamSource = {
+  id: string
+  name: string
   baseUrl: string
   username: string
   password: string
@@ -31,10 +33,9 @@ const api = {
     windowStart?: number
     windowEnd?: number
   }) => ipcRenderer.invoke('epg:get-programs', request),
-  getCredentials: (): Promise<XtreamCredentials | null> => ipcRenderer.invoke('credentials:get'),
-  saveCredentials: (creds: XtreamCredentials): Promise<void> =>
-    ipcRenderer.invoke('credentials:save', creds),
-  clearCredentials: (): Promise<void> => ipcRenderer.invoke('credentials:clear'),
+  getSources: (): Promise<XtreamSource[]> => ipcRenderer.invoke('sources:get'),
+  saveSources: (sources: XtreamSource[]): Promise<void> =>
+    ipcRenderer.invoke('sources:save', sources),
   reportRendererError: (message: string, stack?: string): Promise<void> =>
     ipcRenderer.invoke('logs:report-renderer-error', { message, stack }),
   openLogsFolder: (): Promise<void> => ipcRenderer.invoke('logs:open-folder'),

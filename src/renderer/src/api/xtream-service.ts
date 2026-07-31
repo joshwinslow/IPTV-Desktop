@@ -1,88 +1,25 @@
-// Legacy plaintext keys, kept only so any credentials saved before the move
-// to safeStorage-backed IPC persistence can be migrated on first read.
-const LS_SERVER_URL = 'iptv-desktop-server-url'
-const LS_USERNAME = 'iptv-desktop-username'
-const LS_PASSWORD = 'iptv-desktop-password'
+import {
+  ensureSourcesLoaded,
+  getActiveSourceOrThrow,
+  registerSourceMutationHandler,
+  type XtreamSource
+} from '@renderer/lib/sources'
 
-export type XtreamCredentials = {
-  baseUrl: string
-  username: string
-  password: string
-}
+export { NoCredentialsError } from '@renderer/lib/sources'
 
-export class NoCredentialsError extends Error {
-  constructor() {
-    super('No credentials configured. Please go to Settings.')
-    this.name = 'NoCredentialsError'
-  }
-}
-
-// Credentials live encrypted on disk (main process, via safeStorage) and are
-// cached here in memory for the session after the first IPC round trip.
-let cachedCredentials: XtreamCredentials | null | undefined = undefined
-
-function migrateLegacyLocalStorageCredentials(): XtreamCredentials | null {
-  const baseUrl = localStorage.getItem(LS_SERVER_URL)
-  const username = localStorage.getItem(LS_USERNAME)
-  const password = localStorage.getItem(LS_PASSWORD)
-  if (!baseUrl || !username || !password) return null
-
-  localStorage.removeItem(LS_SERVER_URL)
-  localStorage.removeItem(LS_USERNAME)
-  localStorage.removeItem(LS_PASSWORD)
-  return { baseUrl, username, password }
-}
-
-export async function loadCredentials(): Promise<XtreamCredentials | null> {
-  let creds = await window.api.getCredentials()
-  if (!creds) {
-    const legacy = migrateLegacyLocalStorageCredentials()
-    if (legacy) {
-      await window.api.saveCredentials(legacy)
-      creds = legacy
-    }
-  }
-  cachedCredentials = creds
-  return creds
-}
-
-export async function saveCredentials(creds: XtreamCredentials): Promise<void> {
-  const trimmed: XtreamCredentials = {
-    baseUrl: creds.baseUrl.trim(),
-    username: creds.username.trim(),
-    password: creds.password.trim()
-  }
-  await window.api.saveCredentials(trimmed)
-  cachedCredentials = trimmed
-  categoriesCache = null
-  streamsCache.clear()
-}
-
-export async function clearCredentials(): Promise<void> {
-  await window.api.clearCredentials()
-  cachedCredentials = null
-  categoriesCache = null
-  streamsCache.clear()
-}
-
-async function getCredentials(): Promise<XtreamCredentials> {
-  if (cachedCredentials === undefined) {
-    cachedCredentials = await loadCredentials()
-  }
-  if (!cachedCredentials) {
-    throw new NoCredentialsError()
-  }
+async function getCredentials(): Promise<XtreamSource> {
+  await ensureSourcesLoaded()
+  const source = getActiveSourceOrThrow()
 
   // Strip trailing slashes so `${baseUrl}/player_api.php` never produces `//`,
   // which the server 404s without CORS headers
-  return { ...cachedCredentials, baseUrl: cachedCredentials.baseUrl.replace(/\/+$/, '') }
+  return { ...source, baseUrl: source.baseUrl.replace(/\/+$/, '') }
 }
 
-async function buildApiUrl(action: string, extra?: Record<string, string>): Promise<string> {
-  const { baseUrl, username, password } = await getCredentials()
-  const url = new URL(`${baseUrl}/player_api.php`)
-  url.searchParams.set('username', username)
-  url.searchParams.set('password', password)
+function buildApiUrl(source: XtreamSource, action: string, extra?: Record<string, string>): string {
+  const url = new URL(`${source.baseUrl}/player_api.php`)
+  url.searchParams.set('username', source.username)
+  url.searchParams.set('password', source.password)
   url.searchParams.set('action', action)
   if (extra) {
     for (const [k, v] of Object.entries(extra)) {
@@ -100,19 +37,22 @@ export type Category = {
 // Category lists barely change, but the loaders ask for them on every
 // navigation (the detail route needs them just to resolve one name) and this
 // panel is slow and caps concurrent requests — so serve from memory for a
-// while. Invalidated whenever credentials change.
+// while. Keyed per source id and invalidated whenever that source's
+// credentials change or it's deleted.
 const CATEGORIES_TTL_MS = 5 * 60 * 1000
-let categoriesCache: { fetchedAt: number; data: Category[] } | null = null
+const categoriesCache = new Map<string, { fetchedAt: number; data: Category[] }>()
 
 export const getAllCategories = async (): Promise<Array<Category>> => {
-  if (categoriesCache && Date.now() - categoriesCache.fetchedAt < CATEGORIES_TTL_MS) {
-    return categoriesCache.data
+  const source = await getCredentials()
+  const cached = categoriesCache.get(source.id)
+  if (cached && Date.now() - cached.fetchedAt < CATEGORIES_TTL_MS) {
+    return cached.data
   }
-  const url = await buildApiUrl('get_live_categories')
+  const url = buildApiUrl(source, 'get_live_categories')
   const response = await fetch(url, { method: 'GET' })
   if (!response.ok) throw new Error('Unable to fetch all categories')
   const data = (await response.json()) as Array<Category>
-  categoriesCache = { fetchedAt: Date.now(), data }
+  categoriesCache.set(source.id, { fetchedAt: Date.now(), data })
   return data
 }
 
@@ -134,22 +74,34 @@ export type Stream = {
 
 // Stream lists get the same in-memory TTL treatment as categories: the
 // favorites route loader must re-run on every navigation (to pick up newly
-// toggled favorites) and would otherwise re-hit the panel each time.
+// toggled favorites) and would otherwise re-hit the panel each time. Keyed
+// `sourceId:categoryId` so switching sources never serves stale streams.
 const STREAMS_TTL_MS = 5 * 60 * 1000
 const streamsCache = new Map<string, { fetchedAt: number; data: Stream[] }>()
 
 export const getStreamsByCategory = async (categoryId: string): Promise<Array<Stream>> => {
-  const cached = streamsCache.get(categoryId)
+  const source = await getCredentials()
+  const cacheKey = `${source.id}:${categoryId}`
+  const cached = streamsCache.get(cacheKey)
   if (cached && Date.now() - cached.fetchedAt < STREAMS_TTL_MS) {
     return cached.data
   }
-  const url = await buildApiUrl('get_live_streams', { category_id: categoryId })
+  const url = buildApiUrl(source, 'get_live_streams', { category_id: categoryId })
   const response = await fetch(url, { method: 'GET' })
   if (!response.ok) throw new Error(`Unable to fetch streams for category ${categoryId}`)
   const data = (await response.json()) as Array<Stream>
-  streamsCache.set(categoryId, { fetchedAt: Date.now(), data })
+  streamsCache.set(cacheKey, { fetchedAt: Date.now(), data })
   return data
 }
+
+// A source's credentials changed or it was deleted - its cached category/
+// stream lists are dead weight (and, for a credentials change, stale).
+registerSourceMutationHandler((sourceId) => {
+  categoriesCache.delete(sourceId)
+  for (const key of streamsCache.keys()) {
+    if (key.startsWith(`${sourceId}:`)) streamsCache.delete(key)
+  }
+})
 
 export type ElectonicProgramGuide = {
   id: string
