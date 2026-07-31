@@ -80,3 +80,12 @@ The installed app measures ~300MB (254MB Electron runtime, ~44MB ffmpeg-static o
 ## UI change validation
 
 Don't proactively launch the app and validate UI/frontend changes with Playwright/browser automation. The user tests every change manually themselves regardless, so validating first is redundant. After making a UI change, report it as done and let the user test it — skip the "start the dev server and check it in a browser" step unless explicitly asked to validate.
+
+### Impeccable audit after UI changes (required step)
+
+After completing any UI/UX change, run `/impeccable audit` scoped to the changed surface(s) as a standard finishing step — the user should not have to ask. This is a code-level audit (no app launch), so it doesn't conflict with the no-browser-validation rule above. The workflow:
+
+1. Run the audit on the files/components the change touched (not the whole app every time).
+2. Fix every P0 and P1 finding, and P2 findings that are within the scope of the change. P3 polish items and out-of-scope findings get listed for the user, not auto-fixed.
+3. Re-run the audit once after fixes to confirm the score; don't loop beyond that second pass.
+4. Report the final Audit Health Score (x/20 + rating band) and any findings deliberately left unfixed in the completion summary.
