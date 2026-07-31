@@ -206,6 +206,16 @@ export default function AppSidebar({
           />
         ))}
 
+        {secondaryNavItems.map((item) => (
+          <NavLink
+            key={item.path}
+            item={item}
+            active={isActive(item.path)}
+            collapsed={collapsed}
+            onClick={() => !item.disabled && navigate(item.path)}
+          />
+        ))}
+
         {/* Favorites — collapsible section (Channels / Categories) when
             expanded, flyout menu from the rail icon when collapsed. Mirrors
             the Channel Lists section below, but with a fixed pair of
@@ -280,16 +290,6 @@ export default function AppSidebar({
               })}
           </>
         )}
-
-        {secondaryNavItems.map((item) => (
-          <NavLink
-            key={item.path}
-            item={item}
-            active={isActive(item.path)}
-            collapsed={collapsed}
-            onClick={() => !item.disabled && navigate(item.path)}
-          />
-        ))}
 
         {/* Channel Lists — collapsible section when expanded, flyout menu
             from the rail icon when collapsed */}
