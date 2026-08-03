@@ -99,19 +99,19 @@ export default function PlayerControls({
   const [audioTrack, setAudioTrack] = useState(-1)
 
   useEffect(() => {
-    if (!hls) {
-      setLevels([])
-      setAudioTracks([])
-      return undefined
-    }
+    // Reads through optional chaining so the same sync() covers both the
+    // hls-present case (registered as its event listener below) and the
+    // hls-absent reset — matching the ffmpeg-proxy defaults set by the
+    // useState() calls above.
     const sync = (): void => {
-      setLevels(hls.levels)
-      setCurrentLevel(hls.currentLevel)
-      setAutoLevel(hls.autoLevelEnabled)
-      setAudioTracks(hls.audioTracks)
-      setAudioTrack(hls.audioTrack)
+      setLevels(hls?.levels ?? [])
+      setCurrentLevel(hls?.currentLevel ?? -1)
+      setAutoLevel(hls?.autoLevelEnabled ?? true)
+      setAudioTracks(hls?.audioTracks ?? [])
+      setAudioTrack(hls?.audioTrack ?? -1)
     }
     sync()
+    if (!hls) return undefined
     hls.on(Hls.Events.MANIFEST_PARSED, sync)
     hls.on(Hls.Events.LEVELS_UPDATED, sync)
     hls.on(Hls.Events.LEVEL_SWITCHED, sync)
@@ -197,6 +197,9 @@ export default function PlayerControls({
   }, [video])
 
   const toggleMute = useCallback(() => {
+    // Imperative DOM API: sets the <video> element's own muted property, not
+    // a React-managed value.
+    // eslint-disable-next-line react-hooks/immutability
     if (video) video.muted = !video.muted
   }, [video])
 
@@ -313,6 +316,9 @@ export default function PlayerControls({
                       }
                       selected={autoLevel}
                       onClick={() => {
+                        // hls.js's own API for switching quality; not a
+                        // React-managed value.
+                        // eslint-disable-next-line react-hooks/immutability
                         if (hls) hls.currentLevel = -1
                         setMenuOpen(false)
                       }}
@@ -369,6 +375,9 @@ export default function PlayerControls({
             value={muted ? 0 : volume}
             onChange={(e) => {
               if (!video) return
+              // Imperative DOM API: these set the <video> element's own
+              // properties, not React-managed values.
+              // eslint-disable-next-line react-hooks/immutability
               video.volume = Number(e.target.value)
               video.muted = false
             }}

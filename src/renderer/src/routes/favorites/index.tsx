@@ -5,6 +5,7 @@ import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
 import { getFavoriteStreams, useFavoriteStreamIds } from '@renderer/lib/favorites'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
+import { useMemo } from 'react'
 
 function NoFavorites(): React.JSX.Element {
   return (
@@ -33,7 +34,10 @@ const RouteComponent = (): React.JSX.Element => {
   // of waiting for the loader to re-run on the next visit.
   const favoriteIds = useFavoriteStreamIds()
 
-  const streams = allStreams.filter((s) => favoriteIds.has(s.stream_id))
+  const streams = useMemo(
+    () => allStreams.filter((s) => favoriteIds.has(s.stream_id)),
+    [allStreams, favoriteIds]
+  )
 
   return (
     <div className="h-full flex flex-col">

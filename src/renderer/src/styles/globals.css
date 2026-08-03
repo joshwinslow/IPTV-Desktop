@@ -228,6 +228,17 @@
     backdrop-filter: blur(28px) saturate(180%);
   }
 
+  /* Same tint as .glass-chrome with no backdrop-filter. For the EPG's sticky
+     time header and channel column: Chromium can't blur same-scroller
+     content (see the .glass-blur comment below), so a real blur on those
+     panes only frosts the flat ambient backdrop behind the whole scroller —
+     the .glass-blur underlay strips outside the scroller do the actual
+     frosting. Skipping the filter there matters because the channel column
+     is sized to the full (often tens of thousands of px tall) row count. */
+  .glass-chrome-tint {
+    background: var(--glass-chrome-bg);
+  }
+
   /* Blur-only glass, no tint — for underlay strips beneath the EPG's sticky
      panes. backdrop-filter on an element inside a scroll container never
      blurs that scroller's own scrolled content in Chromium, so the EPG

@@ -10,7 +10,7 @@ type XtreamSource = {
 }
 
 type AppSettings = {
-  theme: 'light' | 'dark'
+  theme: 'light' | 'dark' | 'system'
   volume: number
   windowWidth: number
   windowHeight: number
@@ -20,6 +20,7 @@ type AppSettings = {
 // Custom APIs for renderer
 const api = {
   audioProxyPort: ipcRenderer.sendSync('audio-proxy-port') as number,
+  audioProxyToken: ipcRenderer.sendSync('audio-proxy-token') as string,
   // Read synchronously at preload time so settings like theme are available
   // before the renderer's first paint instead of flashing the default.
   initialSettings: ipcRenderer.sendSync('settings:get-sync') as AppSettings,

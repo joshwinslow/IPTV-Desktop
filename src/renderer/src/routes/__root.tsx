@@ -7,7 +7,7 @@ export const Route = createRootRoute({
   errorComponent: RootErrorComponent
 })
 
-function RootComponent() {
+function RootComponent(): React.JSX.Element {
   return (
     <>
       <Layout />
@@ -15,7 +15,7 @@ function RootComponent() {
   )
 }
 
-function RootErrorComponent({ error }: ErrorComponentProps) {
+function RootErrorComponent({ error }: ErrorComponentProps): React.JSX.Element {
   const router = useRouter()
   return (
     <div className="flex flex-col items-center justify-center h-screen gap-4 p-12 text-center">

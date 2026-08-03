@@ -1,7 +1,6 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 
 export type EpgProgram = {
-  channel_id: string
   start_timestamp: number
   stop_timestamp: number
   title: string
@@ -29,6 +28,7 @@ declare global {
     electron: ElectronAPI
     api: {
       audioProxyPort: number
+      audioProxyToken: string
       initialSettings: AppSettings
       updateSettings: (partial: Partial<AppSettings>) => Promise<void>
       getEpgPrograms: (request: {

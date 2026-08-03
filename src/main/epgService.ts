@@ -7,7 +7,6 @@ import { ipcMain } from 'electron'
 // renderer — only the requested channels' programmes go over IPC.
 
 export type EpgProgram = {
-  channel_id: string
   start_timestamp: number
   stop_timestamp: number
   title: string
@@ -22,6 +21,15 @@ type CacheEntry = {
 }
 
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000
+
+// Programmes far outside the display window are dropped at parse time rather
+// than held for the panel's full multi-day guide. The renderer only ever
+// requests `now .. now + 24h` (EPG_WINDOW_HOURS in xtream-service.ts), and
+// this index is served for up to CACHE_TTL_MS after download, so anything
+// that could ever be requested during this cache's lifetime falls inside
+// `downloadTime .. downloadTime + 24h + 12h`. Keep in sync with those two
+// constants if either changes.
+const RETAIN_HOURS = 36
 
 const cache = new Map<string, CacheEntry>()
 const inFlight = new Map<string, Promise<CacheEntry>>()
@@ -79,7 +87,6 @@ function parseProgramme(block: string, byChannel: EpgIndex): void {
 
   const body = block.slice(tagEnd + 1)
   const program: EpgProgram = {
-    channel_id: channel,
     start_timestamp: parseXmltvTimestamp(start),
     stop_timestamp: parseXmltvTimestamp(stop),
     title: readInnerText(body, TITLE_RE),
@@ -132,13 +139,23 @@ async function downloadEpg(baseUrl: string, username: string, password: string):
   drainProgrammes(buffer + decoder.decode(), byChannel)
 
   // Some panels emit duplicate <programme> entries (same channel + start);
-  // keep the first of each so downstream ids stay unique.
+  // keep the first of each so downstream ids stay unique. Also drop anything
+  // outside RETAIN_HOURS here — a channel whose remaining programmes are all
+  // out of range is removed entirely so it doesn't sit in the map for
+  // nothing.
+  const minTs = Math.floor(Date.now() / 1000)
+  const maxTs = minTs + RETAIN_HOURS * 3600
   for (const [channel, programs] of byChannel) {
     programs.sort((a, b) => a.start_timestamp - b.start_timestamp)
-    byChannel.set(
-      channel,
-      programs.filter((p, i) => i === 0 || p.start_timestamp !== programs[i - 1].start_timestamp)
+    const deduped = programs.filter(
+      (p, i) => i === 0 || p.start_timestamp !== programs[i - 1].start_timestamp
     )
+    const windowed = deduped.filter((p) => p.stop_timestamp > minTs && p.start_timestamp < maxTs)
+    if (windowed.length) {
+      byChannel.set(channel, windowed)
+    } else {
+      byChannel.delete(channel)
+    }
   }
   return byChannel
 }

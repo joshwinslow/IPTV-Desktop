@@ -1,47 +1,33 @@
 import './styles/index.css'
-import './styles/globals.css';
+import './styles/globals.css'
 
-import { StrictMode, useEffect } from 'react'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import {
-  createRouter,
-  RouterProvider,
-  createHashHistory,
-  type ErrorComponentProps,
-} from '@tanstack/react-router';
-import { routeTree } from './routeTree.gen';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import ErrorBoundary from './components/ErrorBoundary';
-import ErrorFallback from './components/ErrorFallback';
-import { initGestureNavigation } from './lib/gestureNavigation';
+import { createRouter, RouterProvider, createHashHistory } from '@tanstack/react-router'
+import { routeTree } from './routeTree.gen'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import ErrorBoundary from './components/ErrorBoundary'
+import RouteErrorFallback from './components/RouteErrorFallback'
+import { initGestureNavigation } from './lib/gestureNavigation'
 // Applies the persisted theme class at module load, before the first render,
 // so the app never flashes the wrong theme on launch.
-import './lib/theme';
-
-// Route-render errors are caught by TanStack Router's own error boundary
-// before they'd ever reach <ErrorBoundary> below, so it needs its own
-// reporting + fallback UI rather than relying on the outer one.
-function RouteErrorFallback({ error, reset }: ErrorComponentProps): React.JSX.Element {
-  useEffect(() => {
-    const message = error instanceof Error ? error.message : String(error)
-    const stack = error instanceof Error ? error.stack : undefined
-    window.api.reportRendererError(message, stack).catch(() => {})
-  }, [error])
-
-  return <ErrorFallback onReset={reset} resetLabel="Try Again" fullScreen={false} />
-}
+import './lib/theme'
 
 const router = createRouter({
   routeTree,
   context: {},
   scrollRestoration: true,
   defaultStructuralSharing: true,
+  // Preloads a route's chunk + loader on link hover/focus instead of waiting
+  // for the click — the biggest route chunk (PlayerGuideSplit, ~1.2MB, hls.js)
+  // otherwise only starts fetching after the user has already clicked in.
+  defaultPreload: 'intent',
   defaultErrorComponent: RouteErrorFallback,
   // Browser history reads window.location, but the packaged app loads via
   // file://.../index.html - the router sees that absolute path instead of
   // "/" and can't match any route. Hash history sidesteps this since it
   // never depends on the outer file/http URL.
-  history: createHashHistory(),
+  history: createHashHistory()
 })
 
 // Trackpad swipe / mouse-button back-forward navigation.

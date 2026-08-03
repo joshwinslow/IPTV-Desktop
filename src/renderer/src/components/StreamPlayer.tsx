@@ -20,7 +20,7 @@ type Props = {
 const dolbyStreams = new Set<number>()
 
 function proxiedUrl(url: string): string {
-  return `http://127.0.0.1:${window.api.audioProxyPort}/stream?src=${encodeURIComponent(url)}`
+  return `http://127.0.0.1:${window.api.audioProxyPort}/stream?src=${encodeURIComponent(url)}&token=${encodeURIComponent(window.api.audioProxyToken)}`
 }
 
 // `<StreamPlayer>` remounts on every channel switch (see the `key={selectedStream}`
@@ -185,12 +185,15 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
     scheduleHide()
   }, [scheduleHide])
 
+  // Only manages the fade-out timer here — forcing controls visible while
+  // paused/errored/menu-open is handled at render time below (see
+  // `effectivelyVisible`) instead of a synchronous setState in this effect,
+  // so a pause doesn't need an extra render just to flip controlsVisible.
   useEffect(() => {
     if (playing && !error && !menuOpen) {
       scheduleHide()
-    } else {
-      if (hideTimer.current) clearTimeout(hideTimer.current)
-      setControlsVisible(true)
+    } else if (hideTimer.current) {
+      clearTimeout(hideTimer.current)
     }
     return () => {
       if (hideTimer.current) clearTimeout(hideTimer.current)
@@ -231,6 +234,9 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
         if (videoEl.paused) videoEl.play().catch(() => {})
         else videoEl.pause()
       } else if (e.key === 'm') {
+        // Imperative DOM API: sets the <video> element's own muted property,
+        // not a React-managed value.
+        // eslint-disable-next-line react-hooks/immutability
         if (videoEl) videoEl.muted = !videoEl.muted
       } else if (e.key === 'f') {
         toggleFullscreen()
@@ -239,7 +245,11 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
     [videoEl, toggleFullscreen]
   )
 
-  const uiVisibility = controlsVisible
+  // Forced visible whenever paused/errored/menu-open, regardless of the raw
+  // fade-timer state — see the effect above.
+  const effectivelyVisible = controlsVisible || !playing || error !== null || menuOpen
+
+  const uiVisibility = effectivelyVisible
     ? 'opacity-100 transition-opacity duration-300'
     : 'opacity-0 pointer-events-none transition-opacity duration-300'
 
@@ -247,7 +257,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
     <div
       ref={containerRef}
       className="relative h-full bg-black overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      style={{ cursor: controlsVisible ? undefined : 'none' }}
+      style={{ cursor: effectivelyVisible ? undefined : 'none' }}
       onPointerMove={wake}
       onKeyDown={onKeyDown}
       tabIndex={0}

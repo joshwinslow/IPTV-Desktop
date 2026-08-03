@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'http'
 import type { AddressInfo } from 'net'
+import { randomBytes } from 'crypto'
 import { spawn, execFileSync, type ChildProcess } from 'child_process'
 import ffmpegStatic from 'ffmpeg-static'
 
@@ -29,6 +30,23 @@ const children = new Set<ChildProcess>()
 // it grow for the life of the process (insertion order ≈ oldest first).
 const VIDEO_CODEC_CACHE_MAX = 100
 const videoCodecCache = new Map<string, string | null>()
+
+// The server binds to 127.0.0.1 only, but that still means any other local
+// process (or a web page's <video src>, since cross-origin media GETs aren't
+// blocked by CORS) could otherwise hit it and make this app spawn ffmpeg
+// against an arbitrary URL. A per-launch random token — known only to this
+// app's own renderer via preload's contextBridge — closes that off. Never
+// persisted, so it also can't be replayed across relaunches.
+const authToken = randomBytes(16).toString('hex')
+
+export function getAudioProxyToken(): string {
+  return authToken
+}
+
+// A desktop session only ever plays one or two streams at a time; this just
+// bounds how many concurrent ffmpeg children an unauthenticated-looking
+// flood of requests (or a runaway retry loop) could spawn.
+const MAX_CONCURRENT_PROXIES = 6
 
 /**
  * Chromium can't decode Dolby (AC-3/E-AC-3) audio, so silent streams are
@@ -96,6 +114,14 @@ export async function startAudioProxy(): Promise<number> {
     const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1')
     if (reqUrl.pathname !== '/stream') {
       res.writeHead(404).end()
+      return
+    }
+    if (reqUrl.searchParams.get('token') !== authToken) {
+      res.writeHead(403).end()
+      return
+    }
+    if (children.size >= MAX_CONCURRENT_PROXIES) {
+      res.writeHead(503).end()
       return
     }
 

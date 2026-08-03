@@ -165,18 +165,10 @@ registerSourceMutationHandler((sourceId) => {
 
 export type ElectonicProgramGuide = {
   id: string
-  epg_id: string
-  channel_id: string
-  start: string
-  end: string
-  lang: string
   title: string
   description: string
   start_timestamp: number
   stop_timestamp: number
-  has_archive: number
-  start_date: Date
-  end_date: Date
 }
 
 // How far ahead the guide displays. Also bounds the IPC payload: the main
@@ -224,18 +216,10 @@ export const getBulkElectronicProgramGuide = async (
   for (const [channelId, programs] of Object.entries(byChannel)) {
     result[channelId] = programs.map((p) => ({
       id: `${channelId}-${p.start_timestamp}`,
-      epg_id: '',
-      channel_id: channelId,
-      start: '',
-      end: '',
-      lang: '',
       title: p.title,
       description: p.description,
       start_timestamp: p.start_timestamp,
-      stop_timestamp: p.stop_timestamp,
-      has_archive: 0,
-      start_date: new Date(p.start_timestamp * 1000),
-      end_date: new Date(p.stop_timestamp * 1000)
+      stop_timestamp: p.stop_timestamp
     }))
   }
   return result

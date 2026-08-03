@@ -7,6 +7,10 @@ const shortTimeFormat = new Intl.DateTimeFormat('en-US', {
   hour12: true
 })
 
-export const buildShortDate = (date: Date): string => {
-  return shortTimeFormat.format(date)
+// Takes a unix timestamp (seconds) rather than a Date so callers formatting
+// straight from EPG program data (start_timestamp/stop_timestamp) don't need
+// to allocate a Date first — Intl.DateTimeFormat#format accepts an epoch-ms
+// number directly.
+export const buildShortDate = (epochSeconds: number): string => {
+  return shortTimeFormat.format(epochSeconds * 1000)
 }

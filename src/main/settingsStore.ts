@@ -53,10 +53,23 @@ export function getSettings(): AppSettings {
   return settings
 }
 
+// Chains writes onto one another so concurrent updateSettings() calls (the
+// volume/resize debounces and a theme change can all land close together)
+// never have two writeFile calls in flight at once, which could interleave
+// and truncate settings.json. Each write captures its own JSON snapshot at
+// call time, so writes land in call order and the last call's data always
+// wins.
+let writeQueue: Promise<void> = Promise.resolve()
+
 export function updateSettings(partial: Partial<AppSettings>): void {
   settings = { ...settings, ...partial }
   for (const listener of changeListeners) listener(partial)
-  void fs.writeFile(settingsFilePath(), JSON.stringify(settings))
+  const json = JSON.stringify(settings)
+  writeQueue = writeQueue
+    .then(() => fs.writeFile(settingsFilePath(), json))
+    .catch((err) => {
+      console.error('Failed to persist settings', err)
+    })
 }
 
 export function registerSettingsService(): void {

@@ -67,6 +67,10 @@ function formatHour(date: Date): string {
   return m === 0 ? `${display}:00 ${period}` : `${display}:30 ${period}`
 }
 
+function hasLiveProgram(programs: ElectonicProgramGuide[], nowTs: number): boolean {
+  return programs.some((p) => p.start_timestamp <= nowTs && nowTs < p.stop_timestamp)
+}
+
 // ─── Program row ──────────────────────────────────────────────────────────────
 
 interface ProgramRowProps {
@@ -142,7 +146,7 @@ const ProgramRow = React.memo(function ProgramRow({
                 : 'bg-surface-container-lowest text-foreground border-outline-variant hover:bg-surface-container-high'
             ].join(' ')}
             style={{ left, width }}
-            title={`${program.title}\n${buildShortDate(program.start_date)} – ${buildShortDate(program.end_date)}${program.description ? '\n' + program.description : ''}`}
+            title={`${program.title}\n${buildShortDate(program.start_timestamp)} – ${buildShortDate(program.stop_timestamp)}${program.description ? '\n' + program.description : ''}`}
             aria-label={program.title}
             onClick={() => setStream(stream.stream_id)}
             onKeyDown={(e) => {
@@ -163,7 +167,8 @@ const ProgramRow = React.memo(function ProgramRow({
                     {program.description || 'No description'}
                   </div>
                   <div className="text-[11px] opacity-60 mt-0.5 truncate">
-                    {buildShortDate(program.start_date)} – {buildShortDate(program.end_date)}
+                    {buildShortDate(program.start_timestamp)} –{' '}
+                    {buildShortDate(program.stop_timestamp)}
                   </div>
                 </>
               )}
@@ -190,7 +195,30 @@ const ProgramRow = React.memo(function ProgramRow({
       })}
     </div>
   )
-})
+}, arePropsEqual)
+
+// nowTs ticks every minute so the now-line / "now playing" highlight stay
+// live, but a plain shallow-equal memo would re-render every mounted row on
+// every tick even though only the row(s) with a currently-airing program
+// have anything on screen that depends on it. Custom comparator: fall back
+// to the default shallow check for every other prop, and only treat a
+// changed nowTs as a real prop change for a row that had (or now has) a live
+// program.
+function arePropsEqual(prev: ProgramRowProps, next: ProgramRowProps): boolean {
+  if (
+    prev.stream !== next.stream ||
+    prev.programs !== next.programs ||
+    prev.isLoading !== next.isLoading ||
+    prev.startTimestamp !== next.startTimestamp ||
+    prev.endTimestamp !== next.endTimestamp ||
+    prev.totalWidth !== next.totalWidth ||
+    prev.setStream !== next.setStream
+  ) {
+    return false
+  }
+  if (prev.nowTs === next.nowTs) return true
+  return !hasLiveProgram(next.programs, prev.nowTs) && !hasLiveProgram(next.programs, next.nowTs)
+}
 
 // ─── Main EPG viewer ──────────────────────────────────────────────────────────
 
@@ -251,18 +279,33 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
     gcTime: 60 * 60 * 1000
   })
 
+  // The EPG query never refetches on its own (staleTime: Infinity), so any
+  // time-derived value would freeze at fetch time. A shared clock ticking
+  // once a minute keeps the now-line, "now playing" highlights, and the
+  // timeline's hour boundary moving; a minute of drift is invisible at
+  // ~6.7px per minute.
+  const [nowTs, setNowTs] = useState(() => Math.floor(Date.now() / 1000))
+  useEffect(() => {
+    const timer = setInterval(() => setNowTs(Math.floor(Date.now() / 1000)), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  // Top of the current local hour, recomputed every tick from nowTs above
+  // but only actually changing once an hour — a stable dependency for the
+  // timeline memo below. Depending on nowTs directly there would rebuild the
+  // whole grid (and defeat ProgramRow's memo) on every 60s tick instead of
+  // once an hour.
+  const nowHourTs = useMemo(() => {
+    const d = new Date(nowTs * 1000)
+    return Math.floor(
+      new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), 0, 0).getTime() / 1000
+    )
+  }, [nowTs])
+
   const { startTimestamp, endTimestamp, halfHourSlots, totalWidth, programsByChannel } =
     useMemo(() => {
-      const now = new Date()
-      const startHour = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        now.getHours(),
-        0,
-        0
-      )
-      const startTs = Math.floor(startHour.getTime() / 1000)
+      const startTs = nowHourTs
+      const startHour = new Date(startTs * 1000)
 
       // Timeline runs to the latest known stop time, but never past the
       // display window — multi-day guide data would otherwise stretch the
@@ -304,7 +347,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
         programsByChannel: byChannel
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dataUpdatedAt])
+    }, [dataUpdatedAt, nowHourTs])
 
   // Filters against data the guide already holds in memory (channel names,
   // already-fetched program titles) — no fetch, so this is instant on every
@@ -319,16 +362,6 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
       return programs?.some((p) => p.title.toLowerCase().includes(trimmedFilter)) ?? false
     })
   }, [sortedStreams, trimmedFilter, programsByChannel])
-
-  // The EPG query never refetches on its own (staleTime: Infinity), so any
-  // time-derived value would freeze at fetch time. A shared clock ticking
-  // once a minute keeps the now-line and "now playing" highlights moving;
-  // a minute of drift is invisible at ~6.7px per minute.
-  const [nowTs, setNowTs] = useState(() => Math.floor(Date.now() / 1000))
-  useEffect(() => {
-    const timer = setInterval(() => setNowTs(Math.floor(Date.now() / 1000)), 60_000)
-    return () => clearInterval(timer)
-  }, [])
 
   const currentOffset = Math.round(((nowTs - startTimestamp) / 1800) * PX_PER_HALF_HOUR)
 
@@ -432,9 +465,13 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
           onScroll={handleGridScroll}
         >
           <div style={{ width: CHANNEL_COL_WIDTH + totalWidth }}>
-            {/* Timeline header — sticks to the top while scrolling vertically */}
+            {/* Timeline header — sticks to the top while scrolling vertically.
+              glass-chrome-tint (not glass-chrome): its own backdrop-filter
+              can't blur this scroller's own content in Chromium (see the
+              .glass-blur underlay below), so it would only cost a pointless
+              blur pass. */}
             <div
-              className="sticky top-0 z-30 flex glass-chrome glass-highlight-top border-b border-outline-variant"
+              className="sticky top-0 z-30 flex glass-chrome-tint glass-highlight-top border-b border-outline-variant"
               style={{ height: TIME_HEADER_HEIGHT }}
             >
               {/* Spacer keeping the slot row aligned with the program grid —
@@ -459,9 +496,12 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
             <div className="flex">
               {/* Channel column — sticks to the left while scrolling horizontally.
                 Explicit height keeps the scroll extent constant while only the
-                windowed rows are mounted. */}
+                windowed rows are mounted. glass-chrome-tint (not glass-chrome)
+                for the same in-scroller-blur-is-inert reason as the header
+                above — and this pane can run to tens of thousands of px tall,
+                so a live blur here is pure waste. */}
               <div
-                className="sticky left-0 z-20 flex-shrink-0 glass-chrome border-r border-outline-variant"
+                className="sticky left-0 z-20 flex-shrink-0 glass-chrome-tint border-r border-outline-variant"
                 style={{ width: CHANNEL_COL_WIDTH, height: columnHeight }}
               >
                 {topSpacerHeight > 0 && <div style={{ height: topSpacerHeight }} />}

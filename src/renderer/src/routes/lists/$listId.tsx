@@ -5,6 +5,7 @@ import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
 import { getChannelLists, useChannelLists, type ChannelList } from '@renderer/lib/channelLists'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ListVideo } from 'lucide-react'
+import { useMemo } from 'react'
 
 function EmptyList({ list }: { list: ChannelList }): React.JSX.Element {
   return (
@@ -53,8 +54,11 @@ const RouteComponent = (): React.JSX.Element => {
   // breadcrumb and "Remove from <list>" drops the row without re-navigating.
   const list = useChannelLists().find((l) => l.id === listId)
 
-  const memberIds = new Set(list?.channels.map((c) => c.streamId))
-  const streams = allStreams.filter((s) => memberIds.has(s.stream_id))
+  const memberIds = useMemo(() => new Set(list?.channels.map((c) => c.streamId)), [list])
+  const streams = useMemo(
+    () => allStreams.filter((s) => memberIds.has(s.stream_id)),
+    [allStreams, memberIds]
+  )
 
   return (
     <div className="h-full flex flex-col">
