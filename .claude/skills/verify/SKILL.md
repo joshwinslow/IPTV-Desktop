@@ -26,7 +26,7 @@ const browser = await chromium.connectOverCDP('http://localhost:9222')
 // find page whose url starts with http://localhost:517 — retry in a loop, pages appear late
 ```
 
-- **Seed credentials at the start of every drive script** (they are lost if Electron is killed before flushing localStorage): keys `iptv-desktop-server-url` / `iptv-desktop-username` / `iptv-desktop-password`, then `page.reload()`. Test creds: server `https://provider.example/`, user `REDACTED-USERNAME`, pass `REDACTED-PASSWORD`.
+- **Seed credentials at the start of every drive script** (they are lost if Electron is killed before flushing localStorage): keys `iptv-desktop-server-url` / `iptv-desktop-username` / `iptv-desktop-password`, then `page.reload()`. Read the test creds from the untracked `.claude/verify-creds.local.json` (`{ "url": …, "username": …, "password": … }`) — never hardcode them in a script or commit them. If that file is missing, ask the user for the values rather than guessing.
 - **End the script with `process.exit(0)`** (or `browser.close()`), otherwise the CDP connection keeps node alive forever.
 - Navigate by dispatching `new MouseEvent('click', { bubbles: true })` via `page.evaluate` — viewport clicks fail on auto-scrolled content.
 - Live TV → first category card → guide. Wait for `.epg-scrollbar`, then for `.animate-pulse` skeletons to disappear (provider API can take 10–60s).

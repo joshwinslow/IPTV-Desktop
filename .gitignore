@@ -9,3 +9,15 @@ out
 # Vendored by `npm run skills:install` (impeccable devDependency) — not our
 # code, regenerate rather than commit.
 .claude/skills/impeccable/
+
+# Per-machine Claude Code settings and local test credentials — never commit.
+# Shared config belongs in .claude/settings.json instead.
+.claude/settings.local.json
+.claude/*.local.json
+
+# TanStack Router scratch output (routeTree.gen.ts is the real artifact).
+.tanstack/
+
+# Captured provider API responses kept locally for reference — real listing data,
+# not imported by any code.
+src/StreamElectronicProgramGuide.json
