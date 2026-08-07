@@ -12,7 +12,7 @@ import type { ElectonicProgramGuide, Stream } from '@renderer/api/xtream-service
 import { buildShortDate } from '@renderer/lib/dateUtil'
 import { formatHalfHour, hasLiveProgram } from '@renderer/lib/epgFormat'
 import { NO_PROGRAMS, useEpgTimeline } from '@renderer/lib/useEpgTimeline'
-import { ArrowDown, ArrowUp, History, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, Star } from 'lucide-react'
 import { toggleFavoriteStream, useFavoriteStreamIds } from '@renderer/lib/favorites'
 import {
   setGuideSortColumn,
@@ -39,15 +39,9 @@ import ChannelListNameDialog from '@renderer/components/ChannelListNameDialog'
 // not a floating surface (see CLAUDE.md's Liquid Glass section).
 
 const FAV_COL_WIDTH = 32
-const CATCHUP_COL_WIDTH = 36
 const PX_PER_HALF_HOUR = 200
 const ROW_HEIGHT = 44
 const HEADER_HEIGHT = 40
-// Below this container width the Catchup column is dropped so the timeline
-// keeps a usable amount of room — a structural pixel threshold, not a
-// Tailwind breakpoint (same exception CLAUDE.md carves out for the grid's
-// ROW_HEIGHT/CHANNEL_COL_WIDTH).
-const HIDE_CATCHUP_BELOW = 820
 const OVERSCAN_ROWS = 8
 
 // Name column is user-resizable (drag the header's right edge); width
@@ -244,7 +238,7 @@ const TimelineRow = React.memo(function TimelineRow({
 
   return (
     // Mouse-clickable only, deliberately not a keyboard/AT target: the left
-    // row (favorite/name/catchup) already exposes the identical "play this
+    // row (favorite/name) already exposes the identical "play this
     // channel" action as a proper focusable button. Giving this block its
     // own tabIndex too would double every row's tab stops and, because it's
     // a structurally separate sticky column, put them in a broken order —
@@ -367,14 +361,12 @@ const GuideTable: React.FC<GuideTableProps> = ({ streams, setStream, channelList
 
   const currentOffset = Math.round(((nowTs - startTimestamp) / 1800) * PX_PER_HALF_HOUR)
 
-  // ─── Row virtualization + responsive column collapse ──────────────────────
+  // ─── Row virtualization ─────────────────────────────────────────────────────
   const [rowWindow, setRowWindow] = useState({ start: 0, end: 0 })
-  const [containerWidth, setContainerWidth] = useState(0)
 
   const updateMeasurements = useCallback(() => {
     const grid = gridRef.current
     if (!grid) return
-    setContainerWidth(grid.clientWidth)
     const start = Math.max(0, Math.floor(grid.scrollTop / ROW_HEIGHT) - OVERSCAN_ROWS)
     const end = Math.min(
       filteredStreams.length,
@@ -411,8 +403,7 @@ const GuideTable: React.FC<GuideTableProps> = ({ streams, setStream, channelList
 
   useEffect(() => registerJumpToNow(jumpToNow), [jumpToNow])
 
-  const showCatchup = containerWidth === 0 || containerWidth >= HIDE_CATCHUP_BELOW
-  const leftWidth = FAV_COL_WIDTH + nameColWidth + (showCatchup ? CATCHUP_COL_WIDTH : 0)
+  const leftWidth = FAV_COL_WIDTH + nameColWidth
 
   const visibleStreams = filteredStreams.slice(rowWindow.start, rowWindow.end)
   const topSpacerHeight = rowWindow.start * ROW_HEIGHT
@@ -482,15 +473,6 @@ const GuideTable: React.FC<GuideTableProps> = ({ streams, setStream, channelList
                     onCommit={commitNameColWidth}
                   />
                 </div>
-                {showCatchup && (
-                  <div
-                    className="flex items-center justify-center h-full flex-shrink-0 text-on-surface-variant"
-                    style={{ width: CATCHUP_COL_WIDTH }}
-                    title="Catchup availability"
-                  >
-                    <History className="size-3.5" aria-hidden="true" />
-                  </div>
-                )}
               </div>
               <div className="flex h-full" style={{ width: totalWidth }}>
                 {halfHourSlots.map((slot, idx) => (
@@ -572,27 +554,6 @@ const GuideTable: React.FC<GuideTableProps> = ({ streams, setStream, channelList
                             {stream.name}
                           </span>
                         </div>
-                        {showCatchup && (
-                          <div
-                            className="flex items-center justify-center h-full flex-shrink-0"
-                            style={{ width: CATCHUP_COL_WIDTH }}
-                          >
-                            {stream.tv_archive > 0 && (
-                              <span
-                                title={
-                                  stream.tv_archive_duration
-                                    ? `Catchup available (${stream.tv_archive_duration}d)`
-                                    : 'Catchup available'
-                                }
-                              >
-                                <History
-                                  className="size-3.5 text-on-surface-variant"
-                                  aria-hidden="true"
-                                />
-                              </span>
-                            )}
-                          </div>
-                        )}
                       </div>
                     </ChannelContextMenu>
                   )
