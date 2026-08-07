@@ -8,37 +8,22 @@ import React, {
   useRef,
   useState
 } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import {
-  getBulkElectronicProgramGuide,
-  EPG_WINDOW_HOURS,
-  type ElectonicProgramGuide,
-  type Stream
-} from '@renderer/api/xtream-service'
+import type { ElectonicProgramGuide, Stream } from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
-import { Check, ListPlus, ListX, Plus, Star } from 'lucide-react'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-  ContextMenuTrigger
-} from '@renderer/components/ui/context-menu'
-import { toggleFavoriteStream, useFavoriteStreamIds } from '@renderer/lib/favorites'
-import { useActiveSource } from '@renderer/lib/sources'
-import { sortStreams, useGuideSortMode } from '@renderer/lib/guideSort'
+import { formatHalfHour, hasLiveProgram } from '@renderer/lib/epgFormat'
+import { NO_PROGRAMS, useEpgTimeline } from '@renderer/lib/useEpgTimeline'
+import { Star } from 'lucide-react'
+import { useFavoriteStreamIds } from '@renderer/lib/favorites'
+import { sortStreams, useGuideSortState } from '@renderer/lib/guideSort'
 import { registerJumpToNow } from '@renderer/lib/guideJumpToNow'
 import { setGuideFilterText, useGuideFilterText } from '@renderer/lib/guideFilter'
 import {
   createChannelList,
-  isChannelInList,
   toggleChannelInList,
   useChannelLists,
   type ChannelListEntry
 } from '@renderer/lib/channelLists'
+import ChannelContextMenu from '@renderer/components/guide/ChannelContextMenu'
 import ChannelListNameDialog from '@renderer/components/ChannelListNameDialog'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -47,29 +32,10 @@ const CHANNEL_COL_WIDTH = 200
 const PX_PER_HALF_HOUR = 200
 const ROW_HEIGHT = 64
 const TIME_HEADER_HEIGHT = 48
-const MIN_HOURS = 6
 const SCROLLBAR_THICKNESS = 10
 // Rows rendered beyond the visible viewport on each side, so fast wheel
 // scrolling doesn't outrun the virtualization window.
 const OVERSCAN_ROWS = 5
-
-// Stable empty array so channels without EPG data don't get a fresh `[]`
-// each render, which would defeat ProgramRow's React.memo.
-const NO_PROGRAMS: ElectonicProgramGuide[] = []
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function formatHour(date: Date): string {
-  const h = date.getHours()
-  const m = date.getMinutes()
-  const period = h >= 12 ? 'PM' : 'AM'
-  const display = h % 12 || 12
-  return m === 0 ? `${display}:00 ${period}` : `${display}:30 ${period}`
-}
-
-function hasLiveProgram(programs: ElectonicProgramGuide[], nowTs: number): boolean {
-  return programs.some((p) => p.start_timestamp <= nowTs && nowTs < p.stop_timestamp)
-}
 
 // ─── Program row ──────────────────────────────────────────────────────────────
 
@@ -236,14 +202,13 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
   const vscrollRef = useRef<HTMLDivElement>(null)
   const favoriteIds = useFavoriteStreamIds()
   const channelLists = useChannelLists()
-  const activeSourceId = useActiveSource()?.id
   // Channel awaiting a name for a new list; the dialog is open while set.
   const [newListEntry, setNewListEntry] = useState<ChannelListEntry | null>(null)
 
-  const sortMode = useGuideSortMode()
+  const sortState = useGuideSortState()
   const sortedStreams = useMemo(
-    () => sortStreams(streams, sortMode, favoriteIds),
-    [streams, sortMode, favoriteIds]
+    () => sortStreams(streams, sortState, favoriteIds),
+    [streams, sortState, favoriteIds]
   )
 
   // Clears any filter left over from a previously viewed channel list —
@@ -257,97 +222,15 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
 
   const filterText = useGuideFilterText()
 
-  const channelIds = useMemo(
-    () => [...new Set(streams.map((s) => s.epg_channel_id).filter(Boolean))].sort(),
-    [streams]
-  )
-
   const {
-    data: epgByChannel,
+    startTimestamp,
+    endTimestamp,
+    halfHourSlots,
+    totalWidth,
+    programsByChannel,
     isLoading: epgIsLoading,
-    dataUpdatedAt
-  } = useQuery({
-    queryKey: ['epg', activeSourceId, channelIds],
-    queryFn: () => getBulkElectronicProgramGuide(channelIds),
-    staleTime: Infinity,
-    // Unfavoriting / removing a channel narrows channelIds, which is a new
-    // query key. Keep showing the previous guide while the subset refetches
-    // (fast — main caches 12h) instead of flashing every row's skeleton.
-    placeholderData: keepPreviousData,
-    // Outlive the default 5-minute collection so leaving the guide and coming
-    // back doesn't redo the IPC transfer + mapping (main caches for 12h).
-    gcTime: 60 * 60 * 1000
-  })
-
-  // The EPG query never refetches on its own (staleTime: Infinity), so any
-  // time-derived value would freeze at fetch time. A shared clock ticking
-  // once a minute keeps the now-line, "now playing" highlights, and the
-  // timeline's hour boundary moving; a minute of drift is invisible at
-  // ~6.7px per minute.
-  const [nowTs, setNowTs] = useState(() => Math.floor(Date.now() / 1000))
-  useEffect(() => {
-    const timer = setInterval(() => setNowTs(Math.floor(Date.now() / 1000)), 60_000)
-    return () => clearInterval(timer)
-  }, [])
-
-  // Top of the current local hour, recomputed every tick from nowTs above
-  // but only actually changing once an hour — a stable dependency for the
-  // timeline memo below. Depending on nowTs directly there would rebuild the
-  // whole grid (and defeat ProgramRow's memo) on every 60s tick instead of
-  // once an hour.
-  const nowHourTs = useMemo(() => {
-    const d = new Date(nowTs * 1000)
-    return Math.floor(
-      new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), 0, 0).getTime() / 1000
-    )
-  }, [nowTs])
-
-  const { startTimestamp, endTimestamp, halfHourSlots, totalWidth, programsByChannel } =
-    useMemo(() => {
-      const startTs = nowHourTs
-      const startHour = new Date(startTs * 1000)
-
-      // Timeline runs to the latest known stop time, but never past the
-      // display window — multi-day guide data would otherwise stretch the
-      // grid to tens of thousands of pixels of unreachable cells.
-      let maxEndTs = startTs + MIN_HOURS * 3600
-      const capTs = startTs + EPG_WINDOW_HOURS * 3600
-      for (const programs of Object.values(epgByChannel ?? {})) {
-        for (const epg of programs) {
-          if (epg.stop_timestamp > maxEndTs) maxEndTs = epg.stop_timestamp
-        }
-      }
-      if (maxEndTs > capTs) maxEndTs = capTs
-
-      const totalHalfHours = Math.ceil((maxEndTs - startTs) / 1800)
-      const endTs = startTs + totalHalfHours * 1800
-      const slots: Date[] = []
-      for (let i = 0; i < totalHalfHours; i++) {
-        slots.push(new Date(startHour.getTime() + i * 30 * 60 * 1000))
-      }
-
-      // Keep only programmes overlapping the timeline. The main process
-      // already windows the payload, but a cached query fetched hours ago can
-      // still hold programmes that have since ended — those would render as
-      // off-canvas DOM at negative offsets. Built here (not per render) so
-      // the arrays stay reference-stable for ProgramRow's memo.
-      const byChannel: Record<string, ElectonicProgramGuide[]> = {}
-      for (const [channelId, programs] of Object.entries(epgByChannel ?? {})) {
-        const visible = programs.filter(
-          (p) => p.stop_timestamp > startTs && p.start_timestamp < endTs
-        )
-        if (visible.length) byChannel[channelId] = visible
-      }
-
-      return {
-        startTimestamp: startTs,
-        endTimestamp: endTs,
-        halfHourSlots: slots,
-        totalWidth: totalHalfHours * PX_PER_HALF_HOUR,
-        programsByChannel: byChannel
-      }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dataUpdatedAt, nowHourTs])
+    nowTs
+  } = useEpgTimeline(streams, PX_PER_HALF_HOUR)
 
   // Filters against data the guide already holds in memory (channel names,
   // already-fetched program titles) — no fetch, so this is instant on every
@@ -486,7 +369,7 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
                     style={{ width: PX_PER_HALF_HOUR }}
                   >
                     <span className="text-[12px] font-medium text-foreground">
-                      {formatHour(slot)}
+                      {formatHalfHour(slot)}
                     </span>
                   </div>
                 ))}
@@ -507,94 +390,51 @@ const EPGViewer: React.FC<EPGViewerProps> = ({ streams, setStream, channelList }
                 {topSpacerHeight > 0 && <div style={{ height: topSpacerHeight }} />}
                 {visibleStreams.map((stream) => {
                   const favorited = favoriteIds.has(stream.stream_id)
-                  const listEntry: ChannelListEntry = {
-                    streamId: stream.stream_id,
-                    streamName: stream.name,
-                    streamIcon: stream.stream_icon,
-                    categoryId: stream.category_id
-                  }
                   return (
-                    <ContextMenu key={stream.stream_id}>
-                      <ContextMenuTrigger asChild>
-                        <div
-                          tabIndex={0}
-                          aria-haspopup="menu"
-                          className="border-b border-outline-variant flex items-center gap-3 px-4 cursor-context-menu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                          style={{ height: ROW_HEIGHT }}
-                          title={stream.name}
-                        >
-                          {stream.stream_icon ? (
-                            <img
-                              src={stream.stream_icon}
-                              alt=""
-                              className="w-8 h-8 rounded-lg object-contain flex-shrink-0 bg-muted"
-                              onError={(e) => {
-                                ;(e.currentTarget as HTMLImageElement).style.display = 'none'
-                              }}
-                            />
-                          ) : (
-                            <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
-                              {stream.name.slice(0, 3)}
-                            </div>
-                          )}
-                          <span className="flex-1 min-w-0 text-[13px] font-medium line-clamp-2 text-foreground leading-tight">
-                            {stream.name}
-                          </span>
-                          {favorited && (
-                            <>
-                              <Star
-                                size={14}
-                                aria-hidden="true"
-                                className="flex-shrink-0 fill-yellow-400 text-yellow-400"
-                              />
-                              <span className="sr-only">Favorited</span>
-                            </>
-                          )}
-                        </div>
-                      </ContextMenuTrigger>
-                      <ContextMenuContent>
-                        <ContextMenuItem onClick={() => toggleFavoriteStream(listEntry)}>
-                          <Star className={favorited ? 'fill-yellow-400 text-yellow-400' : ''} />
-                          {favorited ? 'Remove from Favorites' : 'Add to Favorites'}
-                        </ContextMenuItem>
-                        {channelList && (
-                          <ContextMenuItem
-                            onClick={() => toggleChannelInList(channelList.id, listEntry)}
-                          >
-                            <ListX />
-                            Remove from “{channelList.name}”
-                          </ContextMenuItem>
+                    <ChannelContextMenu
+                      key={stream.stream_id}
+                      stream={stream}
+                      favorited={favorited}
+                      channelLists={channelLists}
+                      channelList={channelList}
+                      onRequestNewList={setNewListEntry}
+                    >
+                      <div
+                        tabIndex={0}
+                        aria-haspopup="menu"
+                        className="border-b border-outline-variant flex items-center gap-3 px-4 cursor-context-menu focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                        style={{ height: ROW_HEIGHT }}
+                        title={stream.name}
+                      >
+                        {stream.stream_icon ? (
+                          <img
+                            src={stream.stream_icon}
+                            alt=""
+                            className="w-8 h-8 rounded-lg object-contain flex-shrink-0 bg-muted"
+                            onError={(e) => {
+                              ;(e.currentTarget as HTMLImageElement).style.display = 'none'
+                            }}
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 text-[10px] font-bold text-muted-foreground uppercase">
+                            {stream.name.slice(0, 3)}
+                          </div>
                         )}
-                        <ContextMenuSub>
-                          <ContextMenuSubTrigger>
-                            <ListPlus />
-                            Add to Channel List
-                          </ContextMenuSubTrigger>
-                          <ContextMenuSubContent>
-                            <ContextMenuItem onClick={() => setNewListEntry(listEntry)}>
-                              <Plus />
-                              New Channel List…
-                            </ContextMenuItem>
-                            {channelLists.length > 0 && <ContextMenuSeparator />}
-                            {channelLists.map((list) => (
-                              <ContextMenuItem
-                                key={list.id}
-                                onClick={() => toggleChannelInList(list.id, listEntry)}
-                              >
-                                <Check
-                                  className={
-                                    isChannelInList(list, stream.stream_id)
-                                      ? 'opacity-100'
-                                      : 'opacity-0'
-                                  }
-                                />
-                                {list.name}
-                              </ContextMenuItem>
-                            ))}
-                          </ContextMenuSubContent>
-                        </ContextMenuSub>
-                      </ContextMenuContent>
-                    </ContextMenu>
+                        <span className="flex-1 min-w-0 text-[13px] font-medium line-clamp-2 text-foreground leading-tight">
+                          {stream.name}
+                        </span>
+                        {favorited && (
+                          <>
+                            <Star
+                              size={14}
+                              aria-hidden="true"
+                              className="flex-shrink-0 fill-yellow-400 text-yellow-400"
+                            />
+                            <span className="sr-only">Favorited</span>
+                          </>
+                        )}
+                      </div>
+                    </ChannelContextMenu>
                   )
                 })}
               </div>

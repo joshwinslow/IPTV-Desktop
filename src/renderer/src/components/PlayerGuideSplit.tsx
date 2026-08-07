@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronsUp } from 'lucide-react'
 import Guide from '@renderer/components/guide/Guide'
+import GuideTable from '@renderer/components/guide/GuideTable'
 import StreamPlayer from '@renderer/components/StreamPlayer'
+import { useGuideViewMode } from '@renderer/lib/guideViewMode'
 import type { Stream } from '@renderer/api/xtream-service'
 
 // Guide height as a fraction of the player+guide area. The divider drags
@@ -28,6 +30,8 @@ export default function PlayerGuideSplit({
   const [selectedStream, setSelectedStream] = useState<number | null>(initialStreamId ?? null)
   const [guideFrac, setGuideFrac] = useState(GUIDE_MAX)
   const [collapsed, setCollapsed] = useState(false)
+  const viewMode = useGuideViewMode()
+  const GuideComponent = viewMode === 'table' ? GuideTable : Guide
 
   const closePlayer = useCallback(() => {
     setSelectedStream(null)
@@ -118,11 +122,14 @@ export default function PlayerGuideSplit({
     }
   }, [])
 
-  // `<Guide>` renders a large, unvirtualized DOM tree, so it stays mounted
-  // continuously here — only its wrapping container's class/style change
-  // between the three layouts (full-height, resizable split, collapsed).
-  // Branching into structurally different JSX trees per state used to force
-  // React to unmount and rebuild the whole grid on every player open/close.
+  // Whichever guide view is active renders a large DOM tree, so it stays
+  // mounted continuously here — only its wrapping container's class/style
+  // change between the three layouts (full-height, resizable split,
+  // collapsed). Branching into structurally different JSX trees per state
+  // used to force React to unmount and rebuild the whole grid on every
+  // player open/close. (Switching GuideComponent itself between Guide and
+  // GuideTable still remounts — that only happens on an explicit view-mode
+  // toggle, not on every drag frame, so it's not the case this guards.)
   const showPlayer = selectedStream !== null
   const guideHidden = showPlayer && collapsed
 
@@ -182,7 +189,7 @@ export default function PlayerGuideSplit({
         className={guideHidden ? 'hidden' : showPlayer ? 'flex-shrink-0 min-h-0' : 'flex-1 min-h-0'}
         style={showPlayer && !collapsed ? { height: `${guideFrac * 100}%` } : undefined}
       >
-        <Guide streams={streams} setStream={setSelectedStream} channelList={channelList} />
+        <GuideComponent streams={streams} setStream={setSelectedStream} channelList={channelList} />
       </div>
     </div>
   )
