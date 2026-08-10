@@ -1,13 +1,4 @@
-import React, {
-  Dispatch,
-  SetStateAction,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ElectonicProgramGuide, Stream } from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
 import { formatHalfHour, hasLiveProgram } from '@renderer/lib/epgFormat'
@@ -43,6 +34,16 @@ const PX_PER_HALF_HOUR = 200
 const ROW_HEIGHT = 44
 const HEADER_HEIGHT = 40
 const OVERSCAN_ROWS = 8
+
+// Clears the persistent PlayerControls bar that floats over this table's
+// bottom edge (see PlayerGuideSplit) — largest breakpoint's bar height plus
+// its own bottom-4 offset, so the last rows can scroll clear of it. Known
+// trade-off: the native horizontal scrollbar is pinned to the scroller's own
+// bottom edge regardless of this padding, so the centered bar overlaps its
+// middle; the scrollbar's left/right extremes stay grabbable. Don't "fix"
+// this by shrinking the scroll container — that would put the bar over empty
+// background and lose the glass-over-content effect.
+const BOTTOM_BAR_CLEARANCE = 140
 
 // Name column is user-resizable (drag the header's right edge); width
 // persists across sessions the same way other guide preferences do.
@@ -212,7 +213,7 @@ interface TimelineRowProps {
   endTimestamp: number
   nowTs: number
   totalWidth: number
-  setStream: Dispatch<SetStateAction<number | null>>
+  setStream: (streamId: number | null) => void
 }
 
 const TimelineRow = React.memo(function TimelineRow({
@@ -307,7 +308,7 @@ function arePropsEqual(prev: TimelineRowProps, next: TimelineRowProps): boolean 
 
 interface GuideTableProps {
   streams: Stream[]
-  setStream: Dispatch<SetStateAction<number | null>>
+  setStream: (streamId: number | null) => void
   /** Set when this guide is showing a channel list — adds a direct
       "Remove from <list>" item to the row context menu. */
   channelList?: { id: string; name: string }
@@ -427,7 +428,7 @@ const GuideTable: React.FC<GuideTableProps> = ({ streams, setStream, channelList
           native scroll. Opaque (bg-background), unlike the grid: no
           backdrop-filter means no same-scroller-blur workaround is needed. */}
         <div ref={gridRef} className="h-full overflow-auto" onScroll={handleScroll}>
-          <div style={{ width: leftWidth + totalWidth }}>
+          <div style={{ width: leftWidth + totalWidth, paddingBottom: BOTTOM_BAR_CLEARANCE }}>
             {/* Header — sticky top; its left cells are additionally sticky
               left, forming a plain sticky corner (safe here since nothing in
               it needs backdrop-filter). */}

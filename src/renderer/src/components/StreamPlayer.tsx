@@ -2,13 +2,31 @@ import Hls from 'hls.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { getStreamUrl, type Stream } from '@renderer/api/xtream-service'
-import { getLiveBufferSeconds } from '@renderer/lib/playerSettings'
+import {
+  getLiveBufferSeconds,
+  getSessionVolume,
+  setSessionVolume
+} from '@renderer/lib/playerSettings'
 import PlayerControls from './PlayerControls'
 
 type Props = {
   streamId: number
   stream?: Stream
-  onClose: () => void
+  onClose?: () => void
+  // False for the table view's modal usage, which supplies its own chrome
+  // (close/popout buttons) outside this component and renders a persistent
+  // control bar elsewhere — the internal X button, internal PlayerControls,
+  // and pointer-idle cursor/controls fade are all skipped. Video click-to-
+  // play/pause, double-click-fullscreen, and the space/m/f shortcuts stay
+  // active either way. Defaults to true (today's inline grid-view behavior).
+  chrome?: boolean
+  // Externally supplied so the modal can fullscreen the whole guide wrapper
+  // (table + bar) instead of just this player's own box — falls back to an
+  // internal ref, preserving grid view's behavior exactly.
+  containerRef?: React.RefObject<HTMLDivElement | null>
+  onVideoElChange?: (video: HTMLVideoElement | null) => void
+  onHlsChange?: (hls: Hls | null) => void
+  onDolbyChange?: (dolby: boolean) => void
 }
 
 // Chromium can't decode Dolby (AC-3/E-AC-3) audio, so hls.js drops those
@@ -23,22 +41,16 @@ function proxiedUrl(url: string): string {
   return `http://127.0.0.1:${window.api.audioProxyPort}/stream?src=${encodeURIComponent(url)}&token=${encodeURIComponent(window.api.audioProxyToken)}`
 }
 
-// `<StreamPlayer>` remounts on every channel switch (see the `key={selectedStream}`
-// in PlayerGuideSplit), which would otherwise reset the native <video> volume
-// back to full each time. Kept as a module-level value seeded from the last
-// persisted setting so it survives both stream switches and app relaunches.
-let sessionVolume = window.api.initialSettings.volume
-let persistVolumeTimer: ReturnType<typeof setTimeout> | null = null
-
-function rememberVolume(volume: number): void {
-  sessionVolume = volume
-  if (persistVolumeTimer) clearTimeout(persistVolumeTimer)
-  persistVolumeTimer = setTimeout(() => {
-    window.api.updateSettings({ volume })
-  }, 300)
-}
-
-export default function StreamPlayer({ streamId, stream, onClose }: Props): React.JSX.Element {
+export default function StreamPlayer({
+  streamId,
+  stream,
+  onClose,
+  chrome = true,
+  containerRef: externalContainerRef,
+  onVideoElChange,
+  onHlsChange,
+  onDolbyChange
+}: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [useProxy, setUseProxy] = useState(() => dolbyStreams.has(streamId))
   const [playing, setPlaying] = useState(false)
@@ -50,7 +62,8 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
   // along for the quality/audio-track picker (null on the proxy path).
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
   const [hlsInstance, setHlsInstance] = useState<Hls | null>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
+  const internalContainerRef = useRef<HTMLDivElement>(null)
+  const containerRef = externalContainerRef ?? internalContainerRef
 
   // Ref callback with cleanup (React 19): re-runs whenever streamId/useProxy
   // change, tearing down the previous hls instance before attaching the new one
@@ -63,9 +76,14 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
       if (!video) return undefined
 
       setVideoEl(video)
-      video.volume = sessionVolume
-      const onVolumeChange = (): void => rememberVolume(video.volume)
+      onVideoElChange?.(video)
+      video.volume = getSessionVolume()
+      const onVolumeChange = (): void => setSessionVolume(video.volume)
       video.addEventListener('volumechange', onVolumeChange)
+      // Reports the closure's current useProxy on every (re)attach — this
+      // callback ref re-runs on the dolby fallback's setUseProxy(true), so
+      // that transition is exactly when the parent needs to hear about it.
+      onDolbyChange?.(useProxy)
 
       let cancelled = false
       let hls: Hls | null = null
@@ -103,6 +121,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
             lowLatencyMode: false
           })
           setHlsInstance(hls)
+          onHlsChange?.(hls)
           hls.loadSource(url)
           hls.attachMedia(video)
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -157,12 +176,20 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
         cancelled = true
         setVideoEl(null)
         setHlsInstance(null)
+        onVideoElChange?.(null)
+        onHlsChange?.(null)
         video.removeEventListener('volumechange', onVolumeChange)
         hls?.destroy()
         video.removeAttribute('src')
         video.load()
       }
     },
+    // onVideoElChange/onHlsChange/onDolbyChange intentionally excluded: this
+    // ref callback should only re-run (tearing down and rebuilding hls) when
+    // the stream itself changes, not whenever the parent re-renders with a
+    // fresh callback identity. Each (re)attach still reports through
+    // whatever the props currently are via closure.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [streamId, useProxy]
   )
 
@@ -190,6 +217,9 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
   // `effectivelyVisible`) instead of a synchronous setState in this effect,
   // so a pause doesn't need an extra render just to flip controlsVisible.
   useEffect(() => {
+    // No internal chrome to fade when a parent supplies its own (the modal
+    // usage) — skip scheduling entirely rather than fade nothing.
+    if (!chrome) return undefined
     if (playing && !error && !menuOpen) {
       scheduleHide()
     } else if (hideTimer.current) {
@@ -198,7 +228,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
     return () => {
       if (hideTimer.current) clearTimeout(hideTimer.current)
     }
-  }, [playing, error, menuOpen, scheduleHide])
+  }, [chrome, playing, error, menuOpen, scheduleHide])
 
   // Single click toggles play/pause, debounced so it doesn't also fire on the
   // first half of a double click; double click toggles fullscreen (on the
@@ -221,7 +251,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
     else containerRef.current?.requestFullscreen().catch(() => {})
-  }, [])
+  }, [containerRef])
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -256,9 +286,9 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
   return (
     <div
       ref={containerRef}
-      className="relative h-full bg-black overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      style={{ cursor: effectivelyVisible ? undefined : 'none' }}
-      onPointerMove={wake}
+      className="relative h-full w-full bg-black overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      style={{ cursor: chrome && !effectivelyVisible ? 'none' : undefined }}
+      onPointerMove={chrome ? wake : undefined}
       onKeyDown={onKeyDown}
       tabIndex={0}
       role="region"
@@ -299,30 +329,37 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
         </div>
       )}
 
-      {/* Floating glass close button */}
-      <button
-        onClick={onClose}
-        aria-label="Close player"
-        className={`absolute top-3 right-3 z-20 p-2.5 md:p-2.5 lg:p-3 xl:p-3 2xl:p-3.5 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
-      >
-        <X className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
-      </button>
+      {/* Floating glass close button — the modal usage (chrome=false)
+          supplies its own close/popout buttons outside this component. */}
+      {chrome && (
+        <button
+          onClick={onClose}
+          aria-label="Close player"
+          className={`absolute top-3 right-3 z-20 p-2.5 md:p-2.5 lg:p-3 xl:p-3 2xl:p-3.5 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
+        >
+          <X className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
+        </button>
+      )}
 
-      {/* Apple Music-style glass control bar */}
-      <div
-        className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(680px,calc(100%-2rem))] md:w-[min(760px,calc(100%-2rem))] lg:w-[min(840px,calc(100%-2rem))] xl:w-[min(900px,calc(100%-2rem))] 2xl:w-[min(960px,calc(100%-2rem))] ${uiVisibility}`}
-      >
-        <PlayerControls
-          video={videoEl}
-          hls={hlsInstance}
-          containerRef={containerRef}
-          streamName={stream?.name}
-          streamIcon={stream?.stream_icon}
-          epgChannelId={stream?.epg_channel_id}
-          dolby={useProxy}
-          onMenuOpenChange={setMenuOpen}
-        />
-      </div>
+      {/* Apple Music-style glass control bar — the modal usage renders this
+          persistently outside the modal instead (see PlayerGuideSplit). */}
+      {chrome && (
+        <div
+          className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(680px,calc(100%-2rem))] md:w-[min(760px,calc(100%-2rem))] lg:w-[min(840px,calc(100%-2rem))] xl:w-[min(900px,calc(100%-2rem))] 2xl:w-[min(960px,calc(100%-2rem))] ${uiVisibility}`}
+        >
+          <PlayerControls
+            video={videoEl}
+            hls={hlsInstance}
+            containerRef={containerRef}
+            streamName={stream?.name}
+            streamIcon={stream?.stream_icon}
+            epgChannelId={stream?.epg_channel_id}
+            dolby={useProxy}
+            hasStream
+            onMenuOpenChange={setMenuOpen}
+          />
+        </div>
+      )}
     </div>
   )
 }

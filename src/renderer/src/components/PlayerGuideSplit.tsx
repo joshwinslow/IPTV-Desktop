@@ -1,14 +1,18 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronsUp } from 'lucide-react'
+import type Hls from 'hls.js'
 import Guide from '@renderer/components/guide/Guide'
 import GuideTable from '@renderer/components/guide/GuideTable'
 import StreamPlayer from '@renderer/components/StreamPlayer'
+import StreamModal from '@renderer/components/StreamModal'
+import PlayerControls from '@renderer/components/PlayerControls'
 import { useGuideViewMode } from '@renderer/lib/guideViewMode'
 import type { Stream } from '@renderer/api/xtream-service'
 
-// Guide height as a fraction of the player+guide area. The divider drags
-// freely between MAX and MIN, sticks at MIN, and snaps to a collapsed grab
-// bar once the cursor passes another 12.5% below the sticking point.
+// Guide height as a fraction of the player+guide area (grid view only). The
+// divider drags freely between MAX and MIN, sticks at MIN, and snaps to a
+// collapsed grab bar once the cursor passes another 12.5% below the sticking
+// point.
 const GUIDE_MAX = 0.5
 const GUIDE_MIN = 0.25
 const COLLAPSE_THRESHOLD = GUIDE_MIN - 0.125
@@ -21,17 +25,22 @@ type Props = {
   channelList?: { id: string; name: string }
 }
 
-export default function PlayerGuideSplit({
-  streams,
-  initialStreamId,
-  channelList
-}: Props): React.JSX.Element {
+// Table view uses an Apple-Music-style layout (persistent floating control
+// bar + modal video, no split pane) while grid view keeps its resizable
+// inline split-player — different enough UIs that splitting into two
+// components here (rather than branching mid-render) keeps each one's hooks
+// and layout logic linear, and makes deleting the grid path trivial once
+// table view is the only one left.
+export default function PlayerGuideSplit(props: Props): React.JSX.Element {
+  const viewMode = useGuideViewMode()
+  return viewMode === 'table' ? <TablePlayerGuide {...props} /> : <GridPlayerGuide {...props} />
+}
+
+function GridPlayerGuide({ streams, initialStreamId, channelList }: Props): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const [selectedStream, setSelectedStream] = useState<number | null>(initialStreamId ?? null)
   const [guideFrac, setGuideFrac] = useState(GUIDE_MAX)
   const [collapsed, setCollapsed] = useState(false)
-  const viewMode = useGuideViewMode()
-  const GuideComponent = viewMode === 'table' ? GuideTable : Guide
 
   const closePlayer = useCallback(() => {
     setSelectedStream(null)
@@ -122,14 +131,11 @@ export default function PlayerGuideSplit({
     }
   }, [])
 
-  // Whichever guide view is active renders a large DOM tree, so it stays
-  // mounted continuously here — only its wrapping container's class/style
-  // change between the three layouts (full-height, resizable split,
-  // collapsed). Branching into structurally different JSX trees per state
-  // used to force React to unmount and rebuild the whole grid on every
-  // player open/close. (Switching GuideComponent itself between Guide and
-  // GuideTable still remounts — that only happens on an explicit view-mode
-  // toggle, not on every drag frame, so it's not the case this guards.)
+  // The guide stays mounted continuously here — only its wrapping
+  // container's class/style change between the three layouts (full-height,
+  // resizable split, collapsed). Branching into structurally different JSX
+  // trees per state used to force React to unmount and rebuild the whole
+  // grid on every player open/close.
   const showPlayer = selectedStream !== null
   const guideHidden = showPlayer && collapsed
 
@@ -189,7 +195,82 @@ export default function PlayerGuideSplit({
         className={guideHidden ? 'hidden' : showPlayer ? 'flex-shrink-0 min-h-0' : 'flex-1 min-h-0'}
         style={showPlayer && !collapsed ? { height: `${guideFrac * 100}%` } : undefined}
       >
-        <GuideComponent streams={streams} setStream={setSelectedStream} channelList={channelList} />
+        <Guide streams={streams} setStream={setSelectedStream} channelList={channelList} />
+      </div>
+    </div>
+  )
+}
+
+function TablePlayerGuide({ streams, initialStreamId, channelList }: Props): React.JSX.Element {
+  const guideWrapperRef = useRef<HTMLDivElement>(null)
+  const [selectedStream, setSelectedStream] = useState<number | null>(initialStreamId ?? null)
+  // Lifted here (rather than left inside the modal) so the persistent bar —
+  // a sibling of the modal, not a descendant — can drive the same video
+  // element/hls instance/dolby badge.
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
+  const [hlsInstance, setHlsInstance] = useState<Hls | null>(null)
+  const [dolby, setDolby] = useState(false)
+
+  const showPlayer = selectedStream !== null
+
+  // Native Picture-in-Picture is designed to outlive the page state that
+  // opened it (that's the point — the video keeps floating even if you
+  // navigate away), so unmounting the old StreamModal via the `key` change
+  // below does NOT reliably close an active PiP window on its own. Without
+  // this explicit exit, picking a new channel while popped left the old
+  // stream still playing in its PiP window alongside the new one in the
+  // modal. Routed through this one setter (rather than patched at each
+  // GuideTable call site) so every way of picking a channel gets it.
+  const selectStream = useCallback((id: number | null) => {
+    if (document.pictureInPictureElement) {
+      document.exitPictureInPicture().catch(() => {})
+    }
+    setSelectedStream(id)
+  }, [])
+
+  const closePlayer = useCallback(() => {
+    selectStream(null)
+  }, [selectStream])
+
+  // The full stream object rides into the modal/bar so they can show the
+  // channel icon and look up EPG data.
+  const selectedStreamObj = useMemo(
+    () => streams.find((s) => s.stream_id === selectedStream),
+    [streams, selectedStream]
+  )
+
+  return (
+    <div ref={guideWrapperRef} className="relative h-full min-h-0">
+      <GuideTable streams={streams} setStream={selectStream} channelList={channelList} />
+
+      {showPlayer && (
+        <StreamModal
+          key={selectedStream}
+          streamId={selectedStream}
+          stream={selectedStreamObj}
+          containerRef={guideWrapperRef}
+          onClose={closePlayer}
+          onVideoElChange={setVideoEl}
+          onHlsChange={setHlsInstance}
+          onDolbyChange={setDolby}
+        />
+      )}
+
+      {/* Persistent Apple-Music-style bar — always present, even with
+          nothing selected, matching the reference design. Stays `absolute`
+          within the guide wrapper (not `fixed`) so it never overlaps the
+          sidebar. */}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[70] w-[min(680px,calc(100%-2rem))] md:w-[min(760px,calc(100%-2rem))] lg:w-[min(840px,calc(100%-2rem))] xl:w-[min(900px,calc(100%-2rem))] 2xl:w-[min(960px,calc(100%-2rem))]">
+        <PlayerControls
+          video={showPlayer ? videoEl : null}
+          hls={showPlayer ? hlsInstance : null}
+          containerRef={guideWrapperRef}
+          streamName={selectedStreamObj?.name}
+          streamIcon={selectedStreamObj?.stream_icon}
+          epgChannelId={selectedStreamObj?.epg_channel_id}
+          dolby={showPlayer && dolby}
+          hasStream={showPlayer}
+        />
       </div>
     </div>
   )

@@ -16,6 +16,7 @@ import {
   VolumeX
 } from 'lucide-react'
 import type { ElectonicProgramGuide } from '@renderer/api/xtream-service'
+import { getSessionVolume, setSessionVolume } from '@renderer/lib/playerSettings'
 
 type Props = {
   video: HTMLVideoElement | null
@@ -29,6 +30,15 @@ type Props = {
   streamIcon?: string
   epgChannelId?: string
   dolby: boolean
+  // False when the bar is floating with nothing selected (table view's
+  // persistent Apple-Music-style bar). Hides identity/LIVE — there's nothing
+  // to show — and disables transport/PiP/fullscreen (shown, not hidden, so
+  // the bar's layout doesn't jump when a stream is picked) instead of
+  // leaving dead controls. Volume stays live and enabled even with nothing
+  // selected, Apple Music-style: it's a session setting, not a playback
+  // action, so it reads/writes the shared sessionVolume (persisted) instead
+  // of the (absent) video element.
+  hasStream: boolean
   // Lets the player hold the controls visible while the picker menu is open
   onMenuOpenChange?: (open: boolean) => void
 }
@@ -50,11 +60,14 @@ export default function PlayerControls({
   streamIcon,
   epgChannelId,
   dolby,
+  hasStream,
   onMenuOpenChange
 }: Props): React.JSX.Element {
   const [paused, setPaused] = useState(true)
   const [buffering, setBuffering] = useState(false)
-  const [volume, setVolume] = useState(1)
+  // Seeded from the shared session value (not a hardcoded 1) so the idle
+  // bar's volume slider doesn't read "full" when the user last set it lower.
+  const [volume, setVolume] = useState(getSessionVolume)
   const [muted, setMuted] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [iconBroken, setIconBroken] = useState(false)
@@ -197,10 +210,17 @@ export default function PlayerControls({
   }, [video])
 
   const toggleMute = useCallback(() => {
-    // Imperative DOM API: sets the <video> element's own muted property, not
-    // a React-managed value.
-    // eslint-disable-next-line react-hooks/immutability
-    if (video) video.muted = !video.muted
+    if (video) {
+      // Imperative DOM API: sets the <video> element's own muted property,
+      // not a React-managed value.
+      // eslint-disable-next-line react-hooks/immutability
+      video.muted = !video.muted
+    } else {
+      // No video to own `muted` — mirrors the video's own default of
+      // unmuted on every new attach (see StreamPlayer's attachVideo), so
+      // this idle toggle is display-only and never persisted.
+      setMuted((m) => !m)
+    }
   }, [video])
 
   const toggleFullscreen = useCallback(() => {
@@ -223,14 +243,15 @@ export default function PlayerControls({
   const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
 
   const iconButton =
-    'p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3 rounded-full text-on-surface-variant hover:text-foreground hover:bg-surface-container-high transition-colors'
+    'p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3 rounded-full text-on-surface-variant hover:text-foreground hover:bg-surface-container-high transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-on-surface-variant'
 
   return (
-    <div className="flex items-center gap-2 md:gap-2.5 lg:gap-3 xl:gap-3.5 2xl:gap-4 pl-2 md:pl-2.5 lg:pl-3 xl:pl-3.5 2xl:pl-4 pr-3 md:pr-3.5 lg:pr-4 xl:pr-4.5 2xl:pr-5 py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 rounded-[22px] md:rounded-[24px] lg:rounded-[26px] xl:rounded-[28px] 2xl:rounded-[30px] glass-panel">
+    <div className="flex items-center gap-2 md:gap-2.5 lg:gap-3 xl:gap-3.5 2xl:gap-4 pl-2 md:pl-2.5 lg:pl-3 xl:pl-3.5 2xl:pl-4 pr-3 md:pr-3.5 lg:pr-4 xl:pr-4.5 2xl:pr-5 py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 min-h-[58px] md:min-h-[68px] lg:min-h-[70px] xl:min-h-[80px] 2xl:min-h-[82px] rounded-[22px] md:rounded-[24px] lg:rounded-[26px] xl:rounded-[28px] 2xl:rounded-[30px] glass-panel">
       {/* Transport */}
       <button
         onClick={togglePlay}
-        className="p-2.5 md:p-3 lg:p-3 xl:p-3.5 2xl:p-3.5 rounded-full text-foreground hover:bg-surface-container-high transition-colors flex-shrink-0"
+        disabled={!hasStream}
+        className="p-2.5 md:p-3 lg:p-3 xl:p-3.5 2xl:p-3.5 rounded-full text-foreground hover:bg-surface-container-high transition-colors flex-shrink-0 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
         aria-label={paused ? 'Play' : 'Pause'}
       >
         {buffering ? (
@@ -242,51 +263,69 @@ export default function PlayerControls({
         )}
       </button>
 
-      {/* Channel identity + now-airing programme */}
-      <div className="flex items-center gap-3 flex-1 min-w-0">
-        {streamIcon && !iconBroken && (
-          <img
-            src={streamIcon}
-            alt=""
-            className="size-9 md:size-10 lg:size-11 xl:size-[46px] 2xl:size-12 rounded-lg object-contain bg-muted flex-shrink-0"
-            onError={() => setIconBroken(true)}
-          />
-        )}
-        <div className="flex-1 min-w-0">
-          <div className="text-[13px] md:text-[14px] lg:text-[15px] xl:text-[16px] 2xl:text-[17px] font-semibold text-foreground truncate leading-tight">
-            {streamName ?? 'Live Stream'}
-          </div>
-          {program && (
-            <div className="text-[12px] md:text-[12px] lg:text-[13px] xl:text-[14px] 2xl:text-[15px] text-on-surface-variant truncate leading-tight mt-0.5">
-              {program.title}
-            </div>
-          )}
-          {program && (
-            <div className="mt-1.5 h-[3px] md:h-[3px] lg:h-[4px] xl:h-[4px] 2xl:h-[5px] rounded-full bg-foreground/15 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-foreground/60"
-                style={{ width: `${progressPct}%` }}
+      {/* Channel identity + now-airing programme — an empty flex-1 spacer
+          with no stream selected keeps the transport button and utility
+          cluster pinned to the ends instead of collapsing together. */}
+      <div className="flex-1 min-w-0">
+        {hasStream && (
+          <div className="flex items-center gap-3 min-w-0">
+            {streamIcon && !iconBroken && (
+              <img
+                src={streamIcon}
+                alt=""
+                className="size-9 md:size-10 lg:size-11 xl:size-[46px] 2xl:size-12 rounded-lg object-contain bg-muted flex-shrink-0"
+                onError={() => setIconBroken(true)}
               />
+            )}
+            <div className="flex-1 min-w-0">
+              <div className="text-[13px] md:text-[14px] lg:text-[15px] xl:text-[16px] 2xl:text-[17px] font-semibold text-foreground truncate leading-tight">
+                {streamName ?? 'Live Stream'}
+              </div>
+              {program && (
+                <div className="text-[12px] md:text-[12px] lg:text-[13px] xl:text-[14px] 2xl:text-[15px] text-on-surface-variant truncate leading-tight mt-0.5">
+                  {program.title}
+                </div>
+              )}
+              {program && (
+                <div className="mt-1.5 h-[3px] md:h-[3px] lg:h-[4px] xl:h-[4px] 2xl:h-[5px] rounded-full bg-foreground/15 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-foreground/60"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Utility cluster — gap keeps hover targets apart so the volume
           slider's expand/collapse can't flicker at a shared button edge */}
       <div className="flex items-center gap-1 flex-shrink-0">
-        <span className="flex items-center gap-1.5 px-2 text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.08em] text-foreground/90 select-none">
-          <span className="size-1.5 md:size-[7px] lg:size-2 xl:size-[9px] 2xl:size-2.5 rounded-full bg-now-line animate-pulse" />
-          LIVE
-        </span>
+        {hasStream && (
+          <span className="flex items-center gap-1.5 px-2 text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.08em] text-foreground/90 select-none">
+            <span className="size-1.5 md:size-[7px] lg:size-2 xl:size-[9px] 2xl:size-2.5 rounded-full bg-now-line animate-pulse" />
+            LIVE
+          </span>
+        )}
 
         {dolby && (
-          <span
-            className="p-2 text-on-surface-variant"
-            title="This channel broadcasts Dolby audio, which is converted to stereo for playback"
-          >
-            <AudioLines className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
-          </span>
+          // Custom hover/focus tooltip, not the shadcn Tooltip (Radix
+          // portals to document.body, which doesn't paint while the player
+          // container is fullscreened — same reason the picker menu below
+          // is rendered inline instead of portaled).
+          <div className="group/dolby relative flex items-center">
+            <span
+              tabIndex={0}
+              className="p-2 text-on-surface-variant rounded-full outline-none"
+              aria-label="Dolby audio, converted to stereo for playback"
+            >
+              <AudioLines className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
+            </span>
+            <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 rounded-xl glass-panel px-3 py-2 text-[11px] leading-snug text-center text-foreground opacity-0 scale-95 transition-all duration-150 group-hover/dolby:opacity-100 group-hover/dolby:scale-100 group-focus-within/dolby:opacity-100 group-focus-within/dolby:scale-100 z-30">
+              This channel broadcasts Dolby audio, converted to stereo for playback
+            </div>
+          </div>
         )}
 
         {/* Quality + audio-track picker (multi-rendition hls.js streams only) */}
@@ -362,7 +401,10 @@ export default function PlayerControls({
           </div>
         )}
 
-        {/* Volume — slider expands on hover */}
+        {/* Volume — slider expands on hover. Stays live with nothing
+            selected (Apple Music-style): it's a session setting rather than
+            a playback action, so it reads/writes sessionVolume directly when
+            there's no video to own it. */}
         <div className="group/vol flex items-center">
           <button onClick={toggleMute} className={iconButton} aria-label="Toggle mute">
             <VolumeIcon className="size-[18px] md:size-[19px] lg:size-5 xl:size-[22px] 2xl:size-6" />
@@ -374,12 +416,18 @@ export default function PlayerControls({
             step={0.05}
             value={muted ? 0 : volume}
             onChange={(e) => {
-              if (!video) return
-              // Imperative DOM API: these set the <video> element's own
-              // properties, not React-managed values.
-              // eslint-disable-next-line react-hooks/immutability
-              video.volume = Number(e.target.value)
-              video.muted = false
+              const next = Number(e.target.value)
+              if (video) {
+                // Imperative DOM API: these set the <video> element's own
+                // properties, not React-managed values.
+                // eslint-disable-next-line react-hooks/immutability
+                video.volume = next
+                video.muted = false
+              } else {
+                setVolume(next)
+                setMuted(false)
+                setSessionVolume(next)
+              }
             }}
             aria-label="Volume"
             // pointer-events-none while collapsed: the native thumb of a
@@ -393,11 +441,17 @@ export default function PlayerControls({
           />
         </div>
 
-        <button onClick={togglePiP} className={iconButton} aria-label="Picture in picture">
+        <button
+          onClick={togglePiP}
+          disabled={!hasStream}
+          className={iconButton}
+          aria-label="Picture in picture"
+        >
           <PictureInPicture2 className="size-[18px] md:size-[19px] lg:size-5 xl:size-[22px] 2xl:size-6" />
         </button>
         <button
           onClick={toggleFullscreen}
+          disabled={!hasStream}
           className={iconButton}
           aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
         >
