@@ -75,7 +75,16 @@ export default function PlayerControls({
   // Mirror the media element's state into React so any change — ours, a
   // keyboard shortcut's, or the browser's — updates the bar.
   useEffect(() => {
-    if (!video) return undefined
+    if (!video) {
+      // Closing the player while a `waiting` event has fired but `playing`
+      // never did (stream closed mid-buffer) would otherwise leave
+      // `buffering` stuck true forever — the video element that would have
+      // cleared it is gone, and this effect's own cleanup only removes
+      // listeners, it doesn't reset state.
+      const reset = (): void => setBuffering(false)
+      reset()
+      return undefined
+    }
     const sync = (): void => {
       setPaused(video.paused)
       setVolume(video.volume)

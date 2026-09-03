@@ -35,16 +35,6 @@ const ROW_HEIGHT = 44
 const HEADER_HEIGHT = 40
 const OVERSCAN_ROWS = 8
 
-// Clears the persistent PlayerControls bar that floats over this table's
-// bottom edge (see PlayerGuideSplit) — largest breakpoint's bar height plus
-// its own bottom-4 offset, so the last rows can scroll clear of it. Known
-// trade-off: the native horizontal scrollbar is pinned to the scroller's own
-// bottom edge regardless of this padding, so the centered bar overlaps its
-// middle; the scrollbar's left/right extremes stay grabbable. Don't "fix"
-// this by shrinking the scroll container — that would put the bar over empty
-// background and lose the glass-over-content effect.
-const BOTTOM_BAR_CLEARANCE = 140
-
 // Name column is user-resizable (drag the header's right edge); width
 // persists across sessions the same way other guide preferences do.
 const NAME_COL_WIDTH_KEY = 'iptv-desktop-guide-table-name-width'
@@ -428,7 +418,7 @@ const GuideTable: React.FC<GuideTableProps> = ({ streams, setStream, channelList
           native scroll. Opaque (bg-background), unlike the grid: no
           backdrop-filter means no same-scroller-blur workaround is needed. */}
         <div ref={gridRef} className="h-full overflow-auto" onScroll={handleScroll}>
-          <div style={{ width: leftWidth + totalWidth, paddingBottom: BOTTOM_BAR_CLEARANCE }}>
+          <div style={{ width: leftWidth + totalWidth }}>
             {/* Header — sticky top; its left cells are additionally sticky
               left, forming a plain sticky corner (safe here since nothing in
               it needs backdrop-filter). */}

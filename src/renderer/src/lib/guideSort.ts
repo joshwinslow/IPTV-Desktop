@@ -3,7 +3,7 @@ import type { Stream } from '@renderer/api/xtream-service'
 
 // Same localStorage + useSyncExternalStore pattern as favorites.ts — a
 // renderer-only preference shared by every Guide instance (categories,
-// favorites, channel lists all render the same EPGViewer/GuideTable).
+// favorites, channel lists all render the same GuideTable).
 const STORAGE_KEY = 'iptv-desktop-guide-sort'
 
 export type GuideSortMode = 'number' | 'alphabetical' | 'favorites'
@@ -48,7 +48,7 @@ export function setGuideSortState(next: GuideSortState): void {
   listeners.forEach((listener) => listener())
 }
 
-// Convenience for the grid view's single-select sort dropdown, which has no
+// Convenience for EpgOptions' single-select sort dropdown, which has no
 // direction control of its own — picking a mode there always resets to asc.
 export function setGuideSortMode(mode: GuideSortMode): void {
   setGuideSortState({ mode, direction: 'asc' })

@@ -16,8 +16,8 @@ Electron + React + TypeScript desktop IPTV client (Xtream-codes API). Stack: Ele
 
 The app uses an Apple Liquid Glass design language (replaced the earlier Material 3 / Stitch-generated look). Stitch was tried and rejected for redesign work — prototype directly in-app instead, because glass over live video can't be evaluated in static mockups.
 
-- Three glass surface classes in globals.css: `.glass-chrome` (titlebar + EPG sticky panes), `.glass-panel` (floating sidebar, player bar, cards, popovers) and `.glass-blur` (frosting-only, no tint — EPG underlays); `.app-ambient` gradient backdrop on the Layout root.
-- **Chromium can't blur same-scroller content**: `backdrop-filter` on an element *inside* a scroll container (e.g. the EPG's sticky panes) never blurs that scroller's own scrolled content — only what's behind the whole scroller. Verified empirically (July 2026, Chromium 142; `will-change`/`translateZ(0)` don't fix it). That's why program titles ghosted legibly through the EPG time header at any alpha. The fix: the panes keep the `.glass-chrome` tint, and blur-only `.glass-blur` underlay strips + the corner "Channels" cell live *outside* the scroller in Guide.tsx at the panes' pinned positions. Don't move those back inside the scroller, and don't fight ghosting with alpha again — raise the underlay blur instead.
+- Two glass surface classes in globals.css: `.glass-chrome` (titlebar) and `.glass-panel` (floating sidebar, player bar, cards, popovers); `.app-ambient` gradient backdrop on the Layout root.
+- **The EPG guide (`GuideTable.tsx`) is deliberately flat/opaque, not glass** — a dense Apple Music Songs-view-style table, by design (see its own file comment). An earlier grid-style guide *did* use glass on its sticky header/channel-column panes, and hit a real Chromium limitation doing it — `backdrop-filter` on an element *inside* a scroll container never blurs that scroller's own scrolled content, only what's behind the whole scroller, so program titles ghosted legibly through the sticky panes at any alpha (verified empirically, July 2026, Chromium 142; `will-change`/`translateZ(0)` didn't fix it). That grid guide (and the Apple-Music-style floating-bar/video-modal view built alongside it) was removed entirely once the current table-style guide + inline resizable split player (`PlayerGuideSplit.tsx`) covered what each did well — so this is history, not a live workaround; don't reintroduce a glass sticky pane over live-scrolled content without solving that same problem again (an outside-the-scroller blur underlay, not raised alpha).
 - Accent is Apple blue (#007AFF light / #0A84FF dark); system font stack.
 - `THEME_COLORS` in `src/main/index.ts` must stay synced to the palette (the Windows titlebar overlay needs opaque colors).
 
@@ -41,13 +41,23 @@ The player uses fully custom controls (`PlayerControls.tsx`, Apple Music-style b
 - The quality/audio picker is deliberately NOT portaled — portals to document.body don't paint when the player container is fullscreened. Fullscreen targets the player container (not the video) so glass overlays render in fullscreen.
 - Dolby detection uses the hls.js `BUFFER_CODECS` event with no audio track, not the ERROR event — AC-3 is dropped silently by Chromium; only E-AC-3 errors.
 
+### Guide (EPG)
+
+One guide UI, not a selectable mode: `PlayerGuideSplit.tsx` is a resizable split pane (inline `StreamPlayer` on top, `GuideTable.tsx` below; drag the divider or use arrow keys to resize, collapsing to a grab bar past a threshold) with `GuideTable.tsx`'s dense, flat, Apple Music Songs-view-style table as the guide itself (sortable by clicking the Name header or the star/favorites column; `EpgOptions.tsx`'s sort dropdown covers Channel Number sorting, which has no column of its own). `StreamPlayer` supplies its own scoped control bar, confined to its own box — nothing here floats over the sidebar or the rest of the app.
+
+This replaced two earlier, now-deleted views, kept alongside each other and this one for comparison before being cut once this one covered what each did well:
+- A grid-style guide (`Guide.tsx`) — per-channel chip cards instead of a flat table, paired with the same resizable split pane. Its guide styling lost out to the table's.
+- An Apple-Music-style table view (`StreamModal.tsx` + a persistent floating `PlayerControls` bar, no split pane) — the table styling this kept, but the floating bar had to fight the collapsible sidebar for horizontal space (tested `fixed`-to-viewport centering: it overlapped the sidebar outright; tested mirroring the sidebar's width as a symmetric inset on both the bar and the video modal: technically alignable, but not worth the added complexity once the split-pane approach made the whole floating-bar/modal shape unnecessary) and offered nothing useful with no stream selected.
+
+Don't reintroduce a floating/`fixed`-to-viewport control bar or a chip-grid guide layout without a real reason — both were deliberately tried and removed, not merely unfinished.
+
 ## Responsive design
 
 Use Tailwind's standard viewport breakpoints (`sm`, `md`, `lg`, `xl`, `2xl`) as the app-wide responsive design system — not CSS container queries (`@container`/`cqh`) and not JS-driven sizing (`ResizeObserver` + `transform: scale()`). Those were tried first for the video player controls and either didn't react correctly in practice or added unneeded complexity; plain Tailwind breakpoints are the documented, reusable pattern (https://tailwindcss.com/docs/responsive-design) and are confirmed working across the player controls and a full app-wide sweep (sidebar, header, breadcrumbs, route pages, error screens).
 
 Pattern: unprefixed/base Tailwind classes act as the `sm`-and-below floor (no separate "true base" tier below that). Then `md:`/`lg:`/`xl:`/`2xl:` each step up icon sizes, text sizes, padding, and gaps — exactly 5 meaningful visual sizes per element. lucide-react icons should use `className` with Tailwind `size-*` utilities (not the `size={n}` prop) so they can take breakpoint-prefixed classes.
 
-Exception: don't apply this to structural/JS-computed pixel values that drive layout math rather than pure visual size — e.g. the EPG grid's virtualized `ROW_HEIGHT`/`CHANNEL_COL_WIDTH` constants in `src/renderer/src/components/guide/Guide.tsx`, or the sidebar/rail width constants in `src/renderer/src/components/Layout.tsx`. Those would need real JS media-query logic to scale safely, not CSS breakpoint classes.
+Exception: don't apply this to structural/JS-computed pixel values that drive layout math rather than pure visual size — e.g. the EPG guide's virtualized `ROW_HEIGHT`/`NAME_COL_WIDTH` constants in `src/renderer/src/components/guide/GuideTable.tsx`, or the sidebar/rail width constants in `src/renderer/src/components/Layout.tsx`. Those would need real JS media-query logic to scale safely, not CSS breakpoint classes.
 
 ## Dependencies convention
 

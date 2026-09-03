@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
 
 // Lets EpgOptions (rendered in the breadcrumb row, outside the Guide's own
-// DOM tree) filter the channel list rendered by EPGViewer below it — same
+// DOM tree) filter the channel list rendered by GuideTable below it — same
 // module-singleton pattern as guideJumpToNow.ts, since only one Guide is ever
-// mounted at a time. Session-only (not persisted): Guide.tsx resets this to
-// '' whenever its `streams` prop changes, so switching category/list/favorites
-// never leaves a stale filter silently hiding channels.
+// mounted at a time. Session-only (not persisted): GuideTable.tsx resets this
+// to '' whenever its `streams` prop changes, so switching category/list/
+// favorites never leaves a stale filter silently hiding channels.
 let filterText = ''
 const listeners = new Set<() => void>()
 
