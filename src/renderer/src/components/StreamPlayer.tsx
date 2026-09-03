@@ -122,9 +122,15 @@ export default function StreamPlayer({
           })
           setHlsInstance(hls)
           onHlsChange?.(hls)
+          // hls.startLoad() only resumes fragment/level loading on an
+          // already-parsed manifest — it's a no-op if the manifest itself
+          // never loaded, so a fatal error before MANIFEST_PARSED needs a
+          // fresh loadSource() to actually retry (video-dev/hls.js#834).
+          let manifestParsed = false
           hls.loadSource(url)
           hls.attachMedia(video)
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            manifestParsed = true
             video.play().catch(() => {})
           })
           hls.on(Hls.Events.BUFFER_CODECS, (_event, data) => {
@@ -153,7 +159,9 @@ export default function StreamPlayer({
             } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
               networkRetries++
               setTimeout(() => {
-                if (!cancelled) hls?.startLoad()
+                if (cancelled) return
+                if (manifestParsed) hls?.startLoad()
+                else hls?.loadSource(url)
               }, 1000 * networkRetries)
             } else {
               setError('Unable to play this stream. It may be offline or unavailable.')

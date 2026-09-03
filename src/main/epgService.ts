@@ -138,18 +138,25 @@ async function downloadEpg(baseUrl: string, username: string, password: string):
   }
   drainProgrammes(buffer + decoder.decode(), byChannel)
 
-  // Some panels emit duplicate <programme> entries (same channel + start);
-  // keep the first of each so downstream ids stay unique. Also drop anything
-  // outside RETAIN_HOURS here — a channel whose remaining programmes are all
-  // out of range is removed entirely so it doesn't sit in the map for
-  // nothing.
+  // Some panels emit overlapping <programme> entries per channel — exact
+  // duplicates (same start) but also entries that merely overlap with
+  // different starts (e.g. two source feeds stitched together badly). A
+  // plain "same start as previous" check only caught the former, leaving
+  // the latter to render as overlapping blocks in the guide's timeline.
+  // Sort then greedily keep only non-overlapping programmes, earliest start
+  // wins. Also drop anything outside RETAIN_HOURS here — a channel whose
+  // remaining programmes are all out of range is removed entirely so it
+  // doesn't sit in the map for nothing.
   const minTs = Math.floor(Date.now() / 1000)
   const maxTs = minTs + RETAIN_HOURS * 3600
   for (const [channel, programs] of byChannel) {
     programs.sort((a, b) => a.start_timestamp - b.start_timestamp)
-    const deduped = programs.filter(
-      (p, i) => i === 0 || p.start_timestamp !== programs[i - 1].start_timestamp
-    )
+    const deduped: EpgProgram[] = []
+    for (const p of programs) {
+      const last = deduped[deduped.length - 1]
+      if (last && p.start_timestamp < last.stop_timestamp) continue
+      deduped.push(p)
+    }
     const windowed = deduped.filter((p) => p.stop_timestamp > minTs && p.start_timestamp < maxTs)
     if (windowed.length) {
       byChannel.set(channel, windowed)
