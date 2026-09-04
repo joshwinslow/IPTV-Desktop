@@ -1,6 +1,6 @@
 import Hls from 'hls.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { RotateCw, X } from 'lucide-react'
 import { getStreamUrl, type Stream } from '@renderer/api/xtream-service'
 import {
   getLiveBufferSeconds,
@@ -54,6 +54,19 @@ export default function StreamPlayer({
   const [error, setError] = useState<string | null>(null)
   const [useProxy, setUseProxy] = useState(() => dolbyStreams.has(streamId))
   const [playing, setPlaying] = useState(false)
+  // Bumping this re-runs the attach ref callback below, tearing the failed
+  // hls instance down and building a fresh one — hls.js can't be revived
+  // once a fatal error has destroyed it, so recovery means a full reattach.
+  const [reloadKey, setReloadKey] = useState(0)
+  // A reattach is in flight (frozen last frame is still on screen until the
+  // new stream produces frames), and how many have been tried since the last
+  // successful playback — drives the backoff and the overlay's copy. The ref
+  // mirrors the state so the countdown effect reads a current value without
+  // taking `attempt` as a dependency.
+  const [reconnecting, setReconnecting] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const attemptRef = useRef(0)
+  const [retryIn, setRetryIn] = useState<number | null>(null)
   // Playback has produced frames at least once — gates the "Converting Dolby
   // audio…" overlay, which must not reappear when the user merely pauses.
   const [started, setStarted] = useState(false)
@@ -75,6 +88,9 @@ export default function StreamPlayer({
     (video: HTMLVideoElement | null) => {
       if (!video) return undefined
 
+      // Every (re)attach starts from a clean slate — a stale overlay must
+      // never sit on top of a stream that is loading again.
+      setError(null)
       setVideoEl(video)
       onVideoElChange?.(video)
       video.volume = getSessionVolume()
@@ -145,16 +161,26 @@ export default function StreamPlayer({
           })
           // Fatal network errors (panel 503s, dropped connections) get a few
           // load restarts with backoff before giving up — a transient blip
-          // should freeze playback briefly, not kill the player. The counter
-          // resets once fragments flow again so hours-long sessions don't
-          // slowly exhaust their retries.
+          // should freeze playback briefly, not kill the player. Both counters
+          // reset once fragments flow again so hours-long sessions don't
+          // slowly exhaust their retries. Giving up here is no longer the end
+          // of the session: it drops into the error state, which schedules a
+          // full reattach on a longer backoff (see the auto-reconnect effect).
           let networkRetries = 0
+          let mediaRecoveries = 0
           hls.on(Hls.Events.FRAG_BUFFERED, () => {
             networkRetries = 0
+            mediaRecoveries = 0
           })
           hls.on(Hls.Events.ERROR, (_event, data) => {
             if (!data.fatal) return
-            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
+              // A second fatal media error with no fragment buffered in
+              // between means the first recovery didn't take — escalate with
+              // swapAudioCodec (hls.js's documented next step) before falling
+              // through to a full reattach.
+              mediaRecoveries++
+              if (mediaRecoveries === 2) hls!.swapAudioCodec()
               hls!.recoverMediaError()
             } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 3) {
               networkRetries++
@@ -165,6 +191,11 @@ export default function StreamPlayer({
               }, 1000 * networkRetries)
             } else {
               setError('Unable to play this stream. It may be offline or unavailable.')
+              // Drop the reference along with the instance — the controls'
+              // quality/audio picker must not read a destroyed hls while the
+              // error overlay counts down to a reattach.
+              setHlsInstance(null)
+              onHlsChange?.(null)
               hls!.destroy()
             }
           })
@@ -198,8 +229,40 @@ export default function StreamPlayer({
     // fresh callback identity. Each (re)attach still reports through
     // whatever the props currently are via closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [streamId, useProxy]
+    [streamId, useProxy, reloadKey]
   )
+
+  // ── Reconnect ───────────────────────────────────────────────────────────
+  // Live channels drop for all sorts of transient reasons (the panel recycles
+  // the session, a CDN edge goes away, the connection blips) and usually come
+  // back on their own a moment later. Rather than stranding the player on an
+  // error, rebuild it from scratch on a capped exponential backoff — and let
+  // the user skip the wait.
+  const retryNow = useCallback(() => {
+    attemptRef.current += 1
+    setAttempt(attemptRef.current)
+    setError(null)
+    setRetryIn(null)
+    setReconnecting(true)
+    setReloadKey((k) => k + 1)
+  }, [])
+
+  useEffect(() => {
+    if (!error) return undefined
+    // 5s, 10s, 20s, then every 30s for as long as the channel stays down.
+    let left = Math.min(5 * 2 ** attemptRef.current, 30)
+    setRetryIn(left)
+    const tick = setInterval(() => {
+      left -= 1
+      if (left > 0) {
+        setRetryIn(left)
+        return
+      }
+      clearInterval(tick)
+      retryNow()
+    }, 1000)
+    return () => clearInterval(tick)
+  }, [error, retryNow])
 
   // ── Controls visibility ─────────────────────────────────────────────────
   // The glass UI (bottom bar + close button) fades after 2s of pointer idle
@@ -311,6 +374,11 @@ export default function StreamPlayer({
         onPlaying={() => {
           setPlaying(true)
           setStarted(true)
+          // Frames are flowing again — forget the backoff so the next drop,
+          // hours from now, retries promptly instead of at the 30s ceiling.
+          setReconnecting(false)
+          attemptRef.current = 0
+          setAttempt(0)
         }}
         onPause={() => setPlaying(false)}
         onError={() => {
@@ -318,22 +386,59 @@ export default function StreamPlayer({
         }}
       />
 
-      {!error && useProxy && !started && (
+      {!error && !reconnecting && useProxy && !started && (
         <div
           role="status"
           aria-live="polite"
           className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none"
         >
-          <p className="text-[14px] text-white/80 animate-pulse">Converting Dolby audio…</p>
+          <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80 animate-pulse">
+            Converting Dolby audio…
+          </p>
+        </div>
+      )}
+      {!error && reconnecting && !playing && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none"
+        >
+          <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80 animate-pulse">
+            Reconnecting…
+          </p>
         </div>
       )}
       {error && (
         <div
           role="status"
           aria-live="polite"
-          className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-3 md:gap-3 lg:gap-3.5 xl:gap-4 2xl:gap-4 bg-black/80 px-8 text-center"
         >
-          <p className="text-[14px] text-white/80">{error}</p>
+          <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80">
+            {error}
+          </p>
+          {/* The countdown re-renders every second; inside the polite region
+              above it would re-announce the whole error on every tick, so it
+              opts out — the Retry button is the accessible path either way. */}
+          <p
+            aria-live="off"
+            className="text-[13px] md:text-[13px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-white/50"
+          >
+            {retryIn === null
+              ? 'Reconnecting…'
+              : `Retrying in ${retryIn}s${attempt > 0 ? ` · attempt ${attempt + 1}` : ''}`}
+          </p>
+          {/* Theme-invariant white-on-scrim styling, not .glass-panel: this
+              sits on the black video scrim, where panel glass would render a
+              mid-grey pill with dark ink in light mode (see DESIGN.md's video
+              scrim exception). */}
+          <button
+            onClick={retryNow}
+            className="mt-1 inline-flex items-center gap-1.5 md:gap-2 lg:gap-2 xl:gap-2.5 2xl:gap-2.5 rounded-full border border-white/20 bg-white/10 px-4 py-2 md:px-4 md:py-2.5 lg:px-5 lg:py-2.5 xl:px-5 xl:py-3 2xl:px-6 2xl:py-3 text-[13px] md:text-[14px] lg:text-[15px] xl:text-[15px] 2xl:text-[16px] text-white/90 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          >
+            <RotateCw className="size-3.5 md:size-4 lg:size-[17px] xl:size-[18px] 2xl:size-5" />
+            Retry now
+          </button>
         </div>
       )}
 

@@ -11,7 +11,7 @@ import {
   type CategorySortMode
 } from '@renderer/lib/categorySort'
 import { createFileRoute } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 // ─── Sort menu ────────────────────────────────────────────────────────────
 // Mirrors EpgOptions' sort dropdown (guideSort.ts), but categories have no
@@ -58,8 +58,21 @@ const RouteComponent = (): React.JSX.Element => {
     [filteredCategories, sortMode, favoriteCategoryIds]
   )
 
+  // The filter and sort controls stay reachable while scrolled (see below),
+  // so a query or sort change can land deep in the grid — where the browser
+  // just clamps the old scroll offset and the new top results sit offscreen.
+  // Snap back to the top on every change so results always read from the
+  // first card.
+  const scrollRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [query, sortMode])
+
   return (
-    <div>
+    // Same shape as the guide routes: the page owns the viewport height and
+    // only the grid below scrolls, so the breadcrumb row's search + sort stay
+    // put instead of scrolling away with the cards.
+    <div className="h-full flex flex-col">
       <BreadCrumbs
         crumbs={[{ label: 'Home', to: '/' }, { label: 'Categories' }]}
         actions={
@@ -70,7 +83,10 @@ const RouteComponent = (): React.JSX.Element => {
         }
       />
 
-      <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
+      <div
+        ref={scrollRef}
+        className="flex-1 min-h-0 overflow-y-auto px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8"
+      >
         <div className="mb-8">
           <h2 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
             Categories
