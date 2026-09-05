@@ -1,31 +1,8 @@
-import {
-  ensureSourcesLoaded,
-  getActiveSourceOrThrow,
-  registerSourceMutationHandler,
-  type XtreamSource
-} from '@renderer/lib/sources'
+import { cachedFetch, getCredentials, SHORT_TTL_MS, xtreamList } from '@renderer/api/xtream-client'
 
-async function getCredentials(): Promise<XtreamSource> {
-  await ensureSourcesLoaded()
-  const source = getActiveSourceOrThrow()
-
-  // Strip trailing slashes so `${baseUrl}/player_api.php` never produces `//`,
-  // which the server 404s without CORS headers
-  return { ...source, baseUrl: source.baseUrl.replace(/\/+$/, '') }
-}
-
-function buildApiUrl(source: XtreamSource, action: string, extra?: Record<string, string>): string {
-  const url = new URL(`${source.baseUrl}/player_api.php`)
-  url.searchParams.set('username', source.username)
-  url.searchParams.set('password', source.password)
-  url.searchParams.set('action', action)
-  if (extra) {
-    for (const [k, v] of Object.entries(extra)) {
-      url.searchParams.set(k, v)
-    }
-  }
-  return url.toString()
-}
+// Live TV half of the Xtream API. VOD (movies + series) lives in
+// vod-service.ts; both share the credentials/URL/cache plumbing in
+// xtream-client.ts.
 
 export type ConnectionTestErrorReason = 'unreachable' | 'auth' | 'invalid'
 
@@ -89,32 +66,17 @@ export async function testSourceConnection(input: {
   }
 }
 
+// Shared by live, VOD, and series category lists — the panel returns the same
+// shape for all three actions.
 export type Category = {
   category_id: string
   category_name: string
 }
 
-// Category lists barely change, but the loaders ask for them on every
-// navigation (the detail route needs them just to resolve one name) and this
-// panel is slow and caps concurrent requests — so serve from memory for a
-// while. Keyed per source id and invalidated whenever that source's
-// credentials change or it's deleted.
-const CATEGORIES_TTL_MS = 5 * 60 * 1000
-const categoriesCache = new Map<string, { fetchedAt: number; data: Category[] }>()
-
-export const getAllCategories = async (): Promise<Array<Category>> => {
-  const source = await getCredentials()
-  const cached = categoriesCache.get(source.id)
-  if (cached && Date.now() - cached.fetchedAt < CATEGORIES_TTL_MS) {
-    return cached.data
-  }
-  const url = buildApiUrl(source, 'get_live_categories')
-  const response = await fetch(url, { method: 'GET' })
-  if (!response.ok) throw new Error('Unable to fetch all categories')
-  const data = (await response.json()) as Array<Category>
-  categoriesCache.set(source.id, { fetchedAt: Date.now(), data })
-  return data
-}
+export const getAllCategories = async (): Promise<Array<Category>> =>
+  cachedFetch('live-categories', SHORT_TTL_MS, (source) =>
+    xtreamList<Category>(source, 'get_live_categories')
+  )
 
 export type Stream = {
   num: number
@@ -132,36 +94,10 @@ export type Stream = {
   tv_archive_duration: number
 }
 
-// Stream lists get the same in-memory TTL treatment as categories: the
-// favorites route loader must re-run on every navigation (to pick up newly
-// toggled favorites) and would otherwise re-hit the panel each time. Keyed
-// `sourceId:categoryId` so switching sources never serves stale streams.
-const STREAMS_TTL_MS = 5 * 60 * 1000
-const streamsCache = new Map<string, { fetchedAt: number; data: Stream[] }>()
-
-export const getStreamsByCategory = async (categoryId: string): Promise<Array<Stream>> => {
-  const source = await getCredentials()
-  const cacheKey = `${source.id}:${categoryId}`
-  const cached = streamsCache.get(cacheKey)
-  if (cached && Date.now() - cached.fetchedAt < STREAMS_TTL_MS) {
-    return cached.data
-  }
-  const url = buildApiUrl(source, 'get_live_streams', { category_id: categoryId })
-  const response = await fetch(url, { method: 'GET' })
-  if (!response.ok) throw new Error(`Unable to fetch streams for category ${categoryId}`)
-  const data = (await response.json()) as Array<Stream>
-  streamsCache.set(cacheKey, { fetchedAt: Date.now(), data })
-  return data
-}
-
-// A source's credentials changed or it was deleted - its cached category/
-// stream lists are dead weight (and, for a credentials change, stale).
-registerSourceMutationHandler((sourceId) => {
-  categoriesCache.delete(sourceId)
-  for (const key of streamsCache.keys()) {
-    if (key.startsWith(`${sourceId}:`)) streamsCache.delete(key)
-  }
-})
+export const getStreamsByCategory = async (categoryId: string): Promise<Array<Stream>> =>
+  cachedFetch(`live-streams:${categoryId}`, SHORT_TTL_MS, (source) =>
+    xtreamList<Stream>(source, 'get_live_streams', { category_id: categoryId })
+  )
 
 export type ElectonicProgramGuide = {
   id: string

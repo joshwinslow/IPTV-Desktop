@@ -2,7 +2,7 @@ import { app, shell, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import { startAudioProxy, stopAudioProxy, getAudioProxyToken } from './audioProxy'
+import { startMediaProxy, stopMediaProxy, getMediaProxyToken } from './mediaProxy'
 import { registerEpgService } from './epgService'
 import { registerCredentialsService } from './credentialsStore'
 import {
@@ -135,13 +135,14 @@ app.whenReady().then(async () => {
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))
 
-  // Local ffmpeg proxy for streams whose Dolby audio Chromium can't decode
-  const audioProxyPort = await startAudioProxy()
-  ipcMain.on('audio-proxy-port', (event) => {
-    event.returnValue = audioProxyPort
+  // Local ffmpeg proxy: live channels whose Dolby audio Chromium can't decode,
+  // and VOD titles in containers it can't demux at all (.mkv).
+  const mediaProxyPort = await startMediaProxy()
+  ipcMain.on('media-proxy-port', (event) => {
+    event.returnValue = mediaProxyPort
   })
-  ipcMain.on('audio-proxy-token', (event) => {
-    event.returnValue = getAudioProxyToken()
+  ipcMain.on('media-proxy-token', (event) => {
+    event.returnValue = getMediaProxyToken()
   })
 
   registerEpgService()
@@ -186,7 +187,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('will-quit', () => {
-  stopAudioProxy()
+  stopMediaProxy()
 })
 
 // In this file you can include the rest of your app's specific main process

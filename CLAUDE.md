@@ -9,8 +9,8 @@ Electron + React + TypeScript desktop IPTV client (Xtream-codes API). Stack: Ele
 - Tailwind v4 is CSS-variable based: all theme tokens live in `src/renderer/src/styles/globals.css` (`@theme inline` block). There is no tailwind.config.js.
 - File-based routing auto-generates `src/renderer/src/routeTree.gen.ts` — never edit that file.
 - Credentials are stored encrypted via Electron `safeStorage` in the main process (`src/main/credentialsStore.ts`) and fetched over IPC; the old plaintext localStorage keys (`iptv-desktop-server-url` etc.) exist only as a one-time migration path. `NoCredentialsError` is thrown when absent; routes catch it and show a "Go to Settings" prompt.
-- The main process hosts services exposed over IPC: `epgService.ts` (bulk EPG, see panel section below) and `audioProxy.ts` (localhost ffmpeg proxy for Dolby audio — Chromium can't decode AC-3/E-AC-3, so those channels would otherwise play silent).
-- MVP scope: do not add account systems, search, or VOD functionality.
+- The main process hosts services exposed over IPC: `epgService.ts` (bulk EPG, see panel section below) and `mediaProxy.ts` (localhost ffmpeg proxy — Dolby audio on live, and every non-MP4 container on VOD; see the VOD section).
+- MVP scope: do not add account systems or search. (VOD — movies and series — is now in scope and built; see below.)
 
 ## Design system (Liquid Glass)
 
@@ -37,7 +37,7 @@ lucide-react only. Heroicons was considered and rejected (shadcn/ui already depe
 
 The player uses fully custom controls (`PlayerControls.tsx`, Apple Music-style bar) — the native `controls` attribute is deliberately removed. Intentional omissions, don't "fix" them:
 
-- No seek bar: live scrubbing through the ffmpeg proxy is impossible; a fake one was rejected.
+- No seek bar **on live**: live scrubbing through the ffmpeg proxy is impossible; a fake one was rejected. This rule is live-only — `PlayerControls` takes an optional `timeline` prop that turns the middle of the bar into a real seek bar for VOD, where scrubbing is the whole point. Absent the prop, live behavior is exactly as before.
 - The quality/audio picker is deliberately NOT portaled — portals to document.body don't paint when the player container is fullscreened. Fullscreen targets the player container (not the video) so glass overlays render in fullscreen.
 - Dolby detection uses the hls.js `BUFFER_CODECS` event with no audio track, not the ERROR event — AC-3 is dropped silently by Chromium; only E-AC-3 errors.
 
@@ -50,6 +50,33 @@ This replaced two earlier, now-deleted views, kept alongside each other and this
 - An Apple-Music-style table view (`StreamModal.tsx` + a persistent floating `PlayerControls` bar, no split pane) — the table styling this kept, but the floating bar had to fight the collapsible sidebar for horizontal space (tested `fixed`-to-viewport centering: it overlapped the sidebar outright; tested mirroring the sidebar's width as a symmetric inset on both the bar and the video modal: technically alignable, but not worth the added complexity once the split-pane approach made the whole floating-bar/modal shape unnecessary) and offered nothing useful with no stream selected.
 
 Don't reintroduce a floating/`fixed`-to-viewport control bar or a chip-grid guide layout without a real reason — both were deliberately tried and removed, not merely unfinished.
+
+### VOD (movies + series)
+
+Three browse roots share the sidebar: **Live TV** (`/categories`), **Movies** (`/movies`), **Series** (`/series`). The sidebar item for live is labelled "Live TV", not "Categories" — all three are category grids, so the old label stopped distinguishing anything.
+
+Shape, identical for movies and series: category grid (`CategoryGridPage`) → poster grid (`PosterGridPage` + `PosterCard`) → detail page (`VodDetail`, plus `SeasonEpisodeList` for series) → `VodPlayer`. The detail view is a `?open=<id>` search param on the grid route, mirroring live's existing `?openStream=`. Filtering is per-category and client-side (`FilterInput`), same as the category grids — there is still no library-wide search.
+
+- **API**: `vod-service.ts` (`get_vod_*`, `get_series*`). `xtream-client.ts` holds the credential/URL/cache plumbing shared with live's `xtream-service.ts` — one TTL cache with in-flight dedup, keyed `sourceId:key`, invalidated through the existing `registerSourceMutationHandler`. Don't add a second cache.
+- **`get_series_info` is the least consistent endpoint the panel serves**: `episodes` comes back keyed by season on most panels and as a bare array on others, `seasons` is sometimes missing, and `episode_num`/`season` are strings about half the time. All of that is normalized in `vod-service.ts`'s `normalizeSeriesInfo` — nothing downstream should branch on raw shapes.
+- **Metadata comes from the panel, not a third party.** `titleMetadata.ts` is the single normalization seam (`TitleMetadata`); `VodDetail`/`PosterCard` read only that, never raw panel JSON. It absorbs the field-name drift (`releasedate`/`releaseDate`, `tmdb_id`/`tmdb`, `plot`/`description`, `cast`/`actors`) and treats `""`/`0`/`"n/a"` as absent. **Every field but `title` is optional and the layout must survive all of them being missing** — operator-scraped metadata makes that a routine case, not an edge case. A TMDB enrichment layer was considered and deferred; if it's ever added it fills this same shape and belongs in the main process next to `epgService.ts` (disk cache, API key, rate limiting). IMDb has no public API — TMDB is the one to build.
+
+#### Playback: why VOD needed a different player
+
+Live is `/live/…/{id}.m3u8` → hls.js. VOD is a progressive file at `/movie/{u}/{p}/{id}.{ext}` (episodes: `/series/…`) — no manifest, no hls.js. `VodPlayer.tsx` is deliberately **not** a mode inside `StreamPlayer`: that component is live-specific end to end (hls.js config, live-edge buffering, exponential reconnect, `BUFFER_CODECS` Dolby detection). They share `PlayerControls` and `playerSettings`' session volume; nothing else.
+
+- **Chromium cannot demux Matroska at all**, and Xtream libraries are heavily `.mkv`, so the proxy is the main path for much of the library rather than a Dolby edge case. `needsProxy()` in `lib/mediaProxy.ts` decides: `mp4`/`m4v`/`mov` with a non-Dolby audio codec plays direct, everything else is proxied. A failed direct attempt falls back and is remembered per URL (`proxiedUrls`), mirroring `StreamPlayer`'s `dolbyStreams`.
+- **AC-3 inside an MP4 plays silently with no error event** — the same trap live hits. There's no hls.js on this path to raise `BUFFER_CODECS`, so `get_vod_info`'s ffprobe fields (`info.audio.codec_name`) are the only pre-playback detection available. That's why the detail call gates playback config.
+- **Seeking a proxied title means restarting ffmpeg**, not byte-ranging: a fragmented-MP4 pipe has no Content-Length, reports `duration === Infinity`, and has no byte↔time map. `useVodTimeline.ts` presents one interface over both transports — `native` (real `currentTime` seeking) and `offset` (position = `seekBase + currentTime`, duration from metadata). `PlayerControls` never branches on transport. The seek is committed on pointer release, never per change event: each commit respawns ffmpeg.
+- `mediaProxy.ts` gained `?t=` (start offset via `-ss` *before* `-i`, so output timestamps rebase to 0 — don't add `-copyts`), `?session=` (a new request kills that session's previous child, which is what stops scrubbing from piling up encoders), `?mode=vod`, and a `/probe` endpoint returning ffprobe'd codecs + duration. Its codec handling is deliberately conservative: an *unknown* codec is copied, matching long-standing live behavior, so a flaky probe can never silently turn a cheap remux into a full transcode.
+- **The live/Dolby path must stay byte-for-byte unchanged** when `t`/`session`/`mode` are absent. It's the highest-risk regression in this area — test a Dolby live channel after touching `mediaProxy.ts`.
+
+#### Known limitations (deliberate, not unfinished)
+
+- **VOD/series category cards have no favorite star.** `categoryFavorites.ts` keys by bare `category_id`, which is only unique *within* one of the panel's three category namespaces — live, VOD, and series all number from 1. Namespacing that store is the prerequisite; until then `CategoryCard`'s `favorited` prop is omitted for VOD (which also drops its context menu, since an empty right-click menu reads as broken).
+- Poster grids sort alphabetically with no sort control. "Recently added" (`added`) would be the valuable second mode if one is ever added.
+- No subtitle support — the proxy drops subtitle streams (`-map` covers video + audio only).
+- `PlayerControls` pulls hls.js into its chunk (it uses `Hls.Events` for the quality picker), so VOD routes load it too despite never using it. Extracting the picker into a lazily-imported child would fix it; not worth destabilizing the fullscreen-portal constraint for.
 
 ## Responsive design
 

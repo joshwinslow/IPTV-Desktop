@@ -2,6 +2,8 @@ import { useState } from 'react'
 import {
   ChevronDown,
   ChevronsUpDown,
+  Clapperboard,
+  Film,
   Home,
   ListVideo,
   PanelLeftClose,
@@ -64,11 +66,24 @@ const mainNavItems: NavItem[] = [
   }
 ]
 
+// The three browse roots. "Live TV" rather than "Categories": all three are
+// category grids, so the old label stopped distinguishing anything once Movies
+// and Series joined it (the breadcrumbs already said Live TV).
 const secondaryNavItems: NavItem[] = [
   {
-    label: 'Categories',
+    label: 'Live TV',
     path: '/categories',
     icon: <Tv className={iconClass} />
+  },
+  {
+    label: 'Movies',
+    path: '/movies',
+    icon: <Film className={iconClass} />
+  },
+  {
+    label: 'Series',
+    path: '/series',
+    icon: <Clapperboard className={iconClass} />
   }
 ]
 
@@ -124,11 +139,11 @@ export default function AppSidebar({
     void router.navigate({ to: path })
   }
 
+  // Each browse root stays highlighted while the user is anywhere beneath it
+  // (a category grid, a poster grid, a detail page).
   const isActive = (path: string): boolean => {
-    if (path === '/categories') {
-      return location.pathname.startsWith('/categories')
-    }
-    return location.pathname === path
+    if (path === '/') return location.pathname === '/'
+    return location.pathname === path || location.pathname.startsWith(`${path}/`)
   }
 
   const openList = (list: ChannelList): void => {

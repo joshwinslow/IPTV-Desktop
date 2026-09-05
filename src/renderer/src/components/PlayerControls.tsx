@@ -10,6 +10,8 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  RotateCcw,
+  RotateCw,
   SlidersHorizontal,
   Volume1,
   Volume2,
@@ -17,6 +19,8 @@ import {
 } from 'lucide-react'
 import type { ElectonicProgramGuide } from '@renderer/api/xtream-service'
 import { getSessionVolume, setSessionVolume } from '@renderer/lib/playerSettings'
+import { formatClock } from '@renderer/lib/duration'
+import type { Timeline } from '@renderer/lib/useVodTimeline'
 
 type Props = {
   video: HTMLVideoElement | null
@@ -41,16 +45,23 @@ type Props = {
   hasStream: boolean
   // Lets the player hold the controls visible while the picker menu is open
   onMenuOpenChange?: (open: boolean) => void
+  // VOD only. Present ⇒ the middle of the bar becomes a real seek bar and the
+  // LIVE pill comes off; absent ⇒ today's live behavior, unchanged. See the
+  // note below on why live has no seek bar.
+  timeline?: Timeline | null
 }
 
 /**
- * Apple Music-style glass control bar: transport on the left, channel
- * identity + now-airing program (with progress) in the middle, utility
- * cluster (LIVE, Dolby, volume, PiP, fullscreen) on the right.
+ * Apple Music-style glass control bar: transport on the left, stream identity
+ * in the middle, utility cluster (Dolby, volume, PiP, fullscreen) on the right.
  *
- * Live TV has no meaningful scrubbing (and none at all through the ffmpeg
- * proxy), so the timeline is the current programme's progress from the EPG
- * rather than a seek bar.
+ * The middle section swaps by transport:
+ *  - **Live** — no seek bar. Scrubbing a live channel is meaningless, and
+ *    impossible through the ffmpeg proxy; a fake one was rejected. The
+ *    timeline shown is the current programme's progress from the EPG.
+ *  - **VOD** (`timeline` prop) — a real seek bar. Scrubbing is the whole
+ *    point there, and useVodTimeline hides whether that means a native
+ *    currentTime seek or restarting ffmpeg at a new offset.
  */
 export default function PlayerControls({
   video,
@@ -61,7 +72,8 @@ export default function PlayerControls({
   epgChannelId,
   dolby,
   hasStream,
-  onMenuOpenChange
+  onMenuOpenChange,
+  timeline
 }: Props): React.JSX.Element {
   const [paused, setPaused] = useState(true)
   const [buffering, setBuffering] = useState(false)
@@ -71,6 +83,10 @@ export default function PlayerControls({
   const [muted, setMuted] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [iconBroken, setIconBroken] = useState(false)
+  // Drag position while scrubbing, else null. The seek is committed on release
+  // rather than on every change event: for a proxied title each commit
+  // respawns ffmpeg, so a per-pixel seek would thrash the encoder.
+  const [scrubTo, setScrubTo] = useState<number | null>(null)
 
   // Mirror the media element's state into React so any change — ours, a
   // keyboard shortcut's, or the browser's — updates the bar.
@@ -249,14 +265,47 @@ export default function PlayerControls({
     }
   }, [video])
 
+  const skip = useCallback(
+    (deltaSeconds: number) => {
+      if (!timeline) return
+      timeline.seek(timeline.position + deltaSeconds)
+    },
+    [timeline]
+  )
+
+  const commitScrub = useCallback(() => {
+    if (scrubTo === null || !timeline) return
+    timeline.seek(scrubTo)
+    setScrubTo(null)
+  }, [scrubTo, timeline])
+
   const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
+
+  const seekable = !!timeline && timeline.canSeek
+  const displayPosition = scrubTo ?? timeline?.position ?? 0
+  const seekPct = seekable ? Math.min(100, (displayPosition / timeline.duration) * 100) : 0
+  const bufferedPct =
+    seekable && timeline.bufferedEnd > 0
+      ? Math.min(100, (timeline.bufferedEnd / timeline.duration) * 100)
+      : 0
 
   const iconButton =
     'p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3 rounded-full text-on-surface-variant hover:text-foreground hover:bg-surface-container-high transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-on-surface-variant'
 
   return (
     <div className="flex items-center gap-2 md:gap-2.5 lg:gap-3 xl:gap-3.5 2xl:gap-4 pl-2 md:pl-2.5 lg:pl-3 xl:pl-3.5 2xl:pl-4 pr-3 md:pr-3.5 lg:pr-4 xl:pr-4.5 2xl:pr-5 py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 min-h-[58px] md:min-h-[68px] lg:min-h-[70px] xl:min-h-[80px] 2xl:min-h-[82px] rounded-[22px] md:rounded-[24px] lg:rounded-[26px] xl:rounded-[28px] 2xl:rounded-[30px] glass-panel">
-      {/* Transport */}
+      {/* Transport. The ±10s skips are VOD-only — there is nothing to skip
+          to on a live edge. */}
+      {timeline && (
+        <button
+          onClick={() => skip(-10)}
+          disabled={!seekable}
+          className={`${iconButton} flex-shrink-0`}
+          aria-label="Back 10 seconds"
+        >
+          <RotateCcw className="size-[18px] md:size-5 lg:size-[22px] xl:size-6 2xl:size-6" />
+        </button>
+      )}
       <button
         onClick={togglePlay}
         disabled={!hasStream}
@@ -271,12 +320,69 @@ export default function PlayerControls({
           <Pause className="size-[22px] md:size-6 lg:size-[26px] xl:size-7 2xl:size-[30px] fill-current" />
         )}
       </button>
+      {timeline && (
+        <button
+          onClick={() => skip(10)}
+          disabled={!seekable}
+          className={`${iconButton} flex-shrink-0`}
+          aria-label="Forward 10 seconds"
+        >
+          <RotateCw className="size-[18px] md:size-5 lg:size-[22px] xl:size-6 2xl:size-6" />
+        </button>
+      )}
 
-      {/* Channel identity + now-airing programme — an empty flex-1 spacer
-          with no stream selected keeps the transport button and utility
-          cluster pinned to the ends instead of collapsing together. */}
+      {/* Middle section — an empty flex-1 spacer with no stream selected keeps
+          the transport button and utility cluster pinned to the ends instead
+          of collapsing together. */}
       <div className="flex-1 min-w-0">
-        {hasStream && (
+        {hasStream && timeline && (
+          <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
+            <span className="flex-shrink-0 tabular-nums text-[11px] md:text-[12px] lg:text-[12px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant">
+              {formatClock(displayPosition, timeline.duration)}
+            </span>
+
+            <div className="relative flex-1 min-w-0 h-4 flex items-center">
+              {/* Track + buffered + played, painted behind the real input so
+                  the range control keeps its native keyboard and a11y
+                  behavior while still showing buffer progress. */}
+              <div className="pointer-events-none absolute inset-x-0 h-[4px] md:h-[4px] lg:h-[5px] xl:h-[5px] 2xl:h-[6px] rounded-full bg-foreground/15 overflow-hidden">
+                <div className="h-full bg-foreground/25" style={{ width: `${bufferedPct}%` }} />
+              </div>
+              <div
+                className="pointer-events-none absolute left-0 h-[4px] md:h-[4px] lg:h-[5px] xl:h-[5px] 2xl:h-[6px] rounded-full bg-primary"
+                style={{ width: `${seekPct}%` }}
+              />
+              <input
+                type="range"
+                min={0}
+                max={Math.max(1, Math.floor(timeline.duration))}
+                step={1}
+                value={Math.floor(displayPosition)}
+                disabled={!seekable}
+                onChange={(e) => setScrubTo(Number(e.target.value))}
+                onPointerUp={commitScrub}
+                onKeyUp={commitScrub}
+                onBlur={commitScrub}
+                aria-label="Seek"
+                aria-valuetext={`${formatClock(displayPosition, timeline.duration)} of ${formatClock(timeline.duration)}`}
+                // The visible track/thumb are the painted divs above; this input
+                // is transparent on top of them for pointer and keyboard input.
+                // That means it carries no visible focus state of its own, so
+                // the ring is drawn on the thumb explicitly — without it the
+                // seek bar is the one control a keyboard user can't locate.
+                className="relative w-full appearance-none bg-transparent cursor-pointer outline-none disabled:cursor-not-allowed [&::-webkit-slider-runnable-track]:h-[4px] [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:size-3 md:[&::-webkit-slider-thumb]:size-3 lg:[&::-webkit-slider-thumb]:size-3.5 xl:[&::-webkit-slider-thumb]:size-3.5 2xl:[&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:-mt-1 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary focus-visible:[&::-webkit-slider-thumb]:ring-2 focus-visible:[&::-webkit-slider-thumb]:ring-ring focus-visible:[&::-webkit-slider-thumb]:ring-offset-2"
+              />
+            </div>
+
+            <span className="flex-shrink-0 tabular-nums text-[11px] md:text-[12px] lg:text-[12px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant">
+              {seekable
+                ? `-${formatClock(timeline.duration - displayPosition, timeline.duration)}`
+                : '--:--'}
+            </span>
+          </div>
+        )}
+
+        {hasStream && !timeline && (
           <div className="flex items-center gap-3 min-w-0">
             {streamIcon && !iconBroken && (
               <img
@@ -311,7 +417,7 @@ export default function PlayerControls({
       {/* Utility cluster — gap keeps hover targets apart so the volume
           slider's expand/collapse can't flicker at a shared button edge */}
       <div className="flex items-center gap-1 flex-shrink-0">
-        {hasStream && (
+        {hasStream && !timeline && (
           <span className="flex items-center gap-1.5 px-2 text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.08em] text-foreground/90 select-none">
             <span className="size-1.5 md:size-[7px] lg:size-2 xl:size-[9px] 2xl:size-2.5 rounded-full bg-now-line animate-pulse" />
             LIVE

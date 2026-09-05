@@ -27,8 +27,8 @@ declare global {
   interface Window {
     electron: ElectronAPI
     api: {
-      audioProxyPort: number
-      audioProxyToken: string
+      mediaProxyPort: number
+      mediaProxyToken: string
       initialSettings: AppSettings
       updateSettings: (partial: Partial<AppSettings>) => Promise<void>
       getEpgPrograms: (request: {

@@ -11,8 +11,12 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SeriesIndexRouteImport } from './routes/series/index'
+import { Route as MoviesIndexRouteImport } from './routes/movies/index'
 import { Route as FavoritesIndexRouteImport } from './routes/favorites/index'
 import { Route as CategoriesIndexRouteImport } from './routes/categories/index'
+import { Route as SeriesCategoryIdRouteImport } from './routes/series/$categoryId'
+import { Route as MoviesCategoryIdRouteImport } from './routes/movies/$categoryId'
 import { Route as ListsListIdRouteImport } from './routes/lists/$listId'
 import { Route as FavoritesCategoriesRouteImport } from './routes/favorites/categories'
 import { Route as CategoriesCategoryIdRouteImport } from './routes/categories/$categoryId'
@@ -27,6 +31,16 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SeriesIndexRoute = SeriesIndexRouteImport.update({
+  id: '/series/',
+  path: '/series/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MoviesIndexRoute = MoviesIndexRouteImport.update({
+  id: '/movies/',
+  path: '/movies/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FavoritesIndexRoute = FavoritesIndexRouteImport.update({
   id: '/favorites/',
   path: '/favorites/',
@@ -35,6 +49,16 @@ const FavoritesIndexRoute = FavoritesIndexRouteImport.update({
 const CategoriesIndexRoute = CategoriesIndexRouteImport.update({
   id: '/categories/',
   path: '/categories/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SeriesCategoryIdRoute = SeriesCategoryIdRouteImport.update({
+  id: '/series/$categoryId',
+  path: '/series/$categoryId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MoviesCategoryIdRoute = MoviesCategoryIdRouteImport.update({
+  id: '/movies/$categoryId',
+  path: '/movies/$categoryId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ListsListIdRoute = ListsListIdRouteImport.update({
@@ -59,8 +83,12 @@ export interface FileRoutesByFullPath {
   '/categories/$categoryId': typeof CategoriesCategoryIdRoute
   '/favorites/categories': typeof FavoritesCategoriesRoute
   '/lists/$listId': typeof ListsListIdRoute
+  '/movies/$categoryId': typeof MoviesCategoryIdRoute
+  '/series/$categoryId': typeof SeriesCategoryIdRoute
   '/categories/': typeof CategoriesIndexRoute
   '/favorites/': typeof FavoritesIndexRoute
+  '/movies/': typeof MoviesIndexRoute
+  '/series/': typeof SeriesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -68,8 +96,12 @@ export interface FileRoutesByTo {
   '/categories/$categoryId': typeof CategoriesCategoryIdRoute
   '/favorites/categories': typeof FavoritesCategoriesRoute
   '/lists/$listId': typeof ListsListIdRoute
+  '/movies/$categoryId': typeof MoviesCategoryIdRoute
+  '/series/$categoryId': typeof SeriesCategoryIdRoute
   '/categories': typeof CategoriesIndexRoute
   '/favorites': typeof FavoritesIndexRoute
+  '/movies': typeof MoviesIndexRoute
+  '/series': typeof SeriesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -78,8 +110,12 @@ export interface FileRoutesById {
   '/categories/$categoryId': typeof CategoriesCategoryIdRoute
   '/favorites/categories': typeof FavoritesCategoriesRoute
   '/lists/$listId': typeof ListsListIdRoute
+  '/movies/$categoryId': typeof MoviesCategoryIdRoute
+  '/series/$categoryId': typeof SeriesCategoryIdRoute
   '/categories/': typeof CategoriesIndexRoute
   '/favorites/': typeof FavoritesIndexRoute
+  '/movies/': typeof MoviesIndexRoute
+  '/series/': typeof SeriesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -89,8 +125,12 @@ export interface FileRouteTypes {
     | '/categories/$categoryId'
     | '/favorites/categories'
     | '/lists/$listId'
+    | '/movies/$categoryId'
+    | '/series/$categoryId'
     | '/categories/'
     | '/favorites/'
+    | '/movies/'
+    | '/series/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -98,8 +138,12 @@ export interface FileRouteTypes {
     | '/categories/$categoryId'
     | '/favorites/categories'
     | '/lists/$listId'
+    | '/movies/$categoryId'
+    | '/series/$categoryId'
     | '/categories'
     | '/favorites'
+    | '/movies'
+    | '/series'
   id:
     | '__root__'
     | '/'
@@ -107,8 +151,12 @@ export interface FileRouteTypes {
     | '/categories/$categoryId'
     | '/favorites/categories'
     | '/lists/$listId'
+    | '/movies/$categoryId'
+    | '/series/$categoryId'
     | '/categories/'
     | '/favorites/'
+    | '/movies/'
+    | '/series/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -117,8 +165,12 @@ export interface RootRouteChildren {
   CategoriesCategoryIdRoute: typeof CategoriesCategoryIdRoute
   FavoritesCategoriesRoute: typeof FavoritesCategoriesRoute
   ListsListIdRoute: typeof ListsListIdRoute
+  MoviesCategoryIdRoute: typeof MoviesCategoryIdRoute
+  SeriesCategoryIdRoute: typeof SeriesCategoryIdRoute
   CategoriesIndexRoute: typeof CategoriesIndexRoute
   FavoritesIndexRoute: typeof FavoritesIndexRoute
+  MoviesIndexRoute: typeof MoviesIndexRoute
+  SeriesIndexRoute: typeof SeriesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -137,6 +189,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/series/': {
+      id: '/series/'
+      path: '/series'
+      fullPath: '/series/'
+      preLoaderRoute: typeof SeriesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/movies/': {
+      id: '/movies/'
+      path: '/movies'
+      fullPath: '/movies/'
+      preLoaderRoute: typeof MoviesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/favorites/': {
       id: '/favorites/'
       path: '/favorites'
@@ -149,6 +215,20 @@ declare module '@tanstack/react-router' {
       path: '/categories'
       fullPath: '/categories/'
       preLoaderRoute: typeof CategoriesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/series/$categoryId': {
+      id: '/series/$categoryId'
+      path: '/series/$categoryId'
+      fullPath: '/series/$categoryId'
+      preLoaderRoute: typeof SeriesCategoryIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/movies/$categoryId': {
+      id: '/movies/$categoryId'
+      path: '/movies/$categoryId'
+      fullPath: '/movies/$categoryId'
+      preLoaderRoute: typeof MoviesCategoryIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/lists/$listId': {
@@ -181,8 +261,12 @@ const rootRouteChildren: RootRouteChildren = {
   CategoriesCategoryIdRoute: CategoriesCategoryIdRoute,
   FavoritesCategoriesRoute: FavoritesCategoriesRoute,
   ListsListIdRoute: ListsListIdRoute,
+  MoviesCategoryIdRoute: MoviesCategoryIdRoute,
+  SeriesCategoryIdRoute: SeriesCategoryIdRoute,
   CategoriesIndexRoute: CategoriesIndexRoute,
   FavoritesIndexRoute: FavoritesIndexRoute,
+  MoviesIndexRoute: MoviesIndexRoute,
+  SeriesIndexRoute: SeriesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

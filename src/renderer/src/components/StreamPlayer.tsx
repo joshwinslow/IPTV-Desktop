@@ -7,6 +7,7 @@ import {
   getSessionVolume,
   setSessionVolume
 } from '@renderer/lib/playerSettings'
+import { proxyStreamUrl } from '@renderer/lib/mediaProxy'
 import PlayerControls from './PlayerControls'
 
 type Props = {
@@ -36,10 +37,6 @@ type Props = {
 // AAC. Remembered per stream so reopening the channel skips the doomed
 // hls.js attempt.
 const dolbyStreams = new Set<number>()
-
-function proxiedUrl(url: string): string {
-  return `http://127.0.0.1:${window.api.audioProxyPort}/stream?src=${encodeURIComponent(url)}&token=${encodeURIComponent(window.api.audioProxyToken)}`
-}
 
 export default function StreamPlayer({
   streamId,
@@ -115,7 +112,7 @@ export default function StreamPlayer({
         if (cancelled) return
 
         if (useProxy) {
-          video.src = proxiedUrl(url)
+          video.src = proxyStreamUrl(url)
           video.play().catch(() => {})
           return
         }
