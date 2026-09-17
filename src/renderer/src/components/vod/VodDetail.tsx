@@ -44,11 +44,13 @@ export default function VodDetail({
   return (
     <div className="relative">
       {/* Backdrop wash. Sits behind the content and fades into the page
-          background rather than being a hard-edged banner. */}
+          background rather than being a hard-edged banner. Rounded less than
+          the poster (rounded-lg vs. the poster's rounded-2xl) so the two
+          don't read as the same shape stacked on each other. */}
       {showBackdrop && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-64 md:h-72 lg:h-80 xl:h-88 2xl:h-96"
+          className="pointer-events-none absolute inset-x-0 top-0 h-64 md:h-72 lg:h-80 xl:h-88 2xl:h-96 overflow-hidden rounded-lg"
         >
           <img
             src={metadata.backdropUrl}
@@ -62,7 +64,7 @@ export default function VodDetail({
         </div>
       )}
 
-      <div className="relative flex flex-col gap-5 md:flex-row md:gap-6 lg:gap-7 xl:gap-8">
+      <div className="relative flex flex-col gap-5 pt-4 pl-4 md:flex-row md:gap-6 md:pt-5 md:pl-5 lg:gap-7 lg:pt-6 lg:pl-6 xl:gap-8 xl:pt-7 xl:pl-7 2xl:pt-8 2xl:pl-8">
         <div className="w-36 md:w-44 lg:w-52 xl:w-56 2xl:w-60 flex-shrink-0">
           <div className="aspect-[2/3] w-full overflow-hidden rounded-2xl glass-panel">
             {showPoster ? (
