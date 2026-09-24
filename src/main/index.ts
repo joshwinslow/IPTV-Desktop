@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, nativeTheme } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, nativeTheme, session } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -60,7 +60,11 @@ function createWindow(): void {
     ...(process.platform !== 'darwin' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      // The preload only needs contextBridge + ipcRenderer (both available
+      // to sandboxed preloads), so the renderer gets Chromium's full OS-level
+      // sandbox. Keep it that way: a preload that needs a node_modules
+      // import or Node built-ins would have to move that work into main.
+      sandbox: true
     }
   })
 
@@ -132,9 +136,6 @@ app.whenReady().then(async () => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
-
   // Local ffmpeg proxy: live channels whose Dolby audio Chromium can't decode,
   // and VOD titles in containers it can't demux at all (.mkv).
   const mediaProxyPort = await startMediaProxy()
@@ -143,6 +144,25 @@ app.whenReady().then(async () => {
   })
   ipcMain.on('media-proxy-token', (event) => {
     event.returnValue = getMediaProxyToken()
+  })
+
+  // Xtream panels are called straight from the renderer (player_api fetches,
+  // hls.js playlist/segment XHRs), and not every panel sends CORS headers —
+  // provider2.example sends none, so Chromium discards its perfectly good 200s and
+  // everything surfaces as "Failed to fetch". A desktop client shouldn't be
+  // bound by a browser-only policy, so fill in Access-Control-Allow-Origin on
+  // fetch/XHR responses that lack it. Responses that already carry one are
+  // left alone (a duplicate header is itself a CORS failure).
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const headers = details.responseHeaders ?? {}
+    const hasAcao = Object.keys(headers).some(
+      (k) => k.toLowerCase() === 'access-control-allow-origin'
+    )
+    if (details.resourceType !== 'xhr' || hasAcao) {
+      callback({})
+      return
+    }
+    callback({ responseHeaders: { ...headers, 'Access-Control-Allow-Origin': ['*'] } })
   })
 
   registerEpgService()
@@ -189,6 +209,3 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
   stopMediaProxy()
 })
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.

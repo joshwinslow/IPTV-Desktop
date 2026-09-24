@@ -25,9 +25,9 @@ export interface EpgTimeline {
   nowTs: number
 }
 
-// Shared by both guide views (grid + table) so they always agree on exactly
-// the same window/now-line/program set — computed once here rather than
-// copied, which would risk the two views drifting out of sync.
+// The guide's time window, now-line clock, and per-channel program set,
+// derived from the cached bulk EPG query. Kept out of GuideTable so the
+// windowing/tick logic stays separate from rendering.
 export function useEpgTimeline(streams: Stream[], pxPerHalfHour: number): EpgTimeline {
   const activeSourceId = useActiveSource()?.id
 

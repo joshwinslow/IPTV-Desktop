@@ -52,7 +52,7 @@ export default function PosterCard({
   const showArtwork = !!posterUrl && !artworkBroken
 
   const card = (
-    <div className="group relative rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300">
+    <div className="group relative rounded-2xl glass-card hover:-translate-y-0.5 transition-transform duration-300">
       <Link
         to={to}
         params={{ categoryId }}

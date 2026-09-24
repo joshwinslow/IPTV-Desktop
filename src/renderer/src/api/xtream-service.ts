@@ -1,4 +1,6 @@
 import { cachedFetch, getCredentials, SHORT_TTL_MS, xtreamList } from '@renderer/api/xtream-client'
+import { queryClient } from '@renderer/lib/queryClient'
+import { registerSourceMutationHandler } from '@renderer/lib/sources'
 
 // Live TV half of the Xtream API. VOD (movies + series) lives in
 // vod-service.ts; both share the credentials/URL/cache plumbing in
@@ -99,6 +101,45 @@ export const getStreamsByCategory = async (categoryId: string): Promise<Array<St
     xtreamList<Stream>(source, 'get_live_streams', { category_id: categoryId })
   )
 
+// Resolves saved channel references (favorites, a channel list) back to live
+// Stream objects, in the saved order. The panel has no fetch-by-id, so this
+// pulls each referenced category's stream list — in batches, since it 503s
+// past ~12 concurrent requests. A stream can be listed under more than one
+// category, so results are deduped by stream_id; channels no longer on the
+// panel drop out.
+const CATEGORY_FETCH_BATCH = 8
+
+export async function resolveSavedStreams(
+  entries: ReadonlyArray<{ streamId: number; categoryId: string }>
+): Promise<Stream[]> {
+  if (entries.length === 0) return []
+
+  const categoryIds = [...new Set(entries.map((e) => e.categoryId))]
+  const byCategory: Stream[][] = []
+  for (let i = 0; i < categoryIds.length; i += CATEGORY_FETCH_BATCH) {
+    const batch = categoryIds.slice(i, i + CATEGORY_FETCH_BATCH)
+    byCategory.push(...(await Promise.all(batch.map(getStreamsByCategory))))
+  }
+
+  const order = new Map(entries.map((e, i) => [e.streamId, i]))
+  const seen = new Set<number>()
+  return byCategory
+    .flat()
+    .filter((s) => {
+      if (!order.has(s.stream_id) || seen.has(s.stream_id)) return false
+      seen.add(s.stream_id)
+      return true
+    })
+    .sort((a, b) => order.get(a.stream_id)! - order.get(b.stream_id)!)
+}
+
+// A source's credentials changed or it was deleted - its guide is dead weight
+// (and, for a credentials change, stale). Its cached lists live under
+// ['source', id] and are dropped by xtream-client's own handler.
+registerSourceMutationHandler((sourceId) => {
+  queryClient.removeQueries({ queryKey: ['epg', sourceId] })
+})
+
 export type ElectonicProgramGuide = {
   id: string
   title: string
@@ -109,8 +150,8 @@ export type ElectonicProgramGuide = {
 
 // How far ahead the guide displays. Also bounds the IPC payload: the main
 // process holds several days of programmes per channel, but only this window
-// is ever rendered, so only it crosses over. Guide.tsx caps its timeline
-// width to the same constant.
+// is ever rendered, so only it crosses over. useEpgTimeline caps the guide's
+// timeline width to the same constant.
 export const EPG_WINDOW_HOURS = 24
 
 // The whole guide comes from one xmltv.php download parsed and cached in the

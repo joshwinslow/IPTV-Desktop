@@ -23,7 +23,7 @@ export default function ChannelListCard({
         <Link
           to="/lists/$listId"
           params={{ listId: list.id }}
-          className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
+          className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
         >
           <div className="size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-primary/15 flex items-center justify-center flex-shrink-0">
             <ListVideo className="size-4 md:size-[18px] lg:size-[18px] xl:size-5 2xl:size-5 text-primary" />

@@ -37,6 +37,11 @@ type StreamOptions = {
    * encoders — always pass one for VOD.
    */
   session?: string
+  /**
+   * Live only: the video codec as hls.js reported it, when known. Lets the
+   * proxy skip its ffprobe pass, which otherwise delays playback start.
+   */
+  hevc?: boolean
 }
 
 function proxyBase(path: string): URL {
@@ -51,6 +56,7 @@ export function proxyStreamUrl(src: string, options: StreamOptions = {}): string
   if (options.mode) url.searchParams.set('mode', options.mode)
   if (options.t && options.t > 0) url.searchParams.set('t', String(Math.floor(options.t)))
   if (options.session) url.searchParams.set('session', options.session)
+  if (options.hevc !== undefined) url.searchParams.set('hevc', options.hevc ? '1' : '0')
   return url.toString()
 }
 

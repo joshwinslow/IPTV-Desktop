@@ -14,7 +14,7 @@ import {
   Trash2,
   Tv
 } from 'lucide-react'
-import { useRouter, useLocation } from '@tanstack/react-router'
+import { Link, useRouter, useLocation, type LinkProps } from '@tanstack/react-router'
 import { cn } from '@/lib/utils'
 import {
   ContextMenu,
@@ -48,51 +48,30 @@ import {
   type XtreamSource
 } from '@renderer/lib/sources'
 
+// Real <Link>s rather than buttons calling router.navigate: links get the
+// router's hover/focus preloading (defaultPreload: 'intent' in main.tsx) and
+// are announced as links to assistive tech.
+type NavPath = LinkProps['to']
+
 interface NavItem {
   label: string
-  path: string
+  path: NavPath
   icon: React.ReactNode
-  disabled?: boolean
-  badge?: string
 }
 
 const iconClass = 'size-5 md:size-5 lg:size-[22px] xl:size-6 2xl:size-6'
 
-const mainNavItems: NavItem[] = [
-  {
-    label: 'Home',
-    path: '/',
-    icon: <Home className={iconClass} />
-  }
+// Home, then the three browse roots. "Live TV" rather than "Categories": all
+// three are category grids, so the old label stopped distinguishing anything
+// once Movies and Series joined it (the breadcrumbs already said Live TV).
+const navItems: NavItem[] = [
+  { label: 'Home', path: '/', icon: <Home className={iconClass} /> },
+  { label: 'Live TV', path: '/categories', icon: <Tv className={iconClass} /> },
+  { label: 'Movies', path: '/movies', icon: <Film className={iconClass} /> },
+  { label: 'Series', path: '/series', icon: <Clapperboard className={iconClass} /> }
 ]
 
-// The three browse roots. "Live TV" rather than "Categories": all three are
-// category grids, so the old label stopped distinguishing anything once Movies
-// and Series joined it (the breadcrumbs already said Live TV).
-const secondaryNavItems: NavItem[] = [
-  {
-    label: 'Live TV',
-    path: '/categories',
-    icon: <Tv className={iconClass} />
-  },
-  {
-    label: 'Movies',
-    path: '/movies',
-    icon: <Film className={iconClass} />
-  },
-  {
-    label: 'Series',
-    path: '/series',
-    icon: <Clapperboard className={iconClass} />
-  }
-]
-
-interface FavoritesSubItem {
-  label: string
-  path: string
-}
-
-const favoritesSubItems: FavoritesSubItem[] = [
+const favoritesSubItems: { label: string; path: NavPath }[] = [
   { label: 'Channels', path: '/favorites' },
   { label: 'Categories', path: '/favorites/categories' }
 ]
@@ -135,19 +114,11 @@ export default function AppSidebar({
   const [favoritesMenuOpen, setFavoritesMenuOpen] = useState(false)
   const [favoritesTooltipOpen, setFavoritesTooltipOpen] = useState(false)
 
-  const navigate = (path: string): void => {
-    void router.navigate({ to: path })
-  }
-
   // Each browse root stays highlighted while the user is anywhere beneath it
   // (a category grid, a poster grid, a detail page).
-  const isActive = (path: string): boolean => {
+  const isActive = (path: NavPath): boolean => {
     if (path === '/') return location.pathname === '/'
     return location.pathname === path || location.pathname.startsWith(`${path}/`)
-  }
-
-  const openList = (list: ChannelList): void => {
-    void router.navigate({ to: '/lists/$listId', params: { listId: list.id } })
   }
 
   const handleDelete = (list: ChannelList): void => {
@@ -211,24 +182,8 @@ export default function AppSidebar({
 
       {/* Main nav */}
       <nav className="flex-1 min-h-0 flex flex-col gap-0.5 px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 overflow-y-auto">
-        {mainNavItems.map((item) => (
-          <NavLink
-            key={item.path}
-            item={item}
-            active={isActive(item.path)}
-            collapsed={collapsed}
-            onClick={() => !item.disabled && navigate(item.path)}
-          />
-        ))}
-
-        {secondaryNavItems.map((item) => (
-          <NavLink
-            key={item.path}
-            item={item}
-            active={isActive(item.path)}
-            collapsed={collapsed}
-            onClick={() => !item.disabled && navigate(item.path)}
-          />
+        {navItems.map((item) => (
+          <NavLink key={item.path} item={item} active={isActive(item.path)} collapsed={collapsed} />
         ))}
 
         {/* Favorites — collapsible section (Channels / Categories) when
@@ -267,8 +222,10 @@ export default function AppSidebar({
               <DropdownMenuLabel>Favorites</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {favoritesSubItems.map((item) => (
-                <DropdownMenuItem key={item.path} onClick={() => navigate(item.path)}>
-                  <span className="truncate">{item.label}</span>
+                <DropdownMenuItem key={item.path} asChild>
+                  <Link to={item.path}>
+                    <span className="truncate">{item.label}</span>
+                  </Link>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -290,9 +247,10 @@ export default function AppSidebar({
               favoritesSubItems.map((item) => {
                 const active = location.pathname === item.path
                 return (
-                  <button
+                  <Link
                     key={item.path}
-                    onClick={() => navigate(item.path)}
+                    to={item.path}
+                    aria-current={active ? 'page' : undefined}
                     className={cn(
                       rowClass,
                       'pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12',
@@ -300,7 +258,7 @@ export default function AppSidebar({
                     )}
                   >
                     <span className="flex-1 truncate">{item.label}</span>
-                  </button>
+                  </Link>
                 )
               })}
           </>
@@ -345,9 +303,11 @@ export default function AppSidebar({
                 <>
                   <DropdownMenuSeparator />
                   {channelLists.map((list) => (
-                    <DropdownMenuItem key={list.id} onClick={() => openList(list)}>
-                      <ListVideo />
-                      <span className="truncate">{list.name}</span>
+                    <DropdownMenuItem key={list.id} asChild>
+                      <Link to="/lists/$listId" params={{ listId: list.id }}>
+                        <ListVideo />
+                        <span className="truncate">{list.name}</span>
+                      </Link>
                     </DropdownMenuItem>
                   ))}
                 </>
@@ -378,8 +338,10 @@ export default function AppSidebar({
                   return (
                     <ContextMenu key={list.id}>
                       <ContextMenuTrigger asChild>
-                        <button
-                          onClick={() => openList(list)}
+                        <Link
+                          to="/lists/$listId"
+                          params={{ listId: list.id }}
+                          aria-current={active ? 'page' : undefined}
                           className={cn(
                             rowClass,
                             'pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12',
@@ -387,7 +349,7 @@ export default function AppSidebar({
                           )}
                         >
                           <span className="flex-1 truncate">{list.name}</span>
-                        </button>
+                        </Link>
                       </ContextMenuTrigger>
                       <ContextMenuContent>
                         <ContextMenuItem onClick={() => setRenaming(list)}>
@@ -416,7 +378,6 @@ export default function AppSidebar({
           item={{ label: 'Settings', path: '/settings', icon: <Settings className={iconClass} /> }}
           active={location.pathname === '/settings'}
           collapsed={collapsed}
-          onClick={() => navigate('/settings')}
         />
       </div>
 
@@ -449,8 +410,6 @@ function SourceSwitcher({
   activeSource: XtreamSource | null
   onSwitch: (id: string) => void
 }): React.JSX.Element {
-  const router = useRouter()
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -475,8 +434,8 @@ function SourceSwitcher({
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => router.navigate({ to: '/settings' })}>
-          Manage Sources…
+        <DropdownMenuItem asChild>
+          <Link to="/settings">Manage Sources…</Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -486,40 +445,29 @@ function SourceSwitcher({
 function NavLink({
   item,
   active,
-  collapsed,
-  onClick
+  collapsed
 }: {
   item: NavItem
   active: boolean
   collapsed: boolean
-  onClick: () => void
 }): React.JSX.Element {
-  const button = (
-    <button
-      onClick={onClick}
-      disabled={item.disabled}
+  const link = (
+    <Link
+      to={item.path}
       aria-label={collapsed ? item.label : undefined}
-      className={cn(
-        collapsed ? railRowClass : rowClass,
-        active ? activeRowClass : idleRowClass,
-        item.disabled && 'opacity-50 cursor-not-allowed'
-      )}
+      aria-current={active ? 'page' : undefined}
+      className={cn(collapsed ? railRowClass : rowClass, active ? activeRowClass : idleRowClass)}
     >
       <span className={cn(active ? 'text-primary' : 'text-on-surface-variant')}>{item.icon}</span>
       {!collapsed && <span className="flex-1">{item.label}</span>}
-      {!collapsed && item.badge && (
-        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground tracking-wide uppercase">
-          {item.badge}
-        </span>
-      )}
-    </button>
+    </Link>
   )
 
-  if (!collapsed) return button
+  if (!collapsed) return link
 
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
       <TooltipContent side="right">{item.label}</TooltipContent>
     </Tooltip>
   )

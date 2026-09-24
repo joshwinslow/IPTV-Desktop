@@ -79,7 +79,7 @@ export default function SeasonEpisodeList({
             <li key={episode.id}>
               <button
                 onClick={() => onPlay(episode)}
-                className="group w-full flex items-start gap-3 md:gap-4 rounded-2xl glass-panel p-2.5 md:p-3 lg:p-3.5 text-left transition-all duration-300 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group w-full flex items-start gap-3 md:gap-4 rounded-2xl glass-card p-2.5 md:p-3 lg:p-3.5 text-left transition-transform duration-300 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="relative aspect-video w-28 md:w-32 lg:w-36 xl:w-40 2xl:w-44 flex-shrink-0 overflow-hidden rounded-xl bg-muted">
                   {episode.info?.movie_image ? (

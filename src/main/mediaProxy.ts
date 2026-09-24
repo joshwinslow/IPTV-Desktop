@@ -145,7 +145,11 @@ function parseProbe(stderr: string): MediaProbe {
 
 function buildArgs(url: string, probe: MediaProbe, isVod: boolean, startSeconds: number): string[] {
   const transcodeVideo = !!probe.videoCodec && !COPYABLE_VIDEO.has(probe.videoCodec)
-  const copyAudio = !!probe.audioCodec && COPYABLE_AUDIO.has(probe.audioCodec)
+  // Live always transcodes audio: the renderer only proxies a live channel
+  // when MSE rejected its audio, and that includes ADTS AAC Main (mp4a.40.1),
+  // which the probe reports as plain `aac` — copying it would reproduce the
+  // exact failure the proxy exists to fix.
+  const copyAudio = isVod && !!probe.audioCodec && COPYABLE_AUDIO.has(probe.audioCodec)
 
   return [
     '-hide_banner',
@@ -252,7 +256,17 @@ export async function startMediaProxy(): Promise<number> {
       return
     }
 
-    const probe = await probeMedia(upstream.href)
+    // Live: the renderer usually already knows the video codec from hls.js's
+    // BUFFER_CODECS (the same event that detected the unplayable audio), so it
+    // passes `hevc=1|0` and the probe — an extra upstream connection that
+    // gates playback start by a few seconds — is skipped. Live never copies
+    // audio, so the video codec is all the probe would have been used for.
+    // VOD always probes: its audio copy/transcode decision needs the codec.
+    const hevcHint = reqUrl.searchParams.get('hevc')
+    const probe: MediaProbe =
+      !isVod && hevcHint !== null
+        ? { videoCodec: hevcHint === '1' ? 'hevc' : null, audioCodec: null, durationSecs: null }
+        : await probeMedia(upstream.href)
     if (res.writableEnded || req.destroyed) return
 
     const child = spawn(ffmpegPath, buildArgs(upstream.href, probe, isVod, startSeconds), {

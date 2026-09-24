@@ -2,21 +2,13 @@ import { app, ipcMain, safeStorage } from 'electron'
 import { randomUUID } from 'crypto'
 import { promises as fs } from 'fs'
 import { join } from 'path'
+import type { XtreamSource } from '../shared/types'
+import { writeFileAtomic } from './atomicWrite'
 
 // Xtream sources are encrypted with Electron's safeStorage (Windows
 // DPAPI / macOS Keychain / libsecret) before ever touching disk, so the
 // blob at rest is unreadable outside the OS account that created it -
 // unlike the old plaintext localStorage entries this replaces.
-
-export type XtreamSource = {
-  id: string
-  // Optional common name the user gives the source, used throughout the app
-  // instead of the raw URL. Empty string when unset.
-  name: string
-  baseUrl: string
-  username: string
-  password: string
-}
 
 // Pre-multi-source shape, kept only to migrate a blob written before this
 // feature existed into a one-element sources array.
@@ -73,7 +65,7 @@ async function writeSources(sources: XtreamSource[]): Promise<void> {
     throw new Error('OS-level secure storage is unavailable, so sources cannot be saved securely.')
   }
   const encrypted = safeStorage.encryptString(JSON.stringify({ sources }))
-  await fs.writeFile(credentialsFilePath(), encrypted)
+  await writeFileAtomic(credentialsFilePath(), encrypted)
 }
 
 export function registerCredentialsService(): void {

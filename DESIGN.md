@@ -16,6 +16,14 @@ colors:
   glass-panel-bg: "rgba(252, 253, 255, 0.62)"
   glass-border: "rgba(255, 255, 255, 0.55)"
   glass-highlight: "rgba(255, 255, 255, 0.65)"
+  ambient-blue: "rgba(0, 122, 255, 0.1)"
+  ambient-blue-dark: "rgba(10, 132, 255, 0.14)"
+  ambient-indigo: "rgba(88, 86, 214, 0.09)"
+  ambient-indigo-dark: "rgba(94, 92, 230, 0.12)"
+  ambient-top: "#f4f6fb"
+  ambient-bottom: "#eef0f6"
+  ambient-top-dark: "#10121a"
+  ambient-bottom-dark: "#0a0b10"
 typography:
   body:
     fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
@@ -45,6 +53,7 @@ rounded:
   lg: "16px"
   xl: "20px"
   2xl: "24px"
+  full: "9999px"
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
@@ -93,6 +102,7 @@ A near-monochrome neutral field (translucent whites/blacks layered as alpha, not
 
 ### Neutral
 - **Paper Grey** (`#f0f2f7` bg / `#0d0e13` dark): app background, beneath the ambient gradient.
+- **Ambient Backdrop** (`--ambient-bg`, on the non-scrolling app root via `.app-ambient`): a near-neutral vertical wash (`#f4f6fb` → `#eef0f6` light / `#10121a` → `#0a0b10` dark) with two faint corner glows: System Blue top-right (`rgba(0, 122, 255, 0.1)` / `rgba(10, 132, 255, 0.14)` dark) and System Indigo bottom-left (`rgba(88, 86, 214, 0.09)` / `rgba(94, 92, 230, 0.12)` dark). This is the only place indigo appears, always at ≤14% alpha as a light source *behind* the glass, never on a surface, control, or text; it does not break the One Accent Rule. Don't reuse these stops anywhere else.
 - **Near-Black Ink** (`#1d1d1f` light / `#f2f3f7` dark): primary text.
 - **Muted Ink** (`#565a66` light / `#a3a8b5` dark): secondary/label text.
 - **Outline** (`rgba(20, 25, 45, 0.35)`): default border/divider strength.
@@ -146,7 +156,7 @@ The sidebar is a standalone floating panel inset from every window edge (macOS S
 Hybrid: flat, opaque-feeling color fields for base content, with glass surfaces doing all the depth work via blur + a thin light border + an inset top highlight + a soft ambient shadow — never a hard drop shadow. No Material-style tonal elevation ramp; depth comes from the glass material stack, not from stepped surface darkness/lightness alone (the `surface-container-*` steps exist for internal nesting inside a surface, not for signaling elevation of the surface itself).
 
 ### Shadow Vocabulary
-- **Glass Shadow** (`0 8px 32px rgba(15, 20, 40, 0.14)` light / `rgba(0, 0, 0, 0.45)` dark): the only shadow in the system, applied to every `.glass-panel` surface (sidebar, player bar, popovers, cards). Soft and diffuse, ambient rather than directional.
+- **Glass Shadow** (`0 8px 32px rgba(15, 20, 40, 0.14)` light / `rgba(0, 0, 0, 0.45)` dark): the only shadow in the system, applied to every `.glass-panel` surface (sidebar, player bar, popovers) and to `.glass-card` grid tiles. Soft and diffuse, ambient rather than directional.
 - **Glass Highlight** (`inset 0 1px 0 0 rgba(255, 255, 255, 0.65)` light / `0.09` dark): a specular top-edge line on glass panels and horizontal glass bars, simulating a light catching a physical edge.
 
 ### Named Rules
@@ -154,7 +164,7 @@ Hybrid: flat, opaque-feeling color fields for base content, with glass surfaces 
 
 ## Shapes
 
-Rounded corners throughout, scaling from a `0.75rem` (12px) base radius: `sm` 10px, `md` 12px (default — buttons, inputs), `lg` 16px, `xl` 20px (cards), `2xl` 24px (larger floating panels). No sharp corners, no fully circular pills except icon-only controls. Glass panels carry a 1px light border (`glass-border`) in addition to radius — the border is part of the material, not a generic outline.
+Rounded corners throughout, scaling from a `0.75rem` (12px) base radius: `sm` 10px, `md` 12px (default — buttons, inputs), `lg` 16px, `xl` 20px (cards), `2xl` 24px (larger floating panels). No sharp corners. Fully rounded (`full`, `rounded-full`) is reserved for capsule controls: icon-only buttons, the filter/sort pills, primary CTAs, the player bar's round buttons, and the scrollbar thumb. Never use it on cards or panels. Glass panels carry a 1px light border (`glass-border`) in addition to radius — the border is part of the material, not a generic outline.
 
 ## Components
 
@@ -168,6 +178,7 @@ Rounded corners throughout, scaling from a `0.75rem` (12px) base radius: `sm` 10
 - **Corner:** `rounded-xl` (20px).
 - **Background:** `rgba(255, 255, 255, 0.72)` light / `rgba(255, 255, 255, 0.06)` dark — translucent, not opaque white/black.
 - **Shadow:** none by default (cards are flat unless explicitly given `.glass-panel`, in which case they follow the Elevation section above).
+- **Grid tiles** (category / favorite / channel-list cards) use `.glass-card`: `.glass-panel`'s tint, border, highlight and shadow without `backdrop-filter`. A grid can hold hundreds of tiles, each blur is its own compositing layer, and the only thing behind them is the smooth ambient gradient, where blur is visually a no-op. Anything floating over real content (video, text) still uses `.glass-panel`.
 
 ### Sidebar
 - Standalone floating `.glass-panel` surface, inset from window edges, not a docked full-height bar. Collapses to icon rail with tooltips (expanded: labels; collapsed: flyout for nested lists). Toggle control lives inside the sidebar itself, not in a header.
@@ -179,12 +190,12 @@ Rounded corners throughout, scaling from a `0.75rem` (12px) base radius: `sm` 10
 - Fully custom-built (`PlayerControls.tsx`), Apple Music-style bar; the native `<video controls>` attribute is deliberately removed and never reintroduced. No seek bar (intentional — see Overview). Quality/audio picker renders inline in the player container, never portaled to `document.body`, so it survives container fullscreen.
 
 ### EPG Guide
-- Sticky channel-column and time-header panes use `.glass-chrome`; because Chromium cannot blur an element's own scroll container, the frosting for content scrolled *under* those panes comes from separate `.glass-blur` underlay strips and a corner "Channels" cell positioned outside the scroller at the panes' pinned coordinates — not from `backdrop-filter` on the panes themselves. Don't move the underlay strips back inside the scroller.
+- `GuideTable.tsx` is deliberately flat and opaque (`bg-background` sticky header and channel column), not glass — a dense Apple Music Songs-view-style table. Chromium cannot blur an element's own scroll container, so a glass sticky pane over live-scrolled content would need an outside-the-scroller blur underlay; the earlier grid guide that did this was removed (see CLAUDE.md).
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** use `.glass-chrome` for app chrome (titlebar, EPG sticky panes) and `.glass-panel` for floating content surfaces (sidebar, player bar, popovers, cards) — they're different tokens (different alpha) for a reason, not interchangeable.
+- **Do** use `.glass-chrome` for app chrome (titlebar), `.glass-panel` for floating content surfaces (sidebar, player bar, popovers), and `.glass-card` for card-grid tiles — they're different surfaces for a reason, not interchangeable.
 - **Do** keep System Blue (`#007aff` / `#0a84ff`) as the only saturated accent; express emphasis through the neutral alpha-layer scale (`surface-container-*`) instead of introducing new hues.
 - **Do** apply the five-step responsive pattern (base + `md:`/`lg:`/`xl:`/`2xl:`) to icon size, text size, padding, and gap on every sized element.
 - **Do** use the soft glass shadow + inset top highlight combination for all elevated glass surfaces; keep it as the system's only depth language.

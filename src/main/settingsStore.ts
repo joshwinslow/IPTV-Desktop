@@ -1,17 +1,8 @@
 import { app, ipcMain } from 'electron'
-import { readFileSync, promises as fs } from 'fs'
+import { readFileSync } from 'fs'
 import { join } from 'path'
-
-export type AppSettings = {
-  // 'system' follows the OS appearance (via nativeTheme.themeSource)
-  theme: 'light' | 'dark' | 'system'
-  volume: number
-  windowWidth: number
-  windowHeight: number
-  // How many seconds behind the live edge hls.js positions playback — the
-  // stream's cushion against panel hiccups. User-tunable in Settings.
-  liveBufferSeconds: number
-}
+import type { AppSettings } from '../shared/types'
+import { writeFileAtomic } from './atomicWrite'
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
@@ -21,6 +12,29 @@ const DEFAULT_SETTINGS: AppSettings = {
   liveBufferSeconds: 15
 }
 
+// Per-key validators for anything arriving over IPC or read back from disk.
+// Unknown keys and wrong-typed values are dropped rather than merged, so a
+// renderer bug (or a hand-edited settings.json) can't write garbage that
+// main then trusts — e.g. a non-numeric window size handed to BrowserWindow.
+const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const VALIDATORS: { [K in keyof AppSettings]: (v: unknown) => boolean } = {
+  theme: (v) => v === 'light' || v === 'dark' || v === 'system',
+  volume: (v) => isFiniteNumber(v) && v >= 0 && v <= 1,
+  windowWidth: (v) => isFiniteNumber(v) && v > 0,
+  windowHeight: (v) => isFiniteNumber(v) && v > 0,
+  liveBufferSeconds: (v) => isFiniteNumber(v) && v > 0
+}
+
+function sanitize(input: unknown): Partial<AppSettings> {
+  if (!input || typeof input !== 'object') return {}
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(input)) {
+    const validate = VALIDATORS[key as keyof AppSettings]
+    if (validate?.(value)) out[key] = value
+  }
+  return out as Partial<AppSettings>
+}
+
 function settingsFilePath(): string {
   return join(app.getPath('userData'), 'settings.json')
 }
@@ -28,7 +42,7 @@ function settingsFilePath(): string {
 function loadSettings(): AppSettings {
   try {
     const raw = readFileSync(settingsFilePath(), 'utf-8')
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) }
+    return { ...DEFAULT_SETTINGS, ...sanitize(JSON.parse(raw)) }
   } catch {
     return { ...DEFAULT_SETTINGS }
   }
@@ -66,7 +80,7 @@ export function updateSettings(partial: Partial<AppSettings>): void {
   for (const listener of changeListeners) listener(partial)
   const json = JSON.stringify(settings)
   writeQueue = writeQueue
-    .then(() => fs.writeFile(settingsFilePath(), json))
+    .then(() => writeFileAtomic(settingsFilePath(), json))
     .catch((err) => {
       console.error('Failed to persist settings', err)
     })
@@ -79,7 +93,8 @@ export function registerSettingsService(): void {
     event.returnValue = settings
   })
 
-  ipcMain.handle('settings:set', (_event, partial: Partial<AppSettings>) => {
-    updateSettings(partial)
+  ipcMain.handle('settings:set', (_event, partial: unknown) => {
+    const valid = sanitize(partial)
+    if (Object.keys(valid).length) updateSettings(valid)
   })
 }

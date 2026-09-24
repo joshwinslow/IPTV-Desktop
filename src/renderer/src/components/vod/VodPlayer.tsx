@@ -323,9 +323,9 @@ export default function VodPlayer({
           containerRef={containerRef}
           streamName={title}
           dolby={false}
-          hasStream
           timeline={timeline}
           onMenuOpenChange={setMenuOpen}
+          visible={effectivelyVisible}
         />
       </div>
     </div>

@@ -2,6 +2,7 @@ import BreadCrumbs from '@renderer/components/BreadCrumbs'
 import CategoryCard from '@renderer/components/CategoryCard'
 import ChannelListCard from '@renderer/components/ChannelListCard'
 import ChannelListNameDialog from '@renderer/components/ChannelListNameDialog'
+import { cardGridClass, pageBodyPaddingClass } from '@renderer/lib/uiClasses'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
 import { useState } from 'react'
@@ -31,7 +32,7 @@ function ViewFavoritesCard({
     <Link
       to={to}
       aria-label={ariaLabel}
-      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
+      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
     >
       <div className="size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-primary/15 flex items-center justify-center flex-shrink-0">
         <Star className="size-4 md:size-[18px] lg:size-[18px] xl:size-5 2xl:size-5 text-primary fill-primary/40" />
@@ -49,7 +50,7 @@ function FavoriteCard({ favorite }: { favorite: FavoriteStream }): React.JSX.Ele
       to="/categories/$categoryId"
       params={{ categoryId: favorite.categoryId }}
       search={{ openStream: favorite.streamId }}
-      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
+      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
     >
       {favorite.streamIcon ? (
         <img
@@ -133,7 +134,7 @@ function HomePage(): React.JSX.Element {
     <div>
       <BreadCrumbs crumbs={[{ label: 'Home' }]} />
 
-      <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
+      <div className={pageBodyPaddingClass}>
         {/* Nothing part-watched yet means no section at all — an empty
             "Continue Watching" heading is worse than its absence. */}
         {watchProgress.length > 0 && (
@@ -141,7 +142,7 @@ function HomePage(): React.JSX.Element {
             <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
               Continue Watching
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+            <div className={cardGridClass}>
               {watchProgress.slice(0, 12).map((entry) => (
                 <ContinueWatchingCard key={`${entry.kind}:${entry.id}`} entry={entry} />
               ))}
@@ -153,7 +154,7 @@ function HomePage(): React.JSX.Element {
           <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
             Channels
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+          <div className={cardGridClass}>
             <ViewFavoritesCard to="/favorites" ariaLabel="View favorite channels" />
             {favoriteStreams.map((favorite) => (
               <FavoriteCard key={favorite.streamId} favorite={favorite} />
@@ -165,7 +166,7 @@ function HomePage(): React.JSX.Element {
           <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
             Categories
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+          <div className={cardGridClass}>
             <ViewFavoritesCard to="/favorites/categories" ariaLabel="View favorite categories" />
             {favoriteCategories.map((favorite) => (
               <CategoryCard
@@ -189,7 +190,7 @@ function HomePage(): React.JSX.Element {
               Right-click a channel in the guide and choose “Add to Channel List” to create one.
             </p>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+            <div className={cardGridClass}>
               {channelLists.map((list) => (
                 <ChannelListCard
                   key={list.id}

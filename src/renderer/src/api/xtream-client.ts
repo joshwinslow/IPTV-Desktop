@@ -1,3 +1,4 @@
+import { queryClient } from '@renderer/lib/queryClient'
 import {
   ensureSourcesLoaded,
   getActiveSourceOrThrow,
@@ -68,21 +69,19 @@ export async function xtreamList<T>(
 // re-run on every navigation (the category detail route asks for the whole
 // category list just to resolve one name). Serve from memory for a while,
 // keyed per source id so switching sources never serves another source's data.
-
-type CacheEntry = { fetchedAt: number; data: unknown }
-
-const cache = new Map<string, CacheEntry>()
-// Concurrent callers for the same key share one request rather than racing two
-// at the panel — the category detail loader alone fires two of these in a
-// Promise.all on every navigation.
-const inFlight = new Map<string, Promise<unknown>>()
+//
+// Backed by the app's shared QueryClient rather than a private map, so there
+// is exactly one cache: fetchQuery gives the TTL (staleTime) and shares one
+// in-flight request between concurrent callers — a hover preload racing the
+// click, or the category detail loader's Promise.all — and everything a
+// source owns lives under ['source', id] for one-call invalidation.
 
 export const SHORT_TTL_MS = 5 * 60 * 1000
 export const LONG_TTL_MS = 30 * 60 * 1000
 
 /**
- * Memoized fetch keyed `sourceId:key`. `fetcher` receives the resolved active
- * source, so callers never touch credentials directly.
+ * Memoized fetch keyed under the active source. `fetcher` receives the
+ * resolved source, so callers never touch credentials directly.
  */
 export async function cachedFetch<T>(
   key: string,
@@ -90,39 +89,19 @@ export async function cachedFetch<T>(
   fetcher: (source: XtreamSource) => Promise<T>
 ): Promise<T> {
   const source = await getCredentials()
-  const cacheKey = `${source.id}:${key}`
-
-  const cached = cache.get(cacheKey)
-  if (cached && Date.now() - cached.fetchedAt < ttlMs) return cached.data as T
-
-  const existing = inFlight.get(cacheKey)
-  if (existing) return existing as Promise<T>
-
-  const promise = fetcher(source)
-    .then((data) => {
-      // A source mutation between request and response drops this entry from
-      // inFlight — don't repopulate a cache we were just told to invalidate.
-      if (inFlight.get(cacheKey) === promise) {
-        cache.set(cacheKey, { fetchedAt: Date.now(), data })
-      }
-      return data
-    })
-    .finally(() => {
-      if (inFlight.get(cacheKey) === promise) inFlight.delete(cacheKey)
-    })
-
-  inFlight.set(cacheKey, promise)
-  return promise
+  return queryClient.fetchQuery({
+    queryKey: ['source', source.id, key],
+    queryFn: () => fetcher(source),
+    staleTime: ttlMs,
+    // Loader-driven queries usually have no observer, so the default 5-minute
+    // gcTime would evict a long-TTL entry before it ever went stale.
+    gcTime: Math.max(ttlMs, 5 * 60 * 1000)
+  })
 }
 
 // A source's credentials changed or it was deleted — everything cached under
-// it is dead weight (and, for a credentials change, stale).
+// it is dead weight (and, for a credentials change, stale). Removing the query
+// also means an in-flight response for it can't repopulate the cache.
 registerSourceMutationHandler((sourceId) => {
-  const prefix = `${sourceId}:`
-  for (const key of cache.keys()) {
-    if (key.startsWith(prefix)) cache.delete(key)
-  }
-  for (const key of inFlight.keys()) {
-    if (key.startsWith(prefix)) inFlight.delete(key)
-  }
+  queryClient.removeQueries({ queryKey: ['source', sourceId] })
 })

@@ -4,6 +4,7 @@ import { buildShortDate } from '@renderer/lib/dateUtil'
 import { formatHalfHour, hasLiveProgram } from '@renderer/lib/epgFormat'
 import { NO_PROGRAMS, useEpgTimeline } from '@renderer/lib/useEpgTimeline'
 import { ArrowDown, ArrowUp, Star } from 'lucide-react'
+import { useRouterState } from '@tanstack/react-router'
 import { toggleFavoriteStream, useFavoriteStreamIds } from '@renderer/lib/favorites'
 import {
   setGuideSortColumn,
@@ -261,7 +262,10 @@ const TimelineRow = React.memo(function TimelineRow({
           >
             {/* Shift text right by however far the cell extends past the viewport's
                 left edge (--epg-scroll-left is set by the table's scroll handler), so
-                titles of already-started programs stay visible. */}
+                titles of already-started programs stay visible. position: sticky
+                was tried instead (Sep 2026): it removed this var's restyle on
+                horizontal scroll but cost ~45% more renderer time on the far more
+                common vertical scroll, so it was reverted. */}
             <span
               style={{ paddingLeft: `max(0px, calc(var(--epg-scroll-left, 0px) - ${left}px))` }}
               className={[
@@ -321,12 +325,15 @@ const GuideTable: React.FC<GuideTableProps> = ({ streams, setStream, channelList
     localStorage.setItem(NAME_COL_WIDTH_KEY, String(width))
   }, [])
 
-  // Same "clear stale filter on stream-list change" rule as Guide.tsx — the
-  // filter box is a module-level singleton (guideFilter.ts) shared by every
-  // guide view, and only one of grid/table is ever mounted at a time.
+  // The filter box is a module-level singleton (guideFilter.ts), so clear it
+  // when navigating to a different guide page — otherwise a stale query would
+  // silently hide channels there. Keyed on the path, not on `streams`: the
+  // favorites and channel-list pages re-derive `streams` whenever a channel is
+  // un-starred or removed, which must not wipe a filter the user is using.
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
   useEffect(() => {
     setGuideFilterText('')
-  }, [streams])
+  }, [pathname])
 
   const filterText = useGuideFilterText()
 
@@ -605,6 +612,5 @@ const GuideTable: React.FC<GuideTableProps> = ({ streams, setStream, channelList
 }
 
 // Memoized so resizing the split (PlayerGuideSplit re-rendering on every drag
-// frame) doesn't re-render this large, unvirtualized table unless its own
-// props actually change.
+// frame) doesn't re-render the table unless its own props actually change.
 export default React.memo(GuideTable)

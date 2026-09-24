@@ -23,10 +23,7 @@ export default function FilterInput({
     // layer ahead of the (DOM-earlier, absolutely positioned) search icon
     // and silently painted over it.
     <div className="relative h-9 w-48 md:w-56 lg:w-64 rounded-full glass-panel focus-within:ring-2 focus-within:ring-ring/50">
-      <Search
-        size={14}
-        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none"
-      />
+      <Search className="size-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -40,7 +37,7 @@ export default function FilterInput({
           aria-label="Clear filter"
           className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-5 h-5 rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
         >
-          <X size={12} />
+          <X className="size-3" />
         </button>
       )}
     </div>

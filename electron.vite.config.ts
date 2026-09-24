@@ -13,7 +13,8 @@ export default defineConfig({
     resolve: {
       alias: {
         '@renderer': resolve('src/renderer/src'),
-        '@': resolve('src/renderer/src')
+        '@': resolve('src/renderer/src'),
+        '@shared': resolve('src/shared')
       }
     },
     plugins: [
@@ -24,7 +25,7 @@ export default defineConfig({
         routesDirectory: resolve('src/renderer/src/routes'),
         generatedRouteTree: `${resolve('src/renderer/src')}/routeTree.gen.ts`
       }),
-      react(), 
+      react()
     ]
   }
 })

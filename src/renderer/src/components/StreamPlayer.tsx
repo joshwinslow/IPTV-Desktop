@@ -13,43 +13,32 @@ import PlayerControls from './PlayerControls'
 type Props = {
   streamId: number
   stream?: Stream
-  onClose?: () => void
-  // False for the table view's modal usage, which supplies its own chrome
-  // (close/popout buttons) outside this component and renders a persistent
-  // control bar elsewhere — the internal X button, internal PlayerControls,
-  // and pointer-idle cursor/controls fade are all skipped. Video click-to-
-  // play/pause, double-click-fullscreen, and the space/m/f shortcuts stay
-  // active either way. Defaults to true (today's inline grid-view behavior).
-  chrome?: boolean
-  // Externally supplied so the modal can fullscreen the whole guide wrapper
-  // (table + bar) instead of just this player's own box — falls back to an
-  // internal ref, preserving grid view's behavior exactly.
-  containerRef?: React.RefObject<HTMLDivElement | null>
-  onVideoElChange?: (video: HTMLVideoElement | null) => void
-  onHlsChange?: (hls: Hls | null) => void
-  onDolbyChange?: (dolby: boolean) => void
+  onClose: () => void
 }
 
 // Chromium can't decode Dolby (AC-3/E-AC-3) audio, so hls.js drops those
 // audio tracks and the stream plays silent (AC-3 silently, EC-3 with a
 // non-fatal error). When that happens we fall back to a local ffmpeg proxy
 // (main process) that copies the video and transcodes the audio to stereo
-// AAC. Remembered per stream so reopening the channel skips the doomed
-// hls.js attempt.
-const dolbyStreams = new Set<number>()
+// AAC. The same proxy also rescues audio MSE refuses outright — some
+// encoders label HE-AAC as AAC Main in their ADTS headers, which hls.js
+// reports as mp4a.40.1 and Chromium won't create a SourceBuffer for, so the
+// whole stream fails. Remembered per stream (with why, so only real Dolby
+// gets the Dolby badge) so reopening the channel skips the doomed hls.js
+// attempt — along with whether the video is HEVC, which hls.js has already
+// demuxed by then, so the proxy doesn't have to spend a connection probing
+// for it (see mediaProxy.ts).
+type ProxiedStream = { reason: 'dolby' | 'codec'; hevc?: boolean }
+const proxiedStreams = new Map<number, ProxiedStream>()
 
-export default function StreamPlayer({
-  streamId,
-  stream,
-  onClose,
-  chrome = true,
-  containerRef: externalContainerRef,
-  onVideoElChange,
-  onHlsChange,
-  onDolbyChange
-}: Props): React.JSX.Element {
+// hls.js reports codecs as RFC 6381 strings: `hvc1.…` / `hev1.…` for HEVC.
+function isHevcCodec(codec: string | undefined): boolean | undefined {
+  return codec === undefined ? undefined : /^(hvc1|hev1)/.test(codec)
+}
+
+export default function StreamPlayer({ streamId, stream, onClose }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
-  const [useProxy, setUseProxy] = useState(() => dolbyStreams.has(streamId))
+  const [useProxy, setUseProxy] = useState(() => proxiedStreams.has(streamId))
   const [playing, setPlaying] = useState(false)
   // Bumping this re-runs the attach ref callback below, tearing the failed
   // hls instance down and building a fresh one — hls.js can't be revived
@@ -72,8 +61,7 @@ export default function StreamPlayer({
   // along for the quality/audio-track picker (null on the proxy path).
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
   const [hlsInstance, setHlsInstance] = useState<Hls | null>(null)
-  const internalContainerRef = useRef<HTMLDivElement>(null)
-  const containerRef = externalContainerRef ?? internalContainerRef
+  const containerRef = useRef<HTMLDivElement>(null)
 
   // Ref callback with cleanup (React 19): re-runs whenever streamId/useProxy
   // change, tearing down the previous hls instance before attaching the new one
@@ -89,14 +77,9 @@ export default function StreamPlayer({
       // never sit on top of a stream that is loading again.
       setError(null)
       setVideoEl(video)
-      onVideoElChange?.(video)
       video.volume = getSessionVolume()
       const onVolumeChange = (): void => setSessionVolume(video.volume)
       video.addEventListener('volumechange', onVolumeChange)
-      // Reports the closure's current useProxy on every (re)attach — this
-      // callback ref re-runs on the dolby fallback's setUseProxy(true), so
-      // that transition is exactly when the parent needs to hear about it.
-      onDolbyChange?.(useProxy)
 
       let cancelled = false
       let hls: Hls | null = null
@@ -112,7 +95,7 @@ export default function StreamPlayer({
         if (cancelled) return
 
         if (useProxy) {
-          video.src = proxyStreamUrl(url)
+          video.src = proxyStreamUrl(url, { hevc: proxiedStreams.get(streamId)?.hevc })
           video.play().catch(() => {})
           return
         }
@@ -134,12 +117,13 @@ export default function StreamPlayer({
             lowLatencyMode: false
           })
           setHlsInstance(hls)
-          onHlsChange?.(hls)
           // hls.startLoad() only resumes fragment/level loading on an
           // already-parsed manifest — it's a no-op if the manifest itself
           // never loaded, so a fatal error before MANIFEST_PARSED needs a
           // fresh loadSource() to actually retry (video-dev/hls.js#834).
           let manifestParsed = false
+          // Captured from BUFFER_CODECS for the proxy fallback below.
+          let hevc: boolean | undefined
           hls.loadSource(url)
           hls.attachMedia(video)
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -147,11 +131,12 @@ export default function StreamPlayer({
             video.play().catch(() => {})
           })
           hls.on(Hls.Events.BUFFER_CODECS, (_event, data) => {
+            hevc = isHevcCodec(data.video?.codec)
             // The demuxed stream produced no decodable audio track — the codec
             // detection lives here rather than on ERROR because AC-3 is dropped
             // without any error event
             if (!data.audio && hls!.audioTracks.length === 0) {
-              dolbyStreams.add(streamId)
+              proxiedStreams.set(streamId, { reason: 'dolby', hevc })
               setPlaying(false)
               setUseProxy(true)
             }
@@ -170,6 +155,21 @@ export default function StreamPlayer({
             mediaRecoveries = 0
           })
           hls.on(Hls.Events.ERROR, (_event, data) => {
+            // Checked before the fatal gate: hls.js raises this non-fatal,
+            // then fails fatally moments later once it notices the audio
+            // track is gone — by which point the recovery below just loops.
+            if (
+              data.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR &&
+              data.sourceBufferName === 'audio'
+            ) {
+              window.api
+                .reportRendererError(`Unsupported audio codec, using audio proxy: ${data.mimeType}`)
+                .catch(() => {})
+              proxiedStreams.set(streamId, { reason: 'codec', hevc })
+              setPlaying(false)
+              setUseProxy(true)
+              return
+            }
             if (!data.fatal) return
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
               // A second fatal media error with no fragment buffered in
@@ -192,7 +192,6 @@ export default function StreamPlayer({
               // quality/audio picker must not read a destroyed hls while the
               // error overlay counts down to a reattach.
               setHlsInstance(null)
-              onHlsChange?.(null)
               hls!.destroy()
             }
           })
@@ -212,19 +211,14 @@ export default function StreamPlayer({
         cancelled = true
         setVideoEl(null)
         setHlsInstance(null)
-        onVideoElChange?.(null)
-        onHlsChange?.(null)
         video.removeEventListener('volumechange', onVolumeChange)
         hls?.destroy()
         video.removeAttribute('src')
         video.load()
       }
     },
-    // onVideoElChange/onHlsChange/onDolbyChange intentionally excluded: this
-    // ref callback should only re-run (tearing down and rebuilding hls) when
-    // the stream itself changes, not whenever the parent re-renders with a
-    // fresh callback identity. Each (re)attach still reports through
-    // whatever the props currently are via closure.
+    // reloadKey isn't read inside — it's the retry trigger: bumping it gives
+    // this ref callback a new identity, so React tears down and reattaches.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [streamId, useProxy, reloadKey]
   )
@@ -285,9 +279,6 @@ export default function StreamPlayer({
   // `effectivelyVisible`) instead of a synchronous setState in this effect,
   // so a pause doesn't need an extra render just to flip controlsVisible.
   useEffect(() => {
-    // No internal chrome to fade when a parent supplies its own (the modal
-    // usage) — skip scheduling entirely rather than fade nothing.
-    if (!chrome) return undefined
     if (playing && !error && !menuOpen) {
       scheduleHide()
     } else if (hideTimer.current) {
@@ -296,7 +287,7 @@ export default function StreamPlayer({
     return () => {
       if (hideTimer.current) clearTimeout(hideTimer.current)
     }
-  }, [chrome, playing, error, menuOpen, scheduleHide])
+  }, [playing, error, menuOpen, scheduleHide])
 
   // Single click toggles play/pause, debounced so it doesn't also fire on the
   // first half of a double click; double click toggles fullscreen (on the
@@ -319,7 +310,7 @@ export default function StreamPlayer({
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
     else containerRef.current?.requestFullscreen().catch(() => {})
-  }, [containerRef])
+  }, [])
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -355,8 +346,8 @@ export default function StreamPlayer({
     <div
       ref={containerRef}
       className="relative h-full w-full bg-black overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      style={{ cursor: chrome && !effectivelyVisible ? 'none' : undefined }}
-      onPointerMove={chrome ? wake : undefined}
+      style={{ cursor: effectivelyVisible ? undefined : 'none' }}
+      onPointerMove={wake}
       onKeyDown={onKeyDown}
       tabIndex={0}
       role="region"
@@ -390,7 +381,9 @@ export default function StreamPlayer({
           className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none"
         >
           <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80 animate-pulse">
-            Converting Dolby audio…
+            {proxiedStreams.get(streamId)?.reason === 'dolby'
+              ? 'Converting Dolby audio…'
+              : 'Converting audio…'}
           </p>
         </div>
       )}
@@ -439,37 +432,31 @@ export default function StreamPlayer({
         </div>
       )}
 
-      {/* Floating glass close button — the modal usage (chrome=false)
-          supplies its own close/popout buttons outside this component. */}
-      {chrome && (
-        <button
-          onClick={onClose}
-          aria-label="Close player"
-          className={`absolute top-3 right-3 z-20 p-2.5 md:p-2.5 lg:p-3 xl:p-3 2xl:p-3.5 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
-        >
-          <X className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
-        </button>
-      )}
+      {/* Floating glass close button */}
+      <button
+        onClick={onClose}
+        aria-label="Close player"
+        className={`absolute top-3 right-3 z-20 p-2.5 md:p-2.5 lg:p-3 xl:p-3 2xl:p-3.5 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
+      >
+        <X className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
+      </button>
 
-      {/* Apple Music-style glass control bar — the modal usage renders this
-          persistently outside the modal instead (see PlayerGuideSplit). */}
-      {chrome && (
-        <div
-          className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(680px,calc(100%-2rem))] md:w-[min(760px,calc(100%-2rem))] lg:w-[min(840px,calc(100%-2rem))] xl:w-[min(900px,calc(100%-2rem))] 2xl:w-[min(960px,calc(100%-2rem))] ${uiVisibility}`}
-        >
-          <PlayerControls
-            video={videoEl}
-            hls={hlsInstance}
-            containerRef={containerRef}
-            streamName={stream?.name}
-            streamIcon={stream?.stream_icon}
-            epgChannelId={stream?.epg_channel_id}
-            dolby={useProxy}
-            hasStream
-            onMenuOpenChange={setMenuOpen}
-          />
-        </div>
-      )}
+      {/* Apple Music-style glass control bar, confined to the player's box */}
+      <div
+        className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(680px,calc(100%-2rem))] md:w-[min(760px,calc(100%-2rem))] lg:w-[min(840px,calc(100%-2rem))] xl:w-[min(900px,calc(100%-2rem))] 2xl:w-[min(960px,calc(100%-2rem))] ${uiVisibility}`}
+      >
+        <PlayerControls
+          video={videoEl}
+          hls={hlsInstance}
+          containerRef={containerRef}
+          streamName={stream?.name}
+          streamIcon={stream?.stream_icon}
+          epgChannelId={stream?.epg_channel_id}
+          dolby={useProxy && proxiedStreams.get(streamId)?.reason === 'dolby'}
+          onMenuOpenChange={setMenuOpen}
+          visible={effectivelyVisible}
+        />
+      </div>
     </div>
   )
 }
