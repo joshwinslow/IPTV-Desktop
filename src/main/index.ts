@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, nativeTheme } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, nativeTheme, session } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -142,6 +142,25 @@ app.whenReady().then(async () => {
   })
   ipcMain.on('audio-proxy-token', (event) => {
     event.returnValue = getAudioProxyToken()
+  })
+
+  // Xtream panels are called straight from the renderer (player_api fetches,
+  // hls.js playlist/segment XHRs), and not every panel sends CORS headers —
+  // provider2.example sends none, so Chromium discards its perfectly good 200s and
+  // everything surfaces as "Failed to fetch". A desktop client shouldn't be
+  // bound by a browser-only policy, so fill in Access-Control-Allow-Origin on
+  // fetch/XHR responses that lack it. Responses that already carry one are
+  // left alone (a duplicate header is itself a CORS failure).
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const headers = details.responseHeaders ?? {}
+    const hasAcao = Object.keys(headers).some(
+      (k) => k.toLowerCase() === 'access-control-allow-origin'
+    )
+    if (details.resourceType !== 'xhr' || hasAcao) {
+      callback({})
+      return
+    }
+    callback({ responseHeaders: { ...headers, 'Access-Control-Allow-Origin': ['*'] } })
   })
 
   registerEpgService()

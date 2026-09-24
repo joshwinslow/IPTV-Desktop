@@ -33,9 +33,13 @@ type Props = {
 // audio tracks and the stream plays silent (AC-3 silently, EC-3 with a
 // non-fatal error). When that happens we fall back to a local ffmpeg proxy
 // (main process) that copies the video and transcodes the audio to stereo
-// AAC. Remembered per stream so reopening the channel skips the doomed
-// hls.js attempt.
-const dolbyStreams = new Set<number>()
+// AAC. The same proxy also rescues audio MSE refuses outright — some
+// encoders label HE-AAC as AAC Main in their ADTS headers, which hls.js
+// reports as mp4a.40.1 and Chromium won't create a SourceBuffer for, so the
+// whole stream fails. Remembered per stream (with why, so only real Dolby
+// gets the Dolby badge) so reopening the channel skips the doomed hls.js
+// attempt.
+const proxiedStreams = new Map<number, 'dolby' | 'codec'>()
 
 function proxiedUrl(url: string): string {
   return `http://127.0.0.1:${window.api.audioProxyPort}/stream?src=${encodeURIComponent(url)}&token=${encodeURIComponent(window.api.audioProxyToken)}`
@@ -52,7 +56,7 @@ export default function StreamPlayer({
   onDolbyChange
 }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
-  const [useProxy, setUseProxy] = useState(() => dolbyStreams.has(streamId))
+  const [useProxy, setUseProxy] = useState(() => proxiedStreams.has(streamId))
   const [playing, setPlaying] = useState(false)
   // Bumping this re-runs the attach ref callback below, tearing the failed
   // hls instance down and building a fresh one — hls.js can't be revived
@@ -99,7 +103,7 @@ export default function StreamPlayer({
       // Reports the closure's current useProxy on every (re)attach — this
       // callback ref re-runs on the dolby fallback's setUseProxy(true), so
       // that transition is exactly when the parent needs to hear about it.
-      onDolbyChange?.(useProxy)
+      onDolbyChange?.(useProxy && proxiedStreams.get(streamId) === 'dolby')
 
       let cancelled = false
       let hls: Hls | null = null
@@ -154,7 +158,7 @@ export default function StreamPlayer({
             // detection lives here rather than on ERROR because AC-3 is dropped
             // without any error event
             if (!data.audio && hls!.audioTracks.length === 0) {
-              dolbyStreams.add(streamId)
+              proxiedStreams.set(streamId, 'dolby')
               setPlaying(false)
               setUseProxy(true)
             }
@@ -173,6 +177,21 @@ export default function StreamPlayer({
             mediaRecoveries = 0
           })
           hls.on(Hls.Events.ERROR, (_event, data) => {
+            // Checked before the fatal gate: hls.js raises this non-fatal,
+            // then fails fatally moments later once it notices the audio
+            // track is gone — by which point the recovery below just loops.
+            if (
+              data.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR &&
+              data.sourceBufferName === 'audio'
+            ) {
+              window.api
+                .reportRendererError(`Unsupported audio codec, using audio proxy: ${data.mimeType}`)
+                .catch(() => {})
+              proxiedStreams.set(streamId, 'codec')
+              setPlaying(false)
+              setUseProxy(true)
+              return
+            }
             if (!data.fatal) return
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 2) {
               // A second fatal media error with no fragment buffered in
@@ -393,7 +412,9 @@ export default function StreamPlayer({
           className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none"
         >
           <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80 animate-pulse">
-            Converting Dolby audio…
+            {proxiedStreams.get(streamId) === 'dolby'
+              ? 'Converting Dolby audio…'
+              : 'Converting audio…'}
           </p>
         </div>
       )}
@@ -467,7 +488,7 @@ export default function StreamPlayer({
             streamName={stream?.name}
             streamIcon={stream?.stream_icon}
             epgChannelId={stream?.epg_channel_id}
-            dolby={useProxy}
+            dolby={useProxy && proxiedStreams.get(streamId) === 'dolby'}
             hasStream
             onMenuOpenChange={setMenuOpen}
           />
