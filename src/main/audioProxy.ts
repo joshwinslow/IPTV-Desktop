@@ -137,7 +137,14 @@ export async function startAudioProxy(): Promise<number> {
       return
     }
 
-    const videoCodec = await probeVideoCodec(upstream.href)
+    // The renderer usually already knows the video codec from hls.js's
+    // BUFFER_CODECS (the same event that detected the Dolby audio), so it
+    // passes `hevc=1|0` and the probe — an extra upstream connection that
+    // gates playback start by a few seconds — is skipped. Probing remains the
+    // fallback for when hls.js never reported a video codec.
+    const hevcHint = reqUrl.searchParams.get('hevc')
+    const isHevc =
+      hevcHint !== null ? hevcHint === '1' : (await probeVideoCodec(upstream.href)) === 'hevc'
     if (res.writableEnded || req.destroyed) return
 
     const args = [
@@ -159,7 +166,7 @@ export async function startAudioProxy(): Promise<number> {
       '0:a:0?',
       '-c:v',
       'copy',
-      ...(videoCodec === 'hevc' ? ['-tag:v', 'hvc1'] : []),
+      ...(isHevc ? ['-tag:v', 'hvc1'] : []),
       '-c:a',
       'aac',
       '-ac',

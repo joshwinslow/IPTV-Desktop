@@ -188,8 +188,7 @@
      hover) instead of an OS-default bar that clashes with dark glass panels.
      Defining any ::-webkit-scrollbar rule switches Chromium off the
      auto-hiding overlay scrollbar, so this also keeps a visible scroll
-     affordance on macOS. 10px matches the EPG proxy bars' SCROLLBAR_THICKNESS
-     constant (Guide.tsx) so there's one scrollbar thickness app-wide. */
+     affordance on macOS. */
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--outline) transparent;
@@ -203,7 +202,7 @@
   }
   ::-webkit-scrollbar-thumb {
     background: var(--outline);
-    border-radius: 5px;
+    border-radius: 9999px;
     border: 2px solid transparent;
     background-clip: padding-box;
   }
@@ -228,11 +227,25 @@
     backdrop-filter: blur(28px) saturate(180%);
   }
 
-  /* Floating glass over content (player bar, popovers, cards) */
+  /* Floating glass over content (player bar, popovers, filter/sort pills) */
   .glass-panel {
     background: var(--glass-panel-bg);
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 0 var(--glass-highlight),
+      var(--glass-shadow);
+  }
+
+  /* Card-grid tiles (categories, favorites, channel lists). Same tint, border
+     and highlight as .glass-panel but no backdrop-filter: each blurred element
+     is its own compositing layer and blur pass, and a grid can hold hundreds
+     of them — while the only thing behind these tiles is the smooth
+     .app-ambient gradient, where a blur is visually a no-op. Use .glass-panel
+     for anything that floats over real content (video, text). */
+  .glass-card {
+    background: var(--glass-panel-bg);
     border: 1px solid var(--glass-border);
     box-shadow:
       inset 0 1px 0 0 var(--glass-highlight),

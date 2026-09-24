@@ -1,17 +1,11 @@
 import { ipcMain } from 'electron'
+import type { EpgProgram, EpgRequest } from '../shared/types'
 
 // Bulk EPG via xtream's xmltv.php: one request returns the guide for every
 // channel (~16 MB gzipped for ~280k programmes), unlike player_api.php's
 // per-stream actions which 503 past ~12 concurrent requests. Parsed here in
 // the main process so the 90 MB decompressed XML never crosses into the
 // renderer — only the requested channels' programmes go over IPC.
-
-export type EpgProgram = {
-  start_timestamp: number
-  stop_timestamp: number
-  title: string
-  description: string
-}
 
 type EpgIndex = Map<string, EpgProgram[]>
 
@@ -21,6 +15,12 @@ type CacheEntry = {
 }
 
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000
+
+// A healthy download finishes in ~4s, so a connection that goes this long
+// without delivering a byte has stalled. Without this, a hung panel would
+// hold the in-flight promise (and every guide request queued behind it) until
+// Node's own ~5 minute socket timeouts fire.
+const STALL_TIMEOUT_MS = 30_000
 
 // Programmes far outside the display window are dropped at parse time rather
 // than held for the panel's full multi-day guide. The renderer only ever
@@ -120,23 +120,38 @@ async function downloadEpg(baseUrl: string, username: string, password: string):
   url.searchParams.set('username', username)
   url.searchParams.set('password', password)
 
-  const response = await fetch(url.toString())
-  if (!response.ok || !response.body) {
-    throw new Error(`xmltv.php responded with ${response.status}`)
+  // Re-armed on every chunk, so it bounds idle time rather than total time —
+  // a slow-but-moving download is never cut off.
+  const controller = new AbortController()
+  let stallTimer: NodeJS.Timeout | undefined
+  const armStallTimer = (): void => {
+    clearTimeout(stallTimer)
+    stallTimer = setTimeout(() => controller.abort(), STALL_TIMEOUT_MS)
   }
 
   const byChannel: EpgIndex = new Map()
-  const decoder = new TextDecoder()
-  const reader = response.body.getReader()
-  let buffer = ''
+  armStallTimer()
+  try {
+    const response = await fetch(url.toString(), { signal: controller.signal })
+    if (!response.ok || !response.body) {
+      throw new Error(`xmltv.php responded with ${response.status}`)
+    }
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    buffer = drainProgrammes(buffer, byChannel)
+    const decoder = new TextDecoder()
+    const reader = response.body.getReader()
+    let buffer = ''
+
+    while (true) {
+      armStallTimer()
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      buffer = drainProgrammes(buffer, byChannel)
+    }
+    drainProgrammes(buffer + decoder.decode(), byChannel)
+  } finally {
+    clearTimeout(stallTimer)
   }
-  drainProgrammes(buffer + decoder.decode(), byChannel)
 
   // Some panels emit overlapping <programme> entries per channel — exact
   // duplicates (same start) but also entries that merely overlap with
@@ -195,18 +210,6 @@ async function getEpgIndex(
     if (cached) return cached
     throw err
   }
-}
-
-export type EpgRequest = {
-  baseUrl: string
-  username: string
-  password: string
-  channelIds: string[]
-  // Display window (unix seconds). The cached index holds several days of
-  // guide per channel; only programmes overlapping this window are worth
-  // structured-cloning across IPC.
-  windowStart?: number
-  windowEnd?: number
 }
 
 export function registerEpgService(): void {

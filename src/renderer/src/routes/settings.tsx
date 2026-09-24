@@ -37,6 +37,7 @@ import {
   useSources,
   type XtreamSource
 } from '@renderer/lib/sources'
+import { pageBodyPaddingClass } from '@renderer/lib/uiClasses'
 import { setThemePreference, useThemePreference, type ThemePreference } from '@renderer/lib/theme'
 
 const THEME_OPTIONS: { value: ThemePreference; label: string; icon: React.ReactNode }[] = [
@@ -113,7 +114,7 @@ function SettingsPage(): React.JSX.Element {
     <div>
       <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Settings' }]} />
 
-      <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
+      <div className={pageBodyPaddingClass}>
         <div className="max-w-2xl mx-auto">
           <div className="mb-10">
             <h1 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
@@ -334,8 +335,8 @@ function SettingsPage(): React.JSX.Element {
               Clear cache for {clearTarget ? sourceDisplayName(clearTarget) : 'source'}?
             </DialogTitle>
             <DialogDescription>
-              This clears its favorites, favorite categories, and channel lists. The source
-              itself stays configured. This can&apos;t be undone.
+              This clears its favorites, favorite categories, and channel lists. The source itself
+              stays configured. This can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -1,24 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import type { AppSettings, EpgProgram, EpgRequest, XtreamSource } from '../shared/types'
 
-type XtreamSource = {
-  id: string
-  name: string
-  baseUrl: string
-  username: string
-  password: string
-}
-
-type AppSettings = {
-  theme: 'light' | 'dark' | 'system'
-  volume: number
-  windowWidth: number
-  windowHeight: number
-  liveBufferSeconds: number
-}
-
-// Custom APIs for renderer
+// Runs sandboxed (see webPreferences in main/index.ts): only `electron` can be
+// imported here, and `process` is a limited stand-in with no Node APIs.
 const api = {
+  // The renderer only ever needs the platform (for the custom titlebar), so
+  // expose that alone rather than a general-purpose IPC/process bridge.
+  platform: process.platform,
   audioProxyPort: ipcRenderer.sendSync('audio-proxy-port') as number,
   audioProxyToken: ipcRenderer.sendSync('audio-proxy-token') as string,
   // Read synchronously at preload time so settings like theme are available
@@ -26,36 +14,16 @@ const api = {
   initialSettings: ipcRenderer.sendSync('settings:get-sync') as AppSettings,
   updateSettings: (partial: Partial<AppSettings>): Promise<void> =>
     ipcRenderer.invoke('settings:set', partial),
-  getEpgPrograms: (request: {
-    baseUrl: string
-    username: string
-    password: string
-    channelIds: string[]
-    windowStart?: number
-    windowEnd?: number
-  }) => ipcRenderer.invoke('epg:get-programs', request),
+  getEpgPrograms: (request: EpgRequest): Promise<Record<string, EpgProgram[]>> =>
+    ipcRenderer.invoke('epg:get-programs', request),
   getSources: (): Promise<XtreamSource[]> => ipcRenderer.invoke('sources:get'),
   saveSources: (sources: XtreamSource[]): Promise<void> =>
     ipcRenderer.invoke('sources:save', sources),
   reportRendererError: (message: string, stack?: string): Promise<void> =>
     ipcRenderer.invoke('logs:report-renderer-error', { message, stack }),
-  openLogsFolder: (): Promise<void> => ipcRenderer.invoke('logs:open-folder'),
-  getLogFilePath: (): Promise<string> => ipcRenderer.invoke('logs:get-path')
+  openLogsFolder: (): Promise<void> => ipcRenderer.invoke('logs:open-folder')
 }
 
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
-  }
-} else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
-}
+export type Api = typeof api
+
+contextBridge.exposeInMainWorld('api', api)

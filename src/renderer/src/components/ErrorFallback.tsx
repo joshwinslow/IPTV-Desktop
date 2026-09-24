@@ -14,13 +14,13 @@ interface ErrorFallbackProps {
 export default function ErrorFallback({
   onReset,
   resetLabel = 'Restart',
-  fullScreen = true,
+  fullScreen = true
 }: ErrorFallbackProps): React.JSX.Element {
   return (
     <div
       className={cn(
         'flex flex-col items-center justify-center gap-4 bg-background p-8 text-center',
-        fullScreen ? 'h-screen w-screen' : 'h-full w-full',
+        fullScreen ? 'h-screen w-screen' : 'h-full w-full'
       )}
     >
       <AlertTriangle className="size-9 md:size-9 lg:size-10 xl:size-11 2xl:size-12 text-destructive" />
@@ -28,8 +28,8 @@ export default function ErrorFallback({
         Something went wrong
       </h1>
       <p className="max-w-md text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant">
-        IPTV Desktop ran into an unexpected error and couldn&apos;t continue. Details were saved
-        to a log file — please open it and send it to the developers so this can get fixed.
+        IPTV Desktop ran into an unexpected error and couldn&apos;t continue. Details were saved to
+        a log file — please open it and send it to the developers so this can get fixed.
       </p>
       <div className="flex gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
         <Button onClick={() => window.api.openLogsFolder()} className="gap-2">

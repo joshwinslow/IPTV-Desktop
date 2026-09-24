@@ -25,11 +25,10 @@ export function setLiveBufferSeconds(seconds: number): void {
   }, 300)
 }
 
-// Pulled out of StreamPlayer so PlayerControls can read/write it too — the
-// table view's persistent bar lets the user adjust volume with nothing
-// selected (Apple Music-style), which has no <video> element to carry the
-// value. Importing StreamPlayer directly from PlayerControls would cycle,
-// since StreamPlayer also renders PlayerControls internally for grid view.
+// Session volume: StreamPlayer applies it to each new <video> and writes it
+// back on 'volumechange'; PlayerControls reads it to seed its slider before
+// the element attaches. Lives here rather than in StreamPlayer so
+// PlayerControls can import it without a StreamPlayer ↔ PlayerControls cycle.
 let sessionVolume = window.api.initialSettings.volume
 let volumePersistTimer: ReturnType<typeof setTimeout> | null = null
 

@@ -84,7 +84,7 @@ export default function CategoryCard({
         {/* The favorite toggle button is a sibling of the Link (not nested
             inside it) so it can be its own click target without a button
             landing inside an anchor. */}
-        <div className="group relative rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300">
+        <div className="group relative rounded-2xl glass-card hover:-translate-y-0.5 transition-transform duration-300">
           <Link
             to="/categories/$categoryId"
             params={{ categoryId: category.category_id }}

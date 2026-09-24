@@ -181,7 +181,7 @@ export default function PlayerGuideSplit({
         >
           <div className="absolute inset-0 bg-gradient-to-b from-transparent to-surface-container-high" />
           <div className="relative h-full flex items-center justify-center gap-2 text-on-surface-variant group-hover:text-foreground transition-colors">
-            <ChevronsUp size={20} />
+            <ChevronsUp className="size-5" />
             <span className="text-[13px] font-bold tracking-[0.05em] uppercase">Guide</span>
           </div>
         </button>

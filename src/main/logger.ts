@@ -42,10 +42,6 @@ export function logError(message: string, err?: unknown): void {
   writeLine('ERROR', detail ? `${message}\n${detail}` : message)
 }
 
-export function getLogFilePath(): string {
-  return logFilePath()
-}
-
 export function initLogger(): void {
   process.on('uncaughtException', (err) => {
     logError('Uncaught exception in main process', err)
@@ -66,5 +62,4 @@ export function registerLogsService(): void {
   ipcMain.handle('logs:open-folder', () => {
     shell.showItemInFolder(logFilePath())
   })
-  ipcMain.handle('logs:get-path', () => logFilePath())
 }

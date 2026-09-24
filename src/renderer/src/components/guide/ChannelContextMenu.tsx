@@ -32,8 +32,8 @@ interface ChannelContextMenuProps {
   children: React.ReactNode
 }
 
-// Shared by both guide views (grid + table) so favorite/list logic can't
-// drift between them — right-click menu on a channel row.
+// Right-click menu on a guide channel row: favorite toggle, remove from the
+// current list, and add to any channel list.
 export default function ChannelContextMenu({
   stream,
   favorited,

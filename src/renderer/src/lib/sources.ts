@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from 'react'
+import type { XtreamSource } from '@shared/types'
+
+export type { XtreamSource }
 
 // Central source-of-truth for multi-source support: the list of configured
 // Xtream provider accounts, which one is active, and the plumbing that lets
@@ -15,24 +18,13 @@ const LS_PASSWORD = 'iptv-desktop-password'
 
 // Legacy unscoped keys from before per-source data existed. Moved onto the
 // first migrated source's scoped key on first boot after this feature ships.
-// Must match the BASE_KEY constants in favorites.ts / categoryFavorites.ts /
-// channelLists.ts.
+// Must match the createSourceScopedStore() keys in favorites.ts /
+// categoryFavorites.ts / channelLists.ts.
 const LEGACY_SCOPED_KEYS = [
   'iptv-desktop-favorite-streams',
   'iptv-desktop-favorite-categories',
   'iptv-desktop-channel-lists'
 ]
-
-export type XtreamSource = {
-  id: string
-  // Optional common name the user gives the source, shown throughout the app
-  // instead of the raw URL. Empty string when unset - display code should
-  // fall back to the hostname.
-  name: string
-  baseUrl: string
-  username: string
-  password: string
-}
 
 export type SourceInput = {
   name: string
@@ -53,24 +45,31 @@ export function sourceDisplayName(source: XtreamSource): string {
   }
 }
 
-// ── Ready flag ──────────────────────────────────────────────────────────
-// False until boot() resolves. Layout gates the first-run setup screen on
-// this so a fresh launch doesn't flash "no sources" while the IPC read for
-// the real list is still in flight.
-let sourcesReady = false
-const readyListeners = new Set<() => void>()
+// ── Load status ─────────────────────────────────────────────────────────
+// 'loading' until boot() settles. Layout gates the first-run setup screen on
+// 'ready' so a fresh launch doesn't flash "no sources" while the IPC read for
+// the real list is still in flight, and shows a retryable error on 'error'
+// instead of an empty window that never finishes loading.
+export type SourcesStatus = 'loading' | 'ready' | 'error'
+let sourcesStatus: SourcesStatus = 'loading'
+const statusListeners = new Set<() => void>()
 
-function subscribeReady(onStoreChange: () => void): () => void {
-  readyListeners.add(onStoreChange)
-  return () => readyListeners.delete(onStoreChange)
+function setSourcesStatus(next: SourcesStatus): void {
+  sourcesStatus = next
+  statusListeners.forEach((listener) => listener())
 }
 
-function getReadySnapshot(): boolean {
-  return sourcesReady
+function subscribeStatus(onStoreChange: () => void): () => void {
+  statusListeners.add(onStoreChange)
+  return () => statusListeners.delete(onStoreChange)
 }
 
-export function useSourcesReady(): boolean {
-  return useSyncExternalStore(subscribeReady, getReadySnapshot)
+function getStatusSnapshot(): SourcesStatus {
+  return sourcesStatus
+}
+
+export function useSourcesStatus(): SourcesStatus {
+  return useSyncExternalStore(subscribeStatus, getStatusSnapshot)
 }
 
 // ── Sources list ────────────────────────────────────────────────────────
@@ -169,7 +168,7 @@ export function useActiveSource(): XtreamSource | null {
   return useSyncExternalStore(subscribeActiveSource, getActiveSource)
 }
 
-// Layout only mounts routes once sourcesReady && sources.length > 0, and
+// Layout only mounts routes once status is 'ready' && sources.length > 0, and
 // boot()/deleteSource() always fix up activeSourceId to a valid source
 // whenever one exists - so callers can rely on this never actually being null.
 export function getActiveSourceOrThrow(): XtreamSource {
@@ -277,9 +276,26 @@ let loadPromise: Promise<void> | null = null
 
 // Kicked off once at module import (see bottom of file); safe to await
 // repeatedly from anywhere that needs sources guaranteed-loaded first (the
-// API client's getCredentials(), the Settings page, etc).
+// API client's getCredentials(), the Settings page, etc). A failed boot is
+// not cached, so the next call (e.g. Layout's retry button) tries again.
 export function ensureSourcesLoaded(): Promise<void> {
-  if (!loadPromise) loadPromise = boot()
+  if (!loadPromise) {
+    setSourcesStatus('loading')
+    loadPromise = boot().then(
+      () => setSourcesStatus('ready'),
+      (err: unknown) => {
+        loadPromise = null
+        setSourcesStatus('error')
+        window.api
+          .reportRendererError(
+            `Failed to load sources: ${err instanceof Error ? err.message : String(err)}`,
+            err instanceof Error ? err.stack : undefined
+          )
+          .catch(() => {})
+        throw err
+      }
+    )
+  }
   return loadPromise
 }
 
@@ -301,9 +317,8 @@ async function boot(): Promise<void> {
   if (!activeSourceId || !loaded.some((s) => s.id === activeSourceId)) {
     applyActiveSourceId(loaded[0]?.id ?? null)
   }
-
-  sourcesReady = true
-  readyListeners.forEach((listener) => listener())
 }
 
-void ensureSourcesLoaded()
+// The status store above surfaces a failure to the UI; swallow it here so
+// the module-load kick-off isn't also an unhandled rejection.
+ensureSourcesLoaded().catch(() => {})

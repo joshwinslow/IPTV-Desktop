@@ -5,7 +5,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createRouter, RouterProvider, createHashHistory } from '@tanstack/react-router'
 import { routeTree } from './routeTree.gen'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { queryClient } from './lib/queryClient'
 import ErrorBoundary from './components/ErrorBoundary'
 import RouteErrorFallback from './components/RouteErrorFallback'
 import { initGestureNavigation } from './lib/gestureNavigation'
@@ -32,8 +33,6 @@ const router = createRouter({
 
 // Trackpad swipe / mouse-button back-forward navigation.
 initGestureNavigation(router.history)
-
-const queryClient = new QueryClient()
 
 // Register the router instance for type safety
 declare module '@tanstack/react-router' {

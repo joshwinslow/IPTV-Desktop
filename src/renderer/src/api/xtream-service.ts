@@ -1,3 +1,4 @@
+import { queryClient } from '@renderer/lib/queryClient'
 import {
   ensureSourcesLoaded,
   getActiveSourceOrThrow,
@@ -94,26 +95,27 @@ export type Category = {
   category_name: string
 }
 
-// Category lists barely change, but the loaders ask for them on every
-// navigation (the detail route needs them just to resolve one name) and this
-// panel is slow and caps concurrent requests — so serve from memory for a
-// while. Keyed per source id and invalidated whenever that source's
-// credentials change or it's deleted.
-const CATEGORIES_TTL_MS = 5 * 60 * 1000
-const categoriesCache = new Map<string, { fetchedAt: number; data: Category[] }>()
+// Category and stream lists barely change, but loaders ask for them on every
+// navigation (the detail route needs categories just to resolve one name; the
+// favorites/list loaders re-run each visit to pick up newly added channels)
+// and this panel is slow and caps concurrent requests. So both go through the
+// shared QueryClient: a 5-minute cache, and concurrent callers (a hover
+// preload racing the click, two loaders wanting the same category) share one
+// in-flight request. Keyed under ['source', id] so a source edit or delete
+// drops everything it owns in one call (see the mutation handler below).
+const LIST_STALE_TIME_MS = 5 * 60 * 1000
 
 export const getAllCategories = async (): Promise<Array<Category>> => {
   const source = await getCredentials()
-  const cached = categoriesCache.get(source.id)
-  if (cached && Date.now() - cached.fetchedAt < CATEGORIES_TTL_MS) {
-    return cached.data
-  }
-  const url = buildApiUrl(source, 'get_live_categories')
-  const response = await fetch(url, { method: 'GET' })
-  if (!response.ok) throw new Error('Unable to fetch all categories')
-  const data = (await response.json()) as Array<Category>
-  categoriesCache.set(source.id, { fetchedAt: Date.now(), data })
-  return data
+  return queryClient.fetchQuery({
+    queryKey: ['source', source.id, 'categories'],
+    staleTime: LIST_STALE_TIME_MS,
+    queryFn: async () => {
+      const response = await fetch(buildApiUrl(source, 'get_live_categories'))
+      if (!response.ok) throw new Error('Unable to fetch all categories')
+      return (await response.json()) as Array<Category>
+    }
+  })
 }
 
 export type Stream = {
@@ -132,35 +134,58 @@ export type Stream = {
   tv_archive_duration: number
 }
 
-// Stream lists get the same in-memory TTL treatment as categories: the
-// favorites route loader must re-run on every navigation (to pick up newly
-// toggled favorites) and would otherwise re-hit the panel each time. Keyed
-// `sourceId:categoryId` so switching sources never serves stale streams.
-const STREAMS_TTL_MS = 5 * 60 * 1000
-const streamsCache = new Map<string, { fetchedAt: number; data: Stream[] }>()
-
 export const getStreamsByCategory = async (categoryId: string): Promise<Array<Stream>> => {
   const source = await getCredentials()
-  const cacheKey = `${source.id}:${categoryId}`
-  const cached = streamsCache.get(cacheKey)
-  if (cached && Date.now() - cached.fetchedAt < STREAMS_TTL_MS) {
-    return cached.data
-  }
-  const url = buildApiUrl(source, 'get_live_streams', { category_id: categoryId })
-  const response = await fetch(url, { method: 'GET' })
-  if (!response.ok) throw new Error(`Unable to fetch streams for category ${categoryId}`)
-  const data = (await response.json()) as Array<Stream>
-  streamsCache.set(cacheKey, { fetchedAt: Date.now(), data })
-  return data
+  return queryClient.fetchQuery({
+    queryKey: ['source', source.id, 'streams', categoryId],
+    staleTime: LIST_STALE_TIME_MS,
+    queryFn: async () => {
+      const response = await fetch(
+        buildApiUrl(source, 'get_live_streams', { category_id: categoryId })
+      )
+      if (!response.ok) throw new Error(`Unable to fetch streams for category ${categoryId}`)
+      return (await response.json()) as Array<Stream>
+    }
+  })
 }
 
-// A source's credentials changed or it was deleted - its cached category/
-// stream lists are dead weight (and, for a credentials change, stale).
-registerSourceMutationHandler((sourceId) => {
-  categoriesCache.delete(sourceId)
-  for (const key of streamsCache.keys()) {
-    if (key.startsWith(`${sourceId}:`)) streamsCache.delete(key)
+// Resolves saved channel references (favorites, a channel list) back to live
+// Stream objects, in the saved order. The panel has no fetch-by-id, so this
+// pulls each referenced category's stream list — in batches, since it 503s
+// past ~12 concurrent requests. A stream can be listed under more than one
+// category, so results are deduped by stream_id; channels no longer on the
+// panel drop out.
+const CATEGORY_FETCH_BATCH = 8
+
+export async function resolveSavedStreams(
+  entries: ReadonlyArray<{ streamId: number; categoryId: string }>
+): Promise<Stream[]> {
+  if (entries.length === 0) return []
+
+  const categoryIds = [...new Set(entries.map((e) => e.categoryId))]
+  const byCategory: Stream[][] = []
+  for (let i = 0; i < categoryIds.length; i += CATEGORY_FETCH_BATCH) {
+    const batch = categoryIds.slice(i, i + CATEGORY_FETCH_BATCH)
+    byCategory.push(...(await Promise.all(batch.map(getStreamsByCategory))))
   }
+
+  const order = new Map(entries.map((e, i) => [e.streamId, i]))
+  const seen = new Set<number>()
+  return byCategory
+    .flat()
+    .filter((s) => {
+      if (!order.has(s.stream_id) || seen.has(s.stream_id)) return false
+      seen.add(s.stream_id)
+      return true
+    })
+    .sort((a, b) => order.get(a.stream_id)! - order.get(b.stream_id)!)
+}
+
+// A source's credentials changed or it was deleted - its cached lists and
+// guide are dead weight (and, for a credentials change, stale).
+registerSourceMutationHandler((sourceId) => {
+  queryClient.removeQueries({ queryKey: ['source', sourceId] })
+  queryClient.removeQueries({ queryKey: ['epg', sourceId] })
 })
 
 export type ElectonicProgramGuide = {
@@ -173,8 +198,8 @@ export type ElectonicProgramGuide = {
 
 // How far ahead the guide displays. Also bounds the IPC payload: the main
 // process holds several days of programmes per channel, but only this window
-// is ever rendered, so only it crosses over. Guide.tsx caps its timeline
-// width to the same constant.
+// is ever rendered, so only it crosses over. useEpgTimeline caps the guide's
+// timeline width to the same constant.
 export const EPG_WINDOW_HOURS = 24
 
 // The whole guide comes from one xmltv.php download parsed and cached in the

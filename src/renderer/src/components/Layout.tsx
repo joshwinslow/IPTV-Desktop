@@ -1,8 +1,9 @@
 import { Outlet } from '@tanstack/react-router'
 import { useState } from 'react'
 import AppSidebar from './AppSidebar'
+import ErrorFallback from './ErrorFallback'
 import FirstRunSetup from './FirstRunSetup'
-import { useSources, useSourcesReady } from '@renderer/lib/sources'
+import { ensureSourcesLoaded, useSources, useSourcesStatus } from '@renderer/lib/sources'
 
 const SIDEBAR_WIDTH = 260
 // Collapsed icon rail — wide enough for the centered icon buttons.
@@ -20,12 +21,12 @@ const OVERLAY_HEIGHT = 32
 // clipped wherever the buttons sit. Render the strip a few px taller than
 // the overlay so the border falls just below the button-covered area.
 const TITLEBAR_HEIGHT = OVERLAY_HEIGHT + 3
-const platform = window.electron.process.platform
+const platform = window.api.platform
 const hasCustomTitlebar = platform === 'darwin' || platform === 'win32'
 const drag = { WebkitAppRegion: 'drag' } as React.CSSProperties
 
 export default function Layout(): React.JSX.Element {
-  const sourcesReady = useSourcesReady()
+  const sourcesStatus = useSourcesStatus()
   const sources = useSources()
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true'
@@ -52,9 +53,17 @@ export default function Layout(): React.JSX.Element {
       {/* Until sources finish loading over IPC, show nothing but the ambient
           backdrop — otherwise a fresh source list flashes FirstRunSetup on
           every launch before the real list arrives. */}
-      {sourcesReady && sources.length === 0 ? (
+      {sourcesStatus === 'error' ? (
+        <div className="flex-1 min-h-0">
+          <ErrorFallback
+            onReset={() => void ensureSourcesLoaded().catch(() => {})}
+            resetLabel="Try Again"
+            fullScreen={false}
+          />
+        </div>
+      ) : sourcesStatus === 'ready' && sources.length === 0 ? (
         <FirstRunSetup />
-      ) : sourcesReady ? (
+      ) : sourcesStatus === 'ready' ? (
         <div className="flex flex-1 min-h-0 overflow-hidden gap-3">
           {/* Sidebar — floating glass panel inset from every edge, collapsing
               to an icon rail. Pages carry their own padding, so the gap-3 above

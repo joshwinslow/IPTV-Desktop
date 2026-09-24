@@ -60,7 +60,11 @@ function createWindow(): void {
     ...(process.platform !== 'darwin' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      // The preload only needs contextBridge + ipcRenderer (both available
+      // to sandboxed preloads), so the renderer gets Chromium's full OS-level
+      // sandbox. Keep it that way: a preload that needs a node_modules
+      // import or Node built-ins would have to move that work into main.
+      sandbox: true
     }
   })
 
@@ -131,9 +135,6 @@ app.whenReady().then(async () => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
-
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
 
   // Local ffmpeg proxy for streams whose Dolby audio Chromium can't decode
   const audioProxyPort = await startAudioProxy()
@@ -207,6 +208,3 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
   stopAudioProxy()
 })
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.

@@ -10,6 +10,7 @@ import {
   useCategorySortMode,
   type CategorySortMode
 } from '@renderer/lib/categorySort'
+import { cardGridClass, pageBodyPaddingClass } from '@renderer/lib/uiClasses'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -83,10 +84,7 @@ const RouteComponent = (): React.JSX.Element => {
         }
       />
 
-      <div
-        ref={scrollRef}
-        className="flex-1 min-h-0 overflow-y-auto px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8"
-      >
+      <div ref={scrollRef} className={`flex-1 min-h-0 overflow-y-auto ${pageBodyPaddingClass}`}>
         <div className="mb-8">
           <h2 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
             Categories
@@ -101,7 +99,7 @@ const RouteComponent = (): React.JSX.Element => {
             No categories match “{query.trim()}”.
           </p>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+          <div className={cardGridClass}>
             {sortedCategories.map((cat) => (
               <CategoryCard
                 key={cat.category_id}
@@ -118,9 +116,6 @@ const RouteComponent = (): React.JSX.Element => {
 
 export const Route = createFileRoute('/categories/')({
   component: RouteComponent,
-  // Serve the cached loader result on re-navigation instead of re-hitting the
-  // slow, request-capped panel (router default is staleTime: 0).
-  staleTime: 5 * 60 * 1000,
   loader: async (): Promise<Category[]> => getAllCategories(),
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">
