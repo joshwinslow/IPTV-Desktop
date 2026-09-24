@@ -32,6 +32,9 @@ type Props = {
   dolby: boolean
   // Lets the player hold the controls visible while the picker menu is open
   onMenuOpenChange?: (open: boolean) => void
+  // False while the player has faded the bar out; pauses the LIVE pulse,
+  // which otherwise forces a style recalc every frame behind opacity-0.
+  visible: boolean
 }
 
 /**
@@ -51,7 +54,8 @@ export default function PlayerControls({
   streamIcon,
   epgChannelId,
   dolby,
-  onMenuOpenChange
+  onMenuOpenChange,
+  visible
 }: Props): React.JSX.Element {
   const [paused, setPaused] = useState(true)
   const [buffering, setBuffering] = useState(false)
@@ -310,7 +314,9 @@ export default function PlayerControls({
           slider's expand/collapse can't flicker at a shared button edge */}
       <div className="flex items-center gap-1 flex-shrink-0">
         <span className="flex items-center gap-1.5 px-2 text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.08em] text-foreground/90 select-none">
-          <span className="size-1.5 md:size-[7px] lg:size-2 xl:size-[9px] 2xl:size-2.5 rounded-full bg-now-line animate-pulse" />
+          <span
+            className={`size-1.5 md:size-[7px] lg:size-2 xl:size-[9px] 2xl:size-2.5 rounded-full bg-now-line animate-pulse ${visible ? '' : '[animation-play-state:paused]'}`}
+          />
           LIVE
         </span>
 

@@ -262,7 +262,10 @@ const TimelineRow = React.memo(function TimelineRow({
           >
             {/* Shift text right by however far the cell extends past the viewport's
                 left edge (--epg-scroll-left is set by the table's scroll handler), so
-                titles of already-started programs stay visible. */}
+                titles of already-started programs stay visible. position: sticky
+                was tried instead (Sep 2026): it removed this var's restyle on
+                horizontal scroll but cost ~45% more renderer time on the far more
+                common vertical scroll, so it was reverted. */}
             <span
               style={{ paddingLeft: `max(0px, calc(var(--epg-scroll-left, 0px) - ${left}px))` }}
               className={[

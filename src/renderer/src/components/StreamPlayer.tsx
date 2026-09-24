@@ -459,6 +459,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
           epgChannelId={stream?.epg_channel_id}
           dolby={useProxy && proxiedStreams.get(streamId)?.reason === 'dolby'}
           onMenuOpenChange={setMenuOpen}
+          visible={effectivelyVisible}
         />
       </div>
     </div>

@@ -66,6 +66,14 @@ const STOP_ATTR_RE = /stop="([^"]*)"/
 const TITLE_RE = /<title[^>]*>([\s\S]*?)<\/title>/
 const DESC_RE = /<desc[^>]*>([\s\S]*?)<\/desc>/
 
+// Match results are V8 "sliced strings": views that keep the entire parent
+// network chunk alive. Cached for 12h across ~280k programmes, that pinned
+// ~150 MB of raw XML in the main process (measured). Round-tripping through a
+// Buffer forces an independent copy so each chunk can be collected.
+function detach(s: string): string {
+  return Buffer.from(s).toString()
+}
+
 function readAttr(tag: string, re: RegExp): string | null {
   const m = tag.match(re)
   return m ? m[1] : null
@@ -73,7 +81,7 @@ function readAttr(tag: string, re: RegExp): string | null {
 
 function readInnerText(body: string, re: RegExp): string {
   const m = body.match(re)
-  return m ? decodeXmlEntities(m[1]) : ''
+  return m ? detach(decodeXmlEntities(m[1])) : ''
 }
 
 function parseProgramme(block: string, byChannel: EpgIndex): void {
@@ -94,7 +102,8 @@ function parseProgramme(block: string, byChannel: EpgIndex): void {
   }
 
   let list = byChannel.get(channel)
-  if (!list) byChannel.set(channel, (list = []))
+  // Only the first occurrence becomes the Map key; later lookups retain nothing.
+  if (!list) byChannel.set(detach(channel), (list = []))
   list.push(program)
 }
 
