@@ -25,7 +25,7 @@ const VALIDATORS: { [K in keyof AppSettings]: (v: unknown) => boolean } = {
   liveBufferSeconds: (v) => isFiniteNumber(v) && v > 0
 }
 
-function sanitize(input: unknown): Partial<AppSettings> {
+export function sanitize(input: unknown): Partial<AppSettings> {
   if (!input || typeof input !== 'object') return {}
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(input)) {
