@@ -39,7 +39,7 @@
     "@tanstack/react-router": "^1.170.17",
     "@tanstack/react-virtual": "^3.14.26",
     "@tanstack/router-plugin": "^1.145.2",
-    "@types/node": "^22.19.1",
+    "@types/node": "^22.20.5",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",
