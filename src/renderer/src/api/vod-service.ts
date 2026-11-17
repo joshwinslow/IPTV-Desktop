@@ -33,6 +33,8 @@ export type VodStream = {
   rating_5based?: string | number
   added?: string
   category_id?: string
+  /** Newer panels list every category a title belongs to here. */
+  category_ids?: Array<string | number>
   container_extension?: string
   custom_sid?: string
   direct_source?: string
@@ -86,10 +88,23 @@ export const getVodCategories = async (): Promise<Category[]> =>
     xtreamList<Category>(source, 'get_vod_categories')
   )
 
-export const getVodStreams = async (categoryId: string): Promise<VodStream[]> =>
-  cachedFetch(`vod-streams:${categoryId}`, SHORT_TTL_MS, (source) =>
-    xtreamList<VodStream>(source, 'get_vod_streams', { category_id: categoryId })
+// The whole library in one request, grouped client-side, rather than one
+// request per category. Measured against a 27.9k-title panel: 9.8 MB in
+// ~300 ms — while the browse page's rows would otherwise need one call per
+// category against a panel that 503s past ~12 concurrent. The per-category
+// grids read from the same response, so opening one costs no request at all.
+
+export const getAllVodStreams = async (): Promise<VodStream[]> =>
+  cachedFetch('vod-streams:all', SHORT_TTL_MS, (source) =>
+    xtreamList<VodStream>(source, 'get_vod_streams')
   )
+
+/** category_id → titles, in panel order. */
+export const getVodStreamsByCategory = async (): Promise<ReadonlyMap<string, VodStream[]>> =>
+  groupByCategory(await getAllVodStreams())
+
+export const getVodStreams = async (categoryId: string): Promise<VodStream[]> =>
+  (await getVodStreamsByCategory()).get(categoryId) ?? []
 
 export const getVodInfo = async (vodId: number): Promise<VodInfo> =>
   cachedFetch(`vod-info:${vodId}`, LONG_TTL_MS, async (source) => {
@@ -122,6 +137,7 @@ export type SeriesSummary = {
   episode_run_time?: string | number
   last_modified?: string
   category_id?: string
+  category_ids?: Array<string | number>
   tmdb_id?: string | number
   tmdb?: string | number
 }
@@ -170,10 +186,18 @@ export const getSeriesCategories = async (): Promise<Category[]> =>
     xtreamList<Category>(source, 'get_series_categories')
   )
 
-export const getSeriesList = async (categoryId: string): Promise<SeriesSummary[]> =>
-  cachedFetch(`series-list:${categoryId}`, SHORT_TTL_MS, (source) =>
-    xtreamList<SeriesSummary>(source, 'get_series', { category_id: categoryId })
+// Bulk for the same reason as getAllVodStreams (8k series measured at 6.7 MB
+// in ~120 ms).
+export const getAllSeries = async (): Promise<SeriesSummary[]> =>
+  cachedFetch('series-list:all', SHORT_TTL_MS, (source) =>
+    xtreamList<SeriesSummary>(source, 'get_series')
   )
+
+export const getSeriesByCategory = async (): Promise<ReadonlyMap<string, SeriesSummary[]>> =>
+  groupByCategory(await getAllSeries())
+
+export const getSeriesList = async (categoryId: string): Promise<SeriesSummary[]> =>
+  (await getSeriesByCategory()).get(categoryId) ?? []
 
 export const getSeriesInfo = async (seriesId: number): Promise<SeriesInfo> =>
   cachedFetch(`series-info:${seriesId}`, LONG_TTL_MS, async (source) => {
@@ -266,6 +290,38 @@ function toNumber(value: unknown): number | undefined {
     return Number.isFinite(parsed) ? parsed : undefined
   }
   return undefined
+}
+
+// ── Grouping ──────────────────────────────────────────────────────────────
+
+// Memoized per response array: the cache hands back the same array until it
+// refetches, so a 28k-title library is grouped once per fetch rather than on
+// every navigation.
+const groupedCache = new WeakMap<object, ReadonlyMap<string, unknown[]>>()
+
+function groupByCategory<T extends { category_id?: string; category_ids?: Array<string | number> }>(
+  titles: T[]
+): ReadonlyMap<string, T[]> {
+  const cached = groupedCache.get(titles)
+  if (cached) return cached as ReadonlyMap<string, T[]>
+
+  const groups = new Map<string, T[]>()
+  for (const title of titles) {
+    // A title listed in several categories belongs to each of them — the same
+    // set a per-category request would have returned.
+    const ids = new Set<string>()
+    if (title.category_id) ids.add(String(title.category_id))
+    if (Array.isArray(title.category_ids)) {
+      for (const id of title.category_ids) ids.add(String(id))
+    }
+    for (const id of ids) {
+      let group = groups.get(id)
+      if (!group) groups.set(id, (group = []))
+      group.push(title)
+    }
+  }
+  groupedCache.set(titles, groups)
+  return groups
 }
 
 // ── Stream URLs ───────────────────────────────────────────────────────────

@@ -127,7 +127,7 @@ src/
     index.ts            window + titlebar setup, THEME_COLORS, app lifecycle
     credentialsStore.ts safeStorage-encrypted Xtream source persistence
     epgService.ts       bulk XMLTV fetch, parse, 12h cache, IPC handler
-    audioProxy.ts       localhost ffmpeg proxy for Dolby audio
+    mediaProxy.ts       localhost ffmpeg proxy: Dolby audio on live, non-MP4 containers on VOD
     settingsStore.ts    theme, volume, window size, live buffer
     logger.ts           file logging + renderer error reporting
   preload/       contextBridge API surface (see index.d.ts for the contract)
@@ -153,7 +153,7 @@ Anything that needs OS access, secrets, or heavy parsing lives in **main**; the 
 | ----------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Credentials | `main/credentialsStore.ts` | Electron `safeStorage` (OS keychain-backed) is main-only. The renderer never sees them on disk; legacy plaintext `localStorage` keys exist solely as a one-time migration path.         |
 | EPG         | `main/epgService.ts`       | The bulk XMLTV payload is ~87 MB raw / ~16 MB gzipped. Parsing it in main means the decompressed XML never crosses IPC — only the requested channels' programs do.                      |
-| Dolby audio | `main/audioProxy.ts`       | Spawning ffmpeg requires child processes. It binds `127.0.0.1` only and requires a per-launch random token (passed to the renderer via preload) so no other local process can drive it. |
+| Dolby audio | `main/mediaProxy.ts`       | Spawning ffmpeg requires child processes. It binds `127.0.0.1` only and requires a per-launch random token (passed to the renderer via preload) so no other local process can drive it. |
 | Settings    | `main/settingsStore.ts`    | Window size and `nativeTheme` are main-process state; the initial value is injected synchronously at preload so the renderer never flashes the wrong theme.                             |
 
 The full renderer-visible API is the `window.api` type in [`src/preload/index.d.ts`](src/preload/index.d.ts) — treat that file as the IPC contract.

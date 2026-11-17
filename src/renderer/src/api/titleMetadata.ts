@@ -97,6 +97,19 @@ function year(...candidates: unknown[]): number | undefined {
   return undefined
 }
 
+/**
+ * Many panels leave `year` empty and bake it into the name instead —
+ * "28 Years Later: The Bone Temple (2026)". Split a trailing "(YYYY)" off so
+ * the title reads clean and the year is still known (for display, and for
+ * the browse rows' newest-first order). Only a *trailing* year counts: one
+ * mid-title ("2012 (2009)"'s first number) is part of the name.
+ */
+function splitTitleYear(name: string | undefined): { title?: string; year?: number } {
+  if (!name) return {}
+  const match = name.match(/^(.*\S)\s*\(((?:19|20)\d{2})\)$/)
+  return match ? { title: match[1], year: Number(match[2]) } : { title: name }
+}
+
 /** `duration_secs` when present, else parse the `HH:MM:SS` companion field. */
 function runtime(durationSecs: unknown, duration: unknown): number | undefined {
   const secs = num(durationSecs)
@@ -134,9 +147,10 @@ function trailer(value: unknown): string | undefined {
 
 /** List-payload only — what the poster grid can show without a detail call. */
 export function fromVodStream(stream: VodStream): TitleMetadata {
+  const named = splitTitleYear(text(stream.name, stream.title))
   return {
-    title: text(stream.name, stream.title) ?? 'Untitled',
-    year: year(stream.year),
+    title: named.title ?? 'Untitled',
+    year: year(stream.year) ?? named.year,
     rating: rating(stream.rating, stream.rating_5based),
     posterUrl: text(stream.stream_icon)
   }
@@ -148,9 +162,11 @@ export function fromVodInfo(raw: VodInfo, fallback?: VodStream): TitleMetadata {
   const info = raw.info ?? {}
   const base = fallback ? fromVodStream(fallback) : undefined
 
+  const named = splitTitleYear(text(raw.movie_data?.name, fallback?.name, fallback?.title))
+
   return {
-    title: text(raw.movie_data?.name, fallback?.name, fallback?.title) ?? base?.title ?? 'Untitled',
-    year: year(fallback?.year, info.releasedate, info.releaseDate, info.release_date),
+    title: named.title ?? base?.title ?? 'Untitled',
+    year: year(fallback?.year, info.releasedate, info.releaseDate, info.release_date) ?? named.year,
     plot: text(info.plot, info.description),
     cast: list(info.cast ?? info.actors),
     director: text(info.director),
@@ -167,9 +183,11 @@ export function fromVodInfo(raw: VodInfo, fallback?: VodStream): TitleMetadata {
 // ── Series ────────────────────────────────────────────────────────────────
 
 export function fromSeriesSummary(series: SeriesSummary): TitleMetadata {
+  const named = splitTitleYear(text(series.name, series.title))
   return {
-    title: text(series.name, series.title) ?? 'Untitled',
-    year: year(series.year, series.releaseDate, series.releasedate, series.release_date),
+    title: named.title ?? 'Untitled',
+    year:
+      year(series.year, series.releaseDate, series.releasedate, series.release_date) ?? named.year,
     plot: text(series.plot),
     cast: list(series.cast),
     director: text(series.director),

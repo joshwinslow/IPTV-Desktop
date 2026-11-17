@@ -150,6 +150,18 @@ function buildArgs(url: string, probe: MediaProbe, isVod: boolean, startSeconds:
   // which the probe reports as plain `aac` — copying it would reproduce the
   // exact failure the proxy exists to fix.
   const copyAudio = isVod && !!probe.audioCodec && COPYABLE_AUDIO.has(probe.audioCodec)
+  // A copied video stream can only start at the keyframe *before* the seek
+  // point, while a transcoded audio stream starts exactly on it. Fragmented
+  // MP4 with empty_moov can't carry an edit list, so ffmpeg papers over that
+  // gap by stretching the first audio sample's duration — which Chromium
+  // ignores, playing the audio early by (seek point − keyframe), and showing
+  // pre-roll frames the renderer's seekBase math doesn't account for.
+  // -noaccurate_seek starts audio at the keyframe too, and delay_moov lets the
+  // muxer write a real edit list that hides both streams' pre-roll, so t=0 of
+  // the output is the requested second in picture and sound. Measured in
+  // Electron's Chromium; t=0 and live keep the old flags (delay_moov misplaces
+  // a source audio track that starts later than its video).
+  const seeking = isVod && startSeconds > 0
 
   return [
     '-hide_banner',
@@ -167,7 +179,7 @@ function buildArgs(url: string, probe: MediaProbe, isVod: boolean, startSeconds:
     // decoding there, rather than decoding and discarding from zero. Output
     // timestamps rebase to 0, which is what the renderer's seekBase math
     // assumes — don't add -copyts.
-    ...(isVod && startSeconds > 0 ? ['-ss', String(startSeconds)] : []),
+    ...(seeking ? ['-noaccurate_seek', '-ss', String(startSeconds)] : []),
     '-i',
     url,
     '-map',
@@ -187,7 +199,9 @@ function buildArgs(url: string, probe: MediaProbe, isVod: boolean, startSeconds:
     '-f',
     'mp4',
     '-movflags',
-    'frag_keyframe+empty_moov+default_base_moof',
+    seeking
+      ? 'frag_keyframe+empty_moov+delay_moov+default_base_moof'
+      : 'frag_keyframe+empty_moov+default_base_moof',
     'pipe:1'
   ]
 }

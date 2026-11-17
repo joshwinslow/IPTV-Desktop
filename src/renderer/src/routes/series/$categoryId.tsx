@@ -16,7 +16,6 @@ import { needsProxy } from '@renderer/lib/mediaProxy'
 import { progressKey, recordProgress, useWatchProgressMap } from '@renderer/lib/watchProgress'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 type LoaderResult = { series: SeriesSummary[]; categoryId: string; categoryName: string }
@@ -114,14 +113,11 @@ function SeriesDetail({
         ]}
       />
       <div className="flex-1 min-h-0 overflow-y-auto px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
-        <button
-          onClick={() => router.history.back()}
-          aria-label={`Back to ${categoryName}`}
-          className="mb-4 md:mb-5 inline-flex p-2 md:p-2.5 lg:p-2.5 rounded-full glass-panel text-on-surface-variant transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        <VodDetail
+          metadata={metadata}
+          loading={isLoading}
+          back={{ label: `Back to ${categoryName}`, onClick: () => router.history.back() }}
         >
-          <ArrowLeft className="size-4 md:size-[17px] lg:size-[18px]" />
-        </button>
-        <VodDetail metadata={metadata} loading={isLoading}>
           {info ? (
             <SeasonEpisodeList
               series={info}
@@ -185,6 +181,7 @@ const RouteComponent = (): React.JSX.Element => {
       })}
       to="/series/$categoryId"
       categoryId={categoryId}
+      kind="series"
       noun="series"
     />
   )

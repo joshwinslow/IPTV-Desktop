@@ -15,7 +15,7 @@ import { needsProxy } from '@renderer/lib/mediaProxy'
 import { progressKey, recordProgress, useWatchProgressMap } from '@renderer/lib/watchProgress'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Play, RotateCcw } from 'lucide-react'
+import { Play, RotateCcw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 type LoaderResult = { movies: VodStream[]; categoryId: string; categoryName: string }
@@ -58,6 +58,12 @@ function MovieDetail({
     queryFn: () => getMovieUrl(movie.stream_id, container),
     staleTime: VOD_INFO_STALE_MS
   })
+
+  // Play waits for the detail call, not just the URL: its ffprobe audio codec
+  // is the only way to know an MP4 carries Dolby, and the player reads that
+  // verdict once at mount — starting early would play such a title silently.
+  // A failed detail call still unblocks Play (isLoading goes false).
+  const canPlay = !!streamUrl && !isLoading
 
   if (playback && streamUrl) {
     return (
@@ -108,21 +114,15 @@ function MovieDetail({
         ]}
       />
       <div className="flex-1 min-h-0 overflow-y-auto px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
-        <button
-          onClick={() => router.history.back()}
-          aria-label={`Back to ${categoryName}`}
-          className="mb-4 md:mb-5 inline-flex p-2 md:p-2.5 lg:p-2.5 rounded-full glass-panel text-on-surface-variant transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <ArrowLeft className="size-4 md:size-[17px] lg:size-[18px]" />
-        </button>
         <VodDetail
           metadata={metadata}
           loading={isLoading}
+          back={{ label: `Back to ${categoryName}`, onClick: () => router.history.back() }}
           actions={
             <>
               <button
                 onClick={() => setPlayback({ startAt: resume?.positionSecs ?? 0 })}
-                disabled={!streamUrl}
+                disabled={!canPlay}
                 className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 md:px-6 md:py-3 text-[14px] md:text-[15px] lg:text-[16px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Play className="size-4 md:size-[18px] lg:size-5 fill-current" />
@@ -135,7 +135,7 @@ function MovieDetail({
               {resume && (
                 <button
                   onClick={() => setPlayback({ startAt: 0 })}
-                  disabled={!streamUrl}
+                  disabled={!canPlay}
                   className="inline-flex items-center gap-2 rounded-full glass-panel px-4 py-2.5 md:px-5 md:py-3 text-[13px] md:text-[14px] lg:text-[15px] font-semibold text-on-surface-variant transition-colors hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <RotateCcw className="size-4 md:size-[17px]" />
@@ -205,6 +205,7 @@ const RouteComponent = (): React.JSX.Element => {
       items={items}
       to="/movies/$categoryId"
       categoryId={categoryId}
+      kind="movie"
       noun="movies"
     />
   )
