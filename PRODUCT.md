@@ -26,7 +26,8 @@ Cross-platform desktop app (Windows/Mac/Linux via electron-builder), driven agai
 
 - Live channel browsing, EPG guide (bulk `xmltv.php` fetch for all channels, 12h in-memory cache, stale-on-error), HLS live playback via hls.js, Dolby audio decode via a local ffmpeg proxy.
 - Credentials entered once in Settings, stored encrypted via Electron `safeStorage`.
-- MVP scope explicitly excludes: account systems, search, and VOD functionality.
+- VOD (movies and series) — out of scope for the original MVP, now in scope and being built: browse rows, per-category poster grids, detail pages, and progressive playback through the ffmpeg proxy.
+- Scope still excludes: account systems and search.
 - One Xtream provider connection at a time.
 - Provider API constraint: no per-channel/per-item request fan-out (e.g. no per-stream EPG calls) — bulk endpoints only, to stay under the concurrency cap.
 
@@ -41,7 +42,7 @@ No testimonials, case studies, or marketing assets — not applicable, this isn'
 ## Product Principles
 
 - Native-feeling over web-feeling: custom player controls, no leaked browser chrome, deliberate glass/motion treatment.
-- Personal daily-use reliability over feature breadth: don't build what the current single user doesn't need (accounts, search, VOD are explicitly out of scope).
+- Personal daily-use reliability over feature breadth: don't build what the current single user doesn't need (accounts and search are explicitly out of scope; VOD was too, originally, and is now in scope).
 - Respect the provider API's real limits over naive convenience — bulk fetches, not per-item fan-out.
 - Possible future open-source contributors are a consideration, not a current design driver.
 

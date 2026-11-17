@@ -20,7 +20,8 @@ export interface SortOption<T extends string> {
 }
 
 // The sort-mode trigger + menu shared by the guide's channel sort
-// (EpgOptions.tsx) and the categories grid's sort (routes/categories/index.tsx).
+// (EpgOptions.tsx), the categories grid's sort (routes/categories/index.tsx),
+// and the Movies/Series A–Z grids (PosterGridPage.tsx).
 // Callers own the surrounding glass-panel pill so this can sit either as a
 // standalone pill or as one segment of a combined pill (e.g. next to
 // EpgOptions' jump-to-now button).

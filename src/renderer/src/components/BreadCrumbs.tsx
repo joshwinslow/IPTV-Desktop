@@ -13,6 +13,8 @@ export interface Crumb {
   label: string
   /** Route to navigate to when clicked. Omit for the current page (last crumb). */
   to?: string
+  /** Params for `to` when it's a dynamic route, e.g. `{ categoryId }`. */
+  params?: Record<string, string>
 }
 
 type Props = {
@@ -46,7 +48,9 @@ export default function BreadCrumbs({ crumbs, actions }: Props): React.JSX.Eleme
                       </BreadcrumbPage>
                     ) : crumb.to ? (
                       <BreadcrumbLink asChild>
-                        <Link to={crumb.to}>{crumb.label}</Link>
+                        <Link to={crumb.to} params={crumb.params}>
+                          {crumb.label}
+                        </Link>
                       </BreadcrumbLink>
                     ) : (
                       // Non-clickable middle crumb (a grouping with no index

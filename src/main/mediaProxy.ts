@@ -1,0 +1,268 @@
+import { createServer, type Server } from 'http'
+import type { AddressInfo } from 'net'
+import { randomBytes } from 'crypto'
+import { spawn, execFileSync, type ChildProcess } from 'child_process'
+import ffmpegStatic from 'ffmpeg-static'
+import {
+  buildArgs,
+  parseProbe,
+  parseUpstream,
+  PROTOCOL_WHITELIST,
+  type MediaProbe
+} from './ffmpegArgs'
+import { logError } from './logger'
+
+// ffmpeg-static resolves inside app.asar when packaged, but binaries can only
+// run from the unpacked copy (see asarUnpack in electron-builder.yml)
+const bundledFfmpegPath = (ffmpegStatic as string).replace('app.asar', 'app.asar.unpacked')
+
+// On Linux, ffmpeg-static's statically-linked binary can segfault during
+// hostname resolution (glibc/NSS ABI mismatch) on distros with a newer glibc
+// than the binary was built against. A dynamically-linked system ffmpeg
+// doesn't have that problem, so prefer it when available.
+function resolveFfmpegPath(): string {
+  if (process.platform !== 'linux') return bundledFfmpegPath
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' })
+    return 'ffmpeg'
+  } catch {
+    return bundledFfmpegPath
+  }
+}
+
+const ffmpegPath = resolveFfmpegPath()
+
+let server: Server | null = null
+const children = new Set<ChildProcess>()
+// VOD seeking restarts ffmpeg at a new offset rather than byte-seeking (see
+// the `t` param below), so without this a few scrubs would leave a pile of
+// orphaned encoders and trip MAX_CONCURRENT_PROXIES. One live child per
+// session; starting a new one kills its predecessor.
+const sessions = new Map<string, ChildProcess>()
+
+// Keys are full credentialed stream URLs, so bound the cache rather than let
+// it grow for the life of the process (insertion order ≈ oldest first).
+const PROBE_CACHE_MAX = 100
+const probeCache = new Map<string, MediaProbe>()
+// Starting a proxied VOD title asks for the same URL's probe twice at once
+// (the renderer's /probe for duration, and /stream itself). Share one ffmpeg
+// run: Xtream accounts are connection-capped, so every extra upstream
+// connection can push the real stream over the limit.
+const inFlightProbes = new Map<string, Promise<MediaProbe>>()
+
+// The server binds to 127.0.0.1 only, but that still means any other local
+// process (or a web page's <video src>, since cross-origin media GETs aren't
+// blocked by CORS) could otherwise hit it and make this app spawn ffmpeg
+// against an arbitrary URL. A per-launch random token — known only to this
+// app's own renderer via preload's contextBridge — closes that off. Never
+// persisted, so it also can't be replayed across relaunches.
+const authToken = randomBytes(16).toString('hex')
+
+export function getMediaProxyToken(): string {
+  return authToken
+}
+
+// A desktop session only ever plays one or two streams at a time; this just
+// bounds how many concurrent ffmpeg children an unauthenticated-looking
+// flood of requests (or a runaway retry loop) could spawn.
+const MAX_CONCURRENT_PROXIES = 6
+
+/**
+ * Local ffmpeg remuxing proxy, serving two jobs:
+ *
+ *  - **Live** (`mode` absent): Chromium can't decode Dolby (AC-3/E-AC-3), so
+ *    those channels play silent. Video is copied, audio transcoded to stereo
+ *    AAC, muxed as fragmented MP4 the <video> element can play directly.
+ *  - **VOD** (`mode=vod`): Chromium can't demux Matroska at all, and Xtream
+ *    libraries are heavily .mkv. Same remux, plus `t` (start offset) and
+ *    `session` (supersede the previous child) so the renderer can seek by
+ *    restarting the stream at a new offset.
+ *
+ * Fragmented MP4 has no Content-Length and reports `duration === Infinity`, so
+ * the renderer drives a virtual timeline over this — see useVodTimeline.ts.
+ */
+
+async function probeMedia(url: string): Promise<MediaProbe> {
+  const cached = probeCache.get(url)
+  if (cached) return cached
+
+  let pending = inFlightProbes.get(url)
+  if (!pending) {
+    pending = runProbe(url).finally(() => inFlightProbes.delete(url))
+    inFlightProbes.set(url, pending)
+  }
+  return pending
+}
+
+async function runProbe(url: string): Promise<MediaProbe> {
+  const probe = await new Promise<MediaProbe>((resolve) => {
+    // Cap ffmpeg's stream analysis (bytes / microseconds) — the defaults can
+    // chew through many seconds of a live stream before printing stream info,
+    // and this probe gates playback start.
+    const child = spawn(
+      ffmpegPath,
+      [
+        '-hide_banner',
+        '-probesize',
+        '5000000',
+        '-analyzeduration',
+        '5000000',
+        ...PROTOCOL_WHITELIST,
+        '-i',
+        url
+      ],
+      { stdio: ['ignore', 'ignore', 'pipe'] }
+    )
+    children.add(child)
+
+    let stderr = ''
+    let settled = false
+    const timer = setTimeout(() => child.kill('SIGKILL'), 20000)
+    const finish = (): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(parseProbe(stderr))
+    }
+
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString()
+      // ffmpeg prints this once the whole input block (duration + every
+      // stream) is out. Waiting for it rather than for the first `Video:`
+      // line is what makes the audio codec and duration available too.
+      if (stderr.includes('At least one output file must be specified')) {
+        finish()
+        child.kill('SIGKILL')
+      }
+    })
+    child.on('error', finish)
+    child.on('close', () => {
+      children.delete(child)
+      finish()
+    })
+  })
+
+  probeCache.set(url, probe)
+  if (probeCache.size > PROBE_CACHE_MAX) {
+    probeCache.delete(probeCache.keys().next().value!)
+  }
+  return probe
+}
+
+export async function startMediaProxy(): Promise<number> {
+  server = createServer(async (req, res) => {
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1')
+    if (reqUrl.searchParams.get('token') !== authToken) {
+      res.writeHead(403).end()
+      return
+    }
+
+    if (reqUrl.pathname === '/probe') {
+      const upstream = parseUpstream(reqUrl.searchParams.get('src'))
+      if (!upstream) {
+        res.writeHead(400).end()
+        return
+      }
+      const probe = await probeMedia(upstream.href)
+      if (res.writableEnded || req.destroyed) return
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(probe))
+      return
+    }
+
+    if (reqUrl.pathname !== '/stream') {
+      res.writeHead(404).end()
+      return
+    }
+
+    const upstream = parseUpstream(reqUrl.searchParams.get('src'))
+    if (!upstream) {
+      res.writeHead(400).end()
+      return
+    }
+
+    const isVod = reqUrl.searchParams.get('mode') === 'vod'
+    const sessionId = reqUrl.searchParams.get('session')
+    const startSeconds = Math.max(0, Number(reqUrl.searchParams.get('t') ?? '0') || 0)
+
+    // Supersede this session's previous child before the concurrency check —
+    // a seek must never be rejected because the stream it replaces is still
+    // counted.
+    if (sessionId) {
+      const previous = sessions.get(sessionId)
+      if (previous) {
+        sessions.delete(sessionId)
+        children.delete(previous)
+        previous.kill('SIGKILL')
+      }
+    }
+
+    if (children.size >= MAX_CONCURRENT_PROXIES) {
+      res.writeHead(503).end()
+      return
+    }
+
+    // Live: the renderer usually already knows the video codec from hls.js's
+    // BUFFER_CODECS (the same event that detected the unplayable audio), so it
+    // passes `hevc=1|0` and the probe — an extra upstream connection that
+    // gates playback start by a few seconds — is skipped. Live never copies
+    // audio, so the video codec is all the probe would have been used for.
+    // VOD always probes: its audio copy/transcode decision needs the codec.
+    const hevcHint = reqUrl.searchParams.get('hevc')
+    const probe: MediaProbe =
+      !isVod && hevcHint !== null
+        ? { videoCodec: hevcHint === '1' ? 'hevc' : null, audioCodec: null, durationSecs: null }
+        : await probeMedia(upstream.href)
+    if (res.writableEnded || req.destroyed) return
+
+    const child = spawn(ffmpegPath, buildArgs(upstream.href, probe, isVod, startSeconds), {
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
+    children.add(child)
+    if (sessionId) sessions.set(sessionId, child)
+
+    const forget = (): void => {
+      children.delete(child)
+      if (sessionId && sessions.get(sessionId) === child) sessions.delete(sessionId)
+    }
+
+    child.stderr.on('data', (chunk: Buffer) => {
+      logError(`[media-proxy] ffmpeg: ${chunk.toString().trim()}`)
+    })
+    child.on('error', (err) => {
+      logError(`[media-proxy] ffmpeg spawn error: ${err.message}`)
+      forget()
+      if (!res.headersSent) res.writeHead(502)
+      if (!res.writableEnded) res.end()
+    })
+
+    res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' })
+    child.stdout.pipe(res)
+
+    // The response closing (client went away, or the pipe finished) is what
+    // ends this child. `res` 'close' is the reliable signal for that; the
+    // request's own 'close' has changed meaning across Node versions.
+    res.on('close', () => {
+      forget()
+      child.kill('SIGKILL')
+    })
+    child.on('close', () => {
+      forget()
+      if (!res.writableEnded) res.end()
+    })
+  })
+
+  await new Promise<void>((resolve, reject) => {
+    server!.once('error', reject)
+    server!.listen(0, '127.0.0.1', resolve)
+  })
+  return (server!.address() as AddressInfo).port
+}
+
+export function stopMediaProxy(): void {
+  for (const child of children) child.kill('SIGKILL')
+  children.clear()
+  sessions.clear()
+  server?.close()
+  server = null
+}

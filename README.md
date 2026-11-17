@@ -16,7 +16,9 @@ The app is deliberately narrow in scope and deliberate in craft: it does live TV
 - **Multiple sources** — several saved Xtream provider configs (one active at a time), stored encrypted via Electron `safeStorage`.
 - **Light / dark / system theming** — including a color-matched Windows titlebar overlay.
 
-Out of scope by design (MVP): user accounts, global search, and VOD.
+- **Movies and series (VOD)** — streaming-service-style browse rows, per-category poster grids, detail pages, and resumable playback (non-MP4 containers go through the ffmpeg proxy).
+
+Out of scope by design: user accounts and global search.
 
 ---
 
@@ -72,17 +74,18 @@ On first launch with no configured sources, the app shows a blocking full-screen
 
 ## Scripts
 
-| Script                                  | What it does                                                     |
-| --------------------------------------- | ---------------------------------------------------------------- |
-| `npm run dev`                           | Start electron-vite in dev mode with HMR.                        |
-| `npm start`                             | Preview the last production build (`electron-vite preview`).     |
-| `npm run build`                         | Typecheck, then build main/preload/renderer bundles into `out/`. |
-| `npm run build:unpack`                  | Build + `electron-builder --dir` (unpacked app, no installer).   |
-| `npm run build:win` / `:mac` / `:linux` | Build + package installers into `dist/`.                         |
-| `npm run typecheck`                     | Typecheck both projects (`typecheck:node` + `typecheck:web`).    |
-| `npm run lint`                          | ESLint across the repo (cached).                                 |
-| `npm run format`                        | Prettier write across the repo.                                  |
-| `npm run skills:install`                | Vendor the Impeccable agent skill into `.claude/skills/`.        |
+| Script                                  | What it does                                                      |
+| --------------------------------------- | ----------------------------------------------------------------- |
+| `npm run dev`                           | Start electron-vite in dev mode with HMR.                         |
+| `npm start`                             | Preview the last production build (`electron-vite preview`).      |
+| `npm run build`                         | Typecheck, then build main/preload/renderer bundles into `out/`.  |
+| `npm run build:unpack`                  | Build + `electron-builder --dir` (unpacked app, no installer).    |
+| `npm run build:win` / `:mac` / `:linux` | Build + package installers into `dist/`.                          |
+| `npm run typecheck`                     | Typecheck both projects (`typecheck:node` + `typecheck:web`).     |
+| `npm run lint`                          | ESLint across the repo (cached).                                  |
+| `npm test`                              | Vitest unit tests for pure logic (parsing, sorting, ffmpeg args). |
+| `npm run format`                        | Prettier write across the repo.                                   |
+| `npm run skills:install`                | Vendor the Impeccable agent skill into `.claude/skills/`.         |
 
 ---
 
@@ -98,20 +101,19 @@ Packaging config lives in [`electron-builder.yml`](electron-builder.yml). `resou
 
 ### CI
 
-[`.github/workflows/build.yml`](.github/workflows/build.yml) builds all three platforms on `workflow_dispatch`. It typechecks first, then fans out to `windows-latest` / `macos-latest` / `ubuntu-latest` and uploads the installers as artifacts (7-day retention).
+[`.github/workflows/build.yml`](.github/workflows/build.yml) runs typecheck, lint and tests on every push to `main` and every pull request. Installers build only on `workflow_dispatch`: after the checks pass it fans out to `windows-latest` / `macos-latest` / `ubuntu-latest` and uploads the installers as artifacts (7-day retention).
 
 ### Signing
 
 No code-signing certificates are configured (`CSC_IDENTITY_AUTO_DISCOVERY: false`), so installers are unsigned — Windows SmartScreen and macOS Gatekeeper will warn on first run.
 
-If you install a **CI-produced macOS build** and it refuses to launch, two fixes are needed:
+If you install a **CI-produced macOS build** and it refuses to launch, clear the quarantine flag:
 
 ```bash
 xattr -dr com.apple.quarantine "/Applications/IPTV Desktop.app"
-codesign --force --deep --sign - "/Applications/IPTV Desktop.app"
 ```
 
-The first clears the quarantine flag; the second repairs signatures mangled by zip archiving (which otherwise produces a dyld "different Team IDs" crash).
+Older plain-zip artifacts also needed `codesign --force --deep --sign - "/Applications/IPTV Desktop.app"` to repair signatures mangled by zip archiving (a dyld "different Team IDs" crash); try without it first on a DMG install.
 
 ### App size
 
@@ -127,14 +129,19 @@ src/
     index.ts            window + titlebar setup, THEME_COLORS, app lifecycle
     credentialsStore.ts safeStorage-encrypted Xtream source persistence
     epgService.ts       bulk XMLTV fetch, parse, 12h cache, IPC handler
-    audioProxy.ts       localhost ffmpeg proxy for Dolby audio
+    mediaProxy.ts       localhost ffmpeg proxy: Dolby audio on live, non-MP4 containers on VOD
     settingsStore.ts    theme, volume, window size, live buffer
-    logger.ts           file logging + renderer error reporting
+    logger.ts           file logging (credential-redacted) + renderer error reporting
+    ipcGuard.ts         IPC wrappers that reject senders other than the app page
+    ffmpegArgs.ts       pure ffmpeg argument building / probe parsing (unit tested)
+    xmltv.ts            pure XMLTV parsing (unit tested)
   preload/       contextBridge API surface (see index.d.ts for the contract)
   renderer/src/
     routes/             file-based TanStack Router routes
     components/         app shell, player, guide, shadcn/ui primitives
-    api/xtream-service.ts  Xtream player_api client + caches
+    api/xtream-client.ts   shared player_api plumbing: URLs, timeout/retry, response cache
+    api/xtream-service.ts  live categories, streams, EPG
+    api/vod-service.ts     movies and series
     lib/                favorites, channel lists, sorting, theme, gestures
     styles/globals.css  Tailwind v4 @theme tokens + glass surface classes
 ```
@@ -153,14 +160,14 @@ Anything that needs OS access, secrets, or heavy parsing lives in **main**; the 
 | ----------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Credentials | `main/credentialsStore.ts` | Electron `safeStorage` (OS keychain-backed) is main-only. The renderer never sees them on disk; legacy plaintext `localStorage` keys exist solely as a one-time migration path.         |
 | EPG         | `main/epgService.ts`       | The bulk XMLTV payload is ~87 MB raw / ~16 MB gzipped. Parsing it in main means the decompressed XML never crosses IPC — only the requested channels' programs do.                      |
-| Dolby audio | `main/audioProxy.ts`       | Spawning ffmpeg requires child processes. It binds `127.0.0.1` only and requires a per-launch random token (passed to the renderer via preload) so no other local process can drive it. |
+| Dolby audio | `main/mediaProxy.ts`       | Spawning ffmpeg requires child processes. It binds `127.0.0.1` only and requires a per-launch random token (passed to the renderer via preload) so no other local process can drive it. |
 | Settings    | `main/settingsStore.ts`    | Window size and `nativeTheme` are main-process state; the initial value is injected synchronously at preload so the renderer never flashes the wrong theme.                             |
 
 The full renderer-visible API is the `window.api` type in [`src/preload/index.d.ts`](src/preload/index.d.ts) — treat that file as the IPC contract.
 
 ### Data flow
 
-1. `xtream-service.ts` calls the provider's `player_api.php` for categories and streams, with 5-minute in-memory caches.
+1. `xtream-service.ts` / `vod-service.ts` call the provider's `player_api.php` through `xtream-client.ts` (30 s timeout, one retry on 502/503/504), cached per source in the shared TanStack Query client: 5 minutes for live lists, 30 minutes for the bulk VOD library and title details.
 2. The guide asks main for EPG programs for the visible channels over one `epg:get-programs` IPC call; main serves them from a 12-hour cache of the parsed bulk guide (with in-flight deduplication and stale-on-error fallback).
 3. Playback resolves a stream URL and hands it to `hls.js`. If `BUFFER_CODECS` reports no audio track (the AC-3 signature — Chromium drops it silently rather than erroring), the source is swapped to the local ffmpeg proxy URL, which copies video untouched and transcodes audio to stereo AAC in fragmented MP4.
 
@@ -189,17 +196,15 @@ Density and tone are **operate mode**, not marketing: this is a task surface (br
 
 Three surface classes, all defined in [`src/renderer/src/styles/globals.css`](src/renderer/src/styles/globals.css):
 
-- **`.glass-chrome`** — app chrome (titlebar, EPG sticky panes). Higher alpha, because chrome must read as a tint and never let scrolled content ghost through legibly.
-- **`.glass-panel`** — floating content surfaces (sidebar, player bar, cards, popovers). Lower alpha, plus the glass shadow and inset highlight.
-- **`.glass-blur`** — frosting only, no tint. Used for EPG underlay strips (see the constraint below).
+- **`.glass-chrome`** — app chrome (the titlebar). Higher alpha, so it reads as a tint.
+- **`.glass-panel`** — floating content surfaces (sidebar, player bar, popovers, pills). Lower alpha, plus the glass shadow and inset highlight.
+- **`.glass-card`** — card-grid tiles: the panel look without `backdrop-filter`, since hundreds of blurred tiles over a plain gradient cost GPU for no visible effect.
 
 Depth comes entirely from the material: blur + a 1px light border + an inset top highlight + one soft ambient shadow. There is no Material-style elevation ramp and **no hard directional shadow anywhere** — a crisp drop shadow immediately breaks the glass read.
 
-### A real Chromium constraint that shapes the EPG
+### Why the EPG guide is flat, not glass
 
-`backdrop-filter` on an element _inside_ a scroll container never blurs that scroller's own scrolled content — only what's behind the whole scroller. Verified empirically (Chromium 142; `will-change` and `translateZ(0)` don't help). That's why EPG program titles ghosted legibly through the sticky time header at every alpha value we tried.
-
-The fix is architectural, not cosmetic: the sticky panes keep their `.glass-chrome` tint, while blur-only `.glass-blur` underlay strips and the corner "Channels" cell live _outside_ the scroller in `Guide.tsx`, positioned at the panes' pinned coordinates. Don't move those back inside the scroller, and don't fight ghosting by raising alpha — that ceiling was already hit.
+The guide (`GuideTable.tsx`) is a dense, opaque, Apple Music Songs-view-style table on purpose. `backdrop-filter` on an element _inside_ a scroll container never blurs that scroller's own scrolled content — only what's behind the whole scroller (verified in Chromium 142; `will-change` and `translateZ(0)` don't help) — so an earlier grid guide's glass sticky panes let program titles ghost through at any alpha. That guide was removed; don't reintroduce a glass sticky pane over scrolled content without solving that first (a blur underlay outside the scroller, not raised alpha).
 
 ### Color and type
 
@@ -226,7 +231,7 @@ The exception is structural pixel math — the EPG grid's `ROW_HEIGHT` / `CHANNE
 
 The player uses fully custom controls; the native `controls` attribute is removed on purpose. Three things look like gaps but aren't:
 
-- **No seek bar.** Live streams proxied through ffmpeg genuinely cannot be scrubbed. A fake, non-functional bar was prototyped and rejected — an affordance that lies is worse than an absent one.
+- **No seek bar on live.** Live streams proxied through ffmpeg genuinely cannot be scrubbed (VOD has a real seek bar). A fake, non-functional bar was prototyped and rejected — an affordance that lies is worse than an absent one.
 - **The quality/audio picker is not portaled.** Portals to `document.body` don't paint when the player container is fullscreened, so the picker renders inline. Fullscreen targets the player container rather than the `<video>` element so glass overlays survive.
 - **Dolby detection uses `BUFFER_CODECS`, not the error event.** Chromium drops AC-3 silently; only E-AC-3 raises an error. Listening for errors alone would miss half the affected channels.
 
@@ -264,7 +269,6 @@ Vite fully bundles the renderer, while `externalizeDepsPlugin` makes main/preloa
 
 ## Known limitations
 
-- **Production builds show "Not Found" on launch.** TanStack Router's browser history doesn't match routes under `file://` URLs. Dev mode is unaffected; this is an open packaging issue.
 - **Installers are unsigned** — see [Signing](#signing) above.
 - Synthetic clicks (`dispatchEvent(new MouseEvent('click'))`) create history entries without user activation, which Chromium's history-manipulation intervention marks skippable, so `history.back()` silently no-ops. This affects automated testing only; use real input events when driving navigation. Real users are unaffected.
 

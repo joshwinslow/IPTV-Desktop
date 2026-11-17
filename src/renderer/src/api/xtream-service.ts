@@ -1,32 +1,16 @@
-import { queryClient } from '@renderer/lib/queryClient'
 import {
-  ensureSourcesLoaded,
-  getActiveSourceOrThrow,
-  registerSourceMutationHandler,
-  type XtreamSource
-} from '@renderer/lib/sources'
+  buildStreamUrl,
+  cachedFetch,
+  getCredentials,
+  SHORT_TTL_MS,
+  xtreamList
+} from '@renderer/api/xtream-client'
+import { queryClient } from '@renderer/lib/queryClient'
+import { registerSourceMutationHandler } from '@renderer/lib/sources'
 
-async function getCredentials(): Promise<XtreamSource> {
-  await ensureSourcesLoaded()
-  const source = getActiveSourceOrThrow()
-
-  // Strip trailing slashes so `${baseUrl}/player_api.php` never produces `//`,
-  // which the server 404s without CORS headers
-  return { ...source, baseUrl: source.baseUrl.replace(/\/+$/, '') }
-}
-
-function buildApiUrl(source: XtreamSource, action: string, extra?: Record<string, string>): string {
-  const url = new URL(`${source.baseUrl}/player_api.php`)
-  url.searchParams.set('username', source.username)
-  url.searchParams.set('password', source.password)
-  url.searchParams.set('action', action)
-  if (extra) {
-    for (const [k, v] of Object.entries(extra)) {
-      url.searchParams.set(k, v)
-    }
-  }
-  return url.toString()
-}
+// Live TV half of the Xtream API. VOD (movies + series) lives in
+// vod-service.ts; both share the credentials/URL/cache plumbing in
+// xtream-client.ts.
 
 export type ConnectionTestErrorReason = 'unreachable' | 'auth' | 'invalid'
 
@@ -56,6 +40,9 @@ export async function testSourceConnection(input: {
   try {
     url = new URL(`${baseUrl}/player_api.php`)
   } catch {
+    throw new ConnectionTestError('invalid', "That URL doesn't look like an Xtream server")
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new ConnectionTestError('invalid', "That URL doesn't look like an Xtream server")
   }
   url.searchParams.set('username', input.username.trim())
@@ -90,33 +77,17 @@ export async function testSourceConnection(input: {
   }
 }
 
+// Shared by live, VOD, and series category lists — the panel returns the same
+// shape for all three actions.
 export type Category = {
   category_id: string
   category_name: string
 }
 
-// Category and stream lists barely change, but loaders ask for them on every
-// navigation (the detail route needs categories just to resolve one name; the
-// favorites/list loaders re-run each visit to pick up newly added channels)
-// and this panel is slow and caps concurrent requests. So both go through the
-// shared QueryClient: a 5-minute cache, and concurrent callers (a hover
-// preload racing the click, two loaders wanting the same category) share one
-// in-flight request. Keyed under ['source', id] so a source edit or delete
-// drops everything it owns in one call (see the mutation handler below).
-const LIST_STALE_TIME_MS = 5 * 60 * 1000
-
-export const getAllCategories = async (): Promise<Array<Category>> => {
-  const source = await getCredentials()
-  return queryClient.fetchQuery({
-    queryKey: ['source', source.id, 'categories'],
-    staleTime: LIST_STALE_TIME_MS,
-    queryFn: async () => {
-      const response = await fetch(buildApiUrl(source, 'get_live_categories'))
-      if (!response.ok) throw new Error('Unable to fetch all categories')
-      return (await response.json()) as Array<Category>
-    }
-  })
-}
+export const getAllCategories = async (): Promise<Array<Category>> =>
+  cachedFetch('live-categories', SHORT_TTL_MS, (source) =>
+    xtreamList<Category>(source, 'get_live_categories')
+  )
 
 export type Stream = {
   num: number
@@ -134,20 +105,10 @@ export type Stream = {
   tv_archive_duration: number
 }
 
-export const getStreamsByCategory = async (categoryId: string): Promise<Array<Stream>> => {
-  const source = await getCredentials()
-  return queryClient.fetchQuery({
-    queryKey: ['source', source.id, 'streams', categoryId],
-    staleTime: LIST_STALE_TIME_MS,
-    queryFn: async () => {
-      const response = await fetch(
-        buildApiUrl(source, 'get_live_streams', { category_id: categoryId })
-      )
-      if (!response.ok) throw new Error(`Unable to fetch streams for category ${categoryId}`)
-      return (await response.json()) as Array<Stream>
-    }
-  })
-}
+export const getStreamsByCategory = async (categoryId: string): Promise<Array<Stream>> =>
+  cachedFetch(`live-streams:${categoryId}`, SHORT_TTL_MS, (source) =>
+    xtreamList<Stream>(source, 'get_live_streams', { category_id: categoryId })
+  )
 
 // Resolves saved channel references (favorites, a channel list) back to live
 // Stream objects, in the saved order. The panel has no fetch-by-id, so this
@@ -181,14 +142,14 @@ export async function resolveSavedStreams(
     .sort((a, b) => order.get(a.stream_id)! - order.get(b.stream_id)!)
 }
 
-// A source's credentials changed or it was deleted - its cached lists and
-// guide are dead weight (and, for a credentials change, stale).
+// A source's credentials changed or it was deleted - its guide is dead weight
+// (and, for a credentials change, stale). Its cached lists live under
+// ['source', id] and are dropped by xtream-client's own handler.
 registerSourceMutationHandler((sourceId) => {
-  queryClient.removeQueries({ queryKey: ['source', sourceId] })
   queryClient.removeQueries({ queryKey: ['epg', sourceId] })
 })
 
-export type ElectonicProgramGuide = {
+export type ElectronicProgramGuide = {
   id: string
   title: string
   description: string
@@ -207,7 +168,7 @@ export const EPG_WINDOW_HOURS = 24
 // requests on this panel. Keyed by epg_channel_id, not stream_id.
 export const getBulkElectronicProgramGuide = async (
   channelIds: string[]
-): Promise<Record<string, Array<ElectonicProgramGuide>>> => {
+): Promise<Record<string, Array<ElectronicProgramGuide>>> => {
   const { baseUrl, username, password } = await getCredentials()
 
   // Window starts at the top of the current hour to match the guide timeline's
@@ -234,10 +195,10 @@ export const getBulkElectronicProgramGuide = async (
     windowEnd
   })
 
-  // "Now playing" is deliberately not computed here: the query is cached with
-  // staleTime: Infinity, so anything time-derived would freeze at fetch time.
+  // "Now playing" is deliberately not computed here: the query is refetched
+  // only hourly, so anything time-derived would freeze between fetches.
   // The guide derives it from the timestamps against a ticking clock.
-  const result: Record<string, Array<ElectonicProgramGuide>> = {}
+  const result: Record<string, Array<ElectronicProgramGuide>> = {}
   for (const [channelId, programs] of Object.entries(byChannel)) {
     result[channelId] = programs.map((p) => ({
       id: `${channelId}-${p.start_timestamp}`,
@@ -251,6 +212,5 @@ export const getBulkElectronicProgramGuide = async (
 }
 
 export async function getStreamUrl(streamId: number): Promise<string> {
-  const { baseUrl, username, password } = await getCredentials()
-  return `${baseUrl}/live/${username}/${password}/${streamId}.m3u8`
+  return buildStreamUrl(await getCredentials(), 'live', streamId, 'm3u8')
 }

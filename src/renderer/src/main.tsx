@@ -31,6 +31,20 @@ const router = createRouter({
   history: createHashHistory()
 })
 
+// Errors outside React's tree (event handlers, timers, rejected promises)
+// never reach ErrorBoundary; send them to the main-process log file so a
+// packaged build leaves a trace. Capped so a loop can't flood the log.
+const MAX_REPORTED_ERRORS = 20
+let reportedErrors = 0
+function reportError(reason: unknown): void {
+  if (reportedErrors >= MAX_REPORTED_ERRORS) return
+  reportedErrors++
+  const err = reason instanceof Error ? reason : new Error(String(reason))
+  window.api.reportRendererError(err.message, err.stack).catch(() => {})
+}
+window.addEventListener('error', (event) => reportError(event.error ?? event.message))
+window.addEventListener('unhandledrejection', (event) => reportError(event.reason))
+
 // Trackpad swipe / mouse-button back-forward navigation.
 initGestureNavigation(router.history)
 

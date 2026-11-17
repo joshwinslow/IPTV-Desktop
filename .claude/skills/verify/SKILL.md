@@ -29,8 +29,8 @@ const browser = await chromium.connectOverCDP('http://localhost:9222')
 - **Seed credentials at the start of every drive script** (they are lost if Electron is killed before flushing localStorage): keys `iptv-desktop-server-url` / `iptv-desktop-username` / `iptv-desktop-password`, then `page.reload()`. Read the test creds from the untracked `.claude/verify-creds.local.json` (`{ "url": …, "username": …, "password": … }`) — never hardcode them in a script or commit them. If that file is missing, ask the user for the values rather than guessing.
 - **End the script with `process.exit(0)`** (or `browser.close()`), otherwise the CDP connection keeps node alive forever.
 - Navigate by dispatching `new MouseEvent('click', { bubbles: true })` via `page.evaluate` — viewport clicks fail on auto-scrolled content.
-- Live TV → first category card → guide. Wait for `.epg-scrollbar`, then for `.animate-pulse` skeletons to disappear (provider API can take 10–60s).
-- EPG grid: single scroll container `.epg-scrollbar`; channel column is `.sticky.left-0.z-20` inside it. Test scroll with `page.mouse.move(...)` + `page.mouse.wheel(dx, dy)`, read `scrollTop/scrollLeft` of `.epg-scrollbar`.
+- Live TV → first category card → guide (`GuideTable.tsx`). Wait for `[aria-label="Resize Name column"]` (the guide header has rendered), then for `.animate-pulse` skeletons to disappear (provider API can take 10–60s).
+- Guide table: one scroll container, found as `document.querySelector('[aria-label="Resize Name column"]').closest('.overflow-auto')`; the sticky name column is `.sticky.left-0.z-20` inside it. Test scroll with `page.mouse.move(...)` + `page.mouse.wheel(dx, dy)` and read that container's `scrollTop/scrollLeft`.
 
 ## Cleanup
 

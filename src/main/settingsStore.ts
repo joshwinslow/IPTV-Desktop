@@ -1,8 +1,10 @@
-import { app, ipcMain } from 'electron'
+import { app } from 'electron'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { AppSettings } from '../shared/types'
 import { writeFileAtomic } from './atomicWrite'
+import { handle, handleSync } from './ipcGuard'
+import { logError } from './logger'
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
@@ -25,7 +27,7 @@ const VALIDATORS: { [K in keyof AppSettings]: (v: unknown) => boolean } = {
   liveBufferSeconds: (v) => isFiniteNumber(v) && v > 0
 }
 
-function sanitize(input: unknown): Partial<AppSettings> {
+export function sanitize(input: unknown): Partial<AppSettings> {
   if (!input || typeof input !== 'object') return {}
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(input)) {
@@ -82,18 +84,16 @@ export function updateSettings(partial: Partial<AppSettings>): void {
   writeQueue = writeQueue
     .then(() => writeFileAtomic(settingsFilePath(), json))
     .catch((err) => {
-      console.error('Failed to persist settings', err)
+      logError('Failed to persist settings', err)
     })
 }
 
 export function registerSettingsService(): void {
   settings = loadSettings()
 
-  ipcMain.on('settings:get-sync', (event) => {
-    event.returnValue = settings
-  })
+  handleSync('settings:get-sync', () => settings)
 
-  ipcMain.handle('settings:set', (_event, partial: unknown) => {
+  handle('settings:set', (_event, partial: unknown) => {
     const valid = sanitize(partial)
     if (Object.keys(valid).length) updateSettings(valid)
   })

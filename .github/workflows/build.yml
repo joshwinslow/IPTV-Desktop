@@ -2,6 +2,9 @@ name: Build installers
 
 on:
   workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
 
 jobs:
   typecheck:
@@ -15,8 +18,11 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm test
 
   build:
+    # Installers only on manual dispatch; pushes and PRs just run the checks.
+    if: github.event_name == 'workflow_dispatch'
     needs: typecheck
     strategy:
       fail-fast: false

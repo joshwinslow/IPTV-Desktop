@@ -2,6 +2,8 @@ import { useState } from 'react'
 import {
   ChevronDown,
   ChevronsUpDown,
+  Clapperboard,
+  Film,
   Home,
   ListVideo,
   PanelLeftClose,
@@ -59,9 +61,14 @@ interface NavItem {
 
 const iconClass = 'size-5 md:size-5 lg:size-[22px] xl:size-6 2xl:size-6'
 
+// Home, then the three browse roots. "Live TV" rather than "Categories": all
+// three are category grids, so the old label stopped distinguishing anything
+// once Movies and Series joined it (the breadcrumbs already said Live TV).
 const navItems: NavItem[] = [
   { label: 'Home', path: '/', icon: <Home className={iconClass} /> },
-  { label: 'Categories', path: '/categories', icon: <Tv className={iconClass} /> }
+  { label: 'Live TV', path: '/categories', icon: <Tv className={iconClass} /> },
+  { label: 'Movies', path: '/movies', icon: <Film className={iconClass} /> },
+  { label: 'Series', path: '/series', icon: <Clapperboard className={iconClass} /> }
 ]
 
 const favoritesSubItems: { label: string; path: NavPath }[] = [
@@ -107,11 +114,11 @@ export default function AppSidebar({
   const [favoritesMenuOpen, setFavoritesMenuOpen] = useState(false)
   const [favoritesTooltipOpen, setFavoritesTooltipOpen] = useState(false)
 
+  // Each browse root stays highlighted while the user is anywhere beneath it
+  // (a category grid, a poster grid, a detail page).
   const isActive = (path: NavPath): boolean => {
-    if (path === '/categories') {
-      return location.pathname.startsWith('/categories')
-    }
-    return location.pathname === path
+    if (path === '/') return location.pathname === '/'
+    return location.pathname === path || location.pathname.startsWith(`${path}/`)
   }
 
   const handleDelete = (list: ChannelList): void => {
