@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   getBulkElectronicProgramGuide,
   EPG_WINDOW_HOURS,
-  type ElectonicProgramGuide,
+  type ElectronicProgramGuide,
   type Stream
 } from '@renderer/api/xtream-service'
 import { useActiveSource } from '@renderer/lib/sources'
@@ -18,14 +18,14 @@ const EPG_REFRESH_MS = 60 * 60 * 1000
 
 // Stable empty array so channels without EPG data don't get a fresh `[]`
 // each render, which would defeat a memoized row's shallow-equal check.
-export const NO_PROGRAMS: ElectonicProgramGuide[] = []
+export const NO_PROGRAMS: ElectronicProgramGuide[] = []
 
 export interface EpgTimeline {
   startTimestamp: number
   endTimestamp: number
   halfHourSlots: Date[]
   totalWidth: number
-  programsByChannel: Record<string, ElectonicProgramGuide[]>
+  programsByChannel: Record<string, ElectronicProgramGuide[]>
   isLoading: boolean
   /** Ticks once a minute so "now playing" highlights and the now-line stay live. */
   nowTs: number
@@ -111,7 +111,7 @@ export function useEpgTimeline(streams: Stream[], pxPerHalfHour: number): EpgTim
       // still hold programmes that have since ended — those would render as
       // off-canvas DOM at negative offsets. Built here (not per render) so
       // the arrays stay reference-stable for memoized rows.
-      const byChannel: Record<string, ElectonicProgramGuide[]> = {}
+      const byChannel: Record<string, ElectronicProgramGuide[]> = {}
       for (const [channelId, programs] of Object.entries(epgByChannel ?? {})) {
         const visible = programs.filter(
           (p) => p.stop_timestamp > startTs && p.start_timestamp < endTs

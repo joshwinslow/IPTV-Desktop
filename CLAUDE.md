@@ -86,6 +86,20 @@ Live is `/live/…/{id}.m3u8` → hls.js. VOD is a progressive file at `/movie/{
 - No subtitle support — the proxy drops subtitle streams (`-map` covers video + audio only).
 - `PlayerControls` pulls hls.js into its chunk (it uses `Hls.Events` for the quality picker), so VOD routes load it too despite never using it. Extracting the picker into a lazily-imported child would fix it; not worth destabilizing the fullscreen-portal constraint for.
 
+## Security and process model (Nov 2026 audit)
+
+- **The window is locked to the app's own page** (`will-navigate` in `index.ts`), and every IPC channel goes through `src/main/ipcGuard.ts` (`handle` / `handleSync`), which rejects any sender frame that isn't the app page. Register new channels through those wrappers, never `ipcMain.handle` directly. `setWindowOpenHandler` only hands `http(s)` URLs to the OS browser.
+- Only the `fullscreen` permission is granted. ffmpeg runs with `-protocol_whitelist http,https,tcp,tls,crypto` before every `-i`.
+- `sources:save` is validated in main (`validateSources`). A blob that won't decrypt is copied to `credentials.enc.bak` before the app treats it as empty; secure storage being unavailable is an error, not "no sources".
+- The log file is redacted (`logger.ts` `redact`): stream-path credentials and `username=`/`password=` values are masked. Route main-process errors through `logError`, not `console.error` (invisible in packaged builds).
+- **Single-instance lock applies to packaged builds only** — dev is exempt because the verify workflow runs a second instance next to the user's.
+- Stream URLs are built with `buildStreamUrl` (`xtream-client.ts`), which percent-encodes credentials. Every panel-derived query key lives under `['source', sourceId, …]` so the source mutation handler clears it.
+- The guide's EPG query refetches hourly (`useEpgTimeline.ts`); each refetch is one IPC call served from main's 12h cache.
+
+## Tests
+
+`npm test` runs Vitest over pure logic only (no Electron, no DOM); CI runs typecheck, lint and tests on pushes to `main` and on PRs, and builds installers only on manual dispatch. Keep testable logic in Electron-/`window`-free modules: `src/main/ffmpegArgs.ts` (ffmpeg args + probe parsing — snapshot-tested, so a live-argument change shows up as a snapshot diff), `src/main/xmltv.ts` (XMLTV parsing), `src/renderer/src/api/vodNormalize.ts` (series/grouping normalization). Modules that read `localStorage` at import are tested with `vi.stubGlobal` + dynamic import; ones importing `electron` with `vi.mock('electron')`.
+
 ## Responsive design
 
 Use Tailwind's standard viewport breakpoints (`sm`, `md`, `lg`, `xl`, `2xl`) as the app-wide responsive design system — not CSS container queries (`@container`/`cqh`) and not JS-driven sizing (`ResizeObserver` + `transform: scale()`). Those were tried first for the video player controls and either didn't react correctly in practice or added unneeded complexity; plain Tailwind breakpoints are the documented, reusable pattern (https://tailwindcss.com/docs/responsive-design) and are confirmed working across the player controls and a full app-wide sweep (sidebar, header, breadcrumbs, route pages, error screens).
@@ -116,7 +130,7 @@ The full launch + CDP-drive recipe (selectors, credential seeding, test creds) l
 - **`ELECTRON_RUN_AS_NODE=1` is set in Claude Code/VSCode environments** and makes Electron run as plain Node, crashing with `Cannot read properties of undefined (reading 'isPackaged')`. Always launch with `env -u ELECTRON_RUN_AS_NODE`.
 - **Synthetic clicks break history testing**: navigating via `el.dispatchEvent(new MouseEvent('click'))` creates history entries without user activation, which Chromium's history-manipulation intervention marks skippable — `history.back()` silently no-ops even though `history.length` looks right. Real users are unaffected. When testing back/forward navigation, use real input (`page.mouse.click(x, y)`); synthetic clicks are fine otherwise. Diagnose with CDP `Page.getNavigationHistory`.
 - The production build works locally: `npx electron-vite build`, then launch the Electron binary (`node_modules/electron/dist/Electron.app/Contents/MacOS/Electron .`) with `--remote-debugging-port=9222` and/or `--inspect=9229` (main process). Launch the binary directly rather than via `node_modules/.bin/electron` when scripting — killing that wrapper leaves the real app running. The router uses hash history, so `file://` loads resolve routes (a browser-history "Not Found" issue here was fixed). The prod renderer has its own `file://` localStorage origin, so favorites/lists/active source from dev don't carry over; credentials (main-process safeStorage) do.
-- **macOS installs of CI builds** need two fixes before they'll launch: `xattr -dr com.apple.quarantine "/Applications/IPTV Desktop.app"` (quarantine flag) and `codesign --force --deep --sign - "/Applications/IPTV Desktop.app"` (the plain-zip artifact mangles symlinks/signatures → dyld "different Team IDs" crash). Permanent fix would be a DMG target or `ditto -c -k --keepParent` in the workflow.
+- **macOS installs of CI builds** are unsigned, so clear the quarantine flag before first launch: `xattr -dr com.apple.quarantine "/Applications/IPTV Desktop.app"`. The workflow now ships a DMG; the old plain-zip artifact also needed `codesign --force --deep --sign - "/Applications/IPTV Desktop.app"` (zip mangled symlinks/signatures → dyld "different Team IDs" crash). Not yet re-checked whether a DMG install still needs that step — try without it first.
 
 ## App size
 

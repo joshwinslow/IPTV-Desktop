@@ -149,7 +149,7 @@ registerSourceMutationHandler((sourceId) => {
   queryClient.removeQueries({ queryKey: ['epg', sourceId] })
 })
 
-export type ElectonicProgramGuide = {
+export type ElectronicProgramGuide = {
   id: string
   title: string
   description: string
@@ -168,7 +168,7 @@ export const EPG_WINDOW_HOURS = 24
 // requests on this panel. Keyed by epg_channel_id, not stream_id.
 export const getBulkElectronicProgramGuide = async (
   channelIds: string[]
-): Promise<Record<string, Array<ElectonicProgramGuide>>> => {
+): Promise<Record<string, Array<ElectronicProgramGuide>>> => {
   const { baseUrl, username, password } = await getCredentials()
 
   // Window starts at the top of the current hour to match the guide timeline's
@@ -198,7 +198,7 @@ export const getBulkElectronicProgramGuide = async (
   // "Now playing" is deliberately not computed here: the query is refetched
   // only hourly, so anything time-derived would freeze between fetches.
   // The guide derives it from the timestamps against a ticking clock.
-  const result: Record<string, Array<ElectonicProgramGuide>> = {}
+  const result: Record<string, Array<ElectronicProgramGuide>> = {}
   for (const [channelId, programs] of Object.entries(byChannel)) {
     result[channelId] = programs.map((p) => ({
       id: `${channelId}-${p.start_timestamp}`,

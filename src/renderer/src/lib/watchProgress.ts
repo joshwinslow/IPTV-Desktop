@@ -1,12 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import {
-  getActiveSourceId,
-  onActiveSourceChange,
-  registerSourceDeleteHandler
-} from '@renderer/lib/sources'
+import { createSourceScopedStore } from '@renderer/lib/sourceScopedStore'
 
-// Resume positions for VOD. Same per-source-scoped localStorage +
-// useSyncExternalStore shape as favorites.ts / categoryFavorites.ts.
+// Resume positions for VOD, on the same per-source-scoped store as
+// favorites.ts / categoryFavorites.ts.
 //
 // Live TV has no equivalent — there is nothing to resume — so this is the one
 // store with no live counterpart.
@@ -22,10 +18,6 @@ const COMPLETE_FRACTION = 0.95
 const MIN_RESUME_SECS = 30
 // Bounds the stored list; localStorage is small and only recent titles matter.
 const MAX_ENTRIES = 200
-
-function storageKey(sourceId: string): string {
-  return `${BASE_KEY}:${sourceId}`
-}
 
 export type WatchKind = 'movie' | 'episode'
 
@@ -50,48 +42,29 @@ export function progressKey(kind: WatchKind, id: string | number): string {
   return `${kind}:${id}`
 }
 
-function load(): WatchProgress[] {
-  const sourceId = getActiveSourceId()
-  if (!sourceId) return []
-  try {
-    const raw = localStorage.getItem(storageKey(sourceId))
-    const parsed: unknown = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? (parsed as WatchProgress[]) : []
-  } catch {
-    return []
+const store = createSourceScopedStore<WatchProgress>(BASE_KEY)
+
+// Derived from the list, rebuilt only when it changes, so per-card lookups
+// (one per poster in a grid) are O(1) and the Map stays reference-stable for
+// useSyncExternalStore between changes.
+let mapSource: WatchProgress[] | null = null
+let byKey: ReadonlyMap<string, WatchProgress> = new Map()
+function getMapSnapshot(): ReadonlyMap<string, WatchProgress> {
+  const current = store.get()
+  if (current !== mapSource) {
+    mapSource = current
+    byKey = new Map(current.map((entry) => [progressKey(entry.kind, entry.id), entry]))
   }
-}
-
-let cache: WatchProgress[] = load()
-// Derived alongside the array so per-card lookups (one per poster in a grid)
-// are O(1) instead of scanning the list.
-let byKey: ReadonlyMap<string, WatchProgress> = new Map(
-  cache.map((entry) => [progressKey(entry.kind, entry.id), entry])
-)
-const listeners = new Set<() => void>()
-
-function notify(): void {
-  listeners.forEach((listener) => listener())
+  return byKey
 }
 
 function persist(next: WatchProgress[]): void {
-  const sourceId = getActiveSourceId()
   // Most recent first, capped — the list is a recency feed, not an archive.
-  cache = [...next].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_ENTRIES)
-  byKey = new Map(cache.map((entry) => [progressKey(entry.kind, entry.id), entry]))
-  if (sourceId) {
-    try {
-      localStorage.setItem(storageKey(sourceId), JSON.stringify(cache))
-    } catch {
-      // A full or unavailable localStorage must not break playback — the
-      // in-memory list still works for this session.
-    }
-  }
-  notify()
+  store.set([...next].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_ENTRIES))
 }
 
 export function getProgress(kind: WatchKind, id: string | number): WatchProgress | undefined {
-  return byKey.get(progressKey(kind, id))
+  return getMapSnapshot().get(progressKey(kind, id))
 }
 
 /**
@@ -102,6 +75,7 @@ export function getProgress(kind: WatchKind, id: string | number): WatchProgress
 export function recordProgress(
   entry: Omit<WatchProgress, 'updatedAt'> & { updatedAt?: number }
 ): void {
+  const cache = store.get()
   const key = progressKey(entry.kind, entry.id)
   const others = cache.filter((e) => progressKey(e.kind, e.id) !== key)
 
@@ -116,6 +90,7 @@ export function recordProgress(
 }
 
 export function clearProgress(kind: WatchKind, id: string | number): void {
+  const cache = store.get()
   const key = progressKey(kind, id)
   const next = cache.filter((e) => progressKey(e.kind, e.id) !== key)
   if (next.length !== cache.length) persist(next)
@@ -128,42 +103,11 @@ export function progressPercent(kind: WatchKind, id: string | number): number | 
   return Math.min(100, (entry.positionSecs / entry.durationSecs) * 100)
 }
 
-function subscribe(onStoreChange: () => void): () => void {
-  listeners.add(onStoreChange)
-  return () => listeners.delete(onStoreChange)
-}
-
-function getSnapshot(): WatchProgress[] {
-  return cache
-}
-
-function getMapSnapshot(): ReadonlyMap<string, WatchProgress> {
-  return byKey
-}
-
 /** Most-recent-first. Drives the Home page's Continue Watching section. */
 export function useWatchProgress(): WatchProgress[] {
-  return useSyncExternalStore(subscribe, getSnapshot)
+  return useSyncExternalStore(store.subscribe, store.get)
 }
 
 export function useWatchProgressMap(): ReadonlyMap<string, WatchProgress> {
-  return useSyncExternalStore(subscribe, getMapSnapshot)
+  return useSyncExternalStore(store.subscribe, getMapSnapshot)
 }
-
-// Reload from the newly-active source's scoped key when the active source
-// switches (or is fixed up at boot), and notify this store's own listeners
-// so useSyncExternalStore consumers re-render.
-onActiveSourceChange(() => {
-  cache = load()
-  byKey = new Map(cache.map((entry) => [progressKey(entry.kind, entry.id), entry]))
-  notify()
-})
-
-registerSourceDeleteHandler((sourceId) => {
-  localStorage.removeItem(storageKey(sourceId))
-  if (sourceId === getActiveSourceId()) {
-    cache = load()
-    byKey = new Map(cache.map((entry) => [progressKey(entry.kind, entry.id), entry]))
-    notify()
-  }
-})

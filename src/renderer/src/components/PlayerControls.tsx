@@ -17,7 +17,7 @@ import {
   Volume2,
   VolumeX
 } from 'lucide-react'
-import type { ElectonicProgramGuide } from '@renderer/api/xtream-service'
+import type { ElectronicProgramGuide } from '@renderer/api/xtream-service'
 import { getSessionVolume } from '@renderer/lib/playerSettings'
 import { formatClock } from '@renderer/lib/duration'
 import type { Timeline } from '@renderer/lib/useVodTimeline'
@@ -217,7 +217,7 @@ export default function PlayerControls({
 
   const program = useMemo(() => {
     if (!epgChannelId) return null
-    const entries = queryClient.getQueriesData<Record<string, ElectonicProgramGuide[]>>({
+    const entries = queryClient.getQueriesData<Record<string, ElectronicProgramGuide[]>>({
       queryKey: ['epg']
     })
     for (const [, data] of entries) {

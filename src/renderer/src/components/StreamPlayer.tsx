@@ -1,6 +1,5 @@
 import Hls from 'hls.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { RotateCw, X } from 'lucide-react'
 import { getStreamUrl, type Stream } from '@renderer/api/xtream-service'
 import {
   getLiveBufferSeconds,
@@ -9,7 +8,14 @@ import {
 } from '@renderer/lib/playerSettings'
 import { proxyStreamUrl } from '@renderer/lib/mediaProxy'
 import { getActiveSourceId } from '@renderer/lib/sources'
+import { usePlayerChrome } from '@renderer/lib/usePlayerChrome'
 import PlayerControls from './PlayerControls'
+import {
+  PlayerCloseButton,
+  PlayerControlsDock,
+  PlayerErrorOverlay,
+  PlayerStatusOverlay
+} from './PlayerOverlay'
 
 type Props = {
   streamId: number
@@ -64,7 +70,6 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
   // along for the quality/audio-track picker (null on the proxy path).
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null)
   const [hlsInstance, setHlsInstance] = useState<Hls | null>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
 
   // Ref callback with cleanup (React 19): re-runs whenever streamId/useProxy
   // change, tearing down the previous hls instance before attaching the new one
@@ -258,100 +263,16 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
     return () => clearInterval(tick)
   }, [error, retryNow])
 
-  // ── Controls visibility ─────────────────────────────────────────────────
-  // The glass UI (bottom bar + close button) fades after 2s of pointer idle
-  // while playing, and stays up whenever paused or errored.
-  const [controlsVisible, setControlsVisible] = useState(true)
-  // The bar's quality/audio menu holds the controls visible while open —
-  // reading a menu involves no mouse movement, which would otherwise fade it.
-  const [menuOpen, setMenuOpen] = useState(false)
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const scheduleHide = useCallback(() => {
-    if (hideTimer.current) clearTimeout(hideTimer.current)
-    hideTimer.current = setTimeout(() => setControlsVisible(false), 2000)
-  }, [])
-
-  const wake = useCallback(() => {
-    setControlsVisible(true)
-    scheduleHide()
-  }, [scheduleHide])
-
-  // Only manages the fade-out timer here — forcing controls visible while
-  // paused/errored/menu-open is handled at render time below (see
-  // `effectivelyVisible`) instead of a synchronous setState in this effect,
-  // so a pause doesn't need an extra render just to flip controlsVisible.
-  useEffect(() => {
-    if (playing && !error && !menuOpen) {
-      scheduleHide()
-    } else if (hideTimer.current) {
-      clearTimeout(hideTimer.current)
-    }
-    return () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current)
-    }
-  }, [playing, error, menuOpen, scheduleHide])
-
-  // Single click toggles play/pause, debounced so it doesn't also fire on the
-  // first half of a double click; double click toggles fullscreen (on the
-  // container, so the glass overlays keep rendering in fullscreen).
-  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const onVideoClick = useCallback(() => {
-    if (clickTimer.current) {
-      clearTimeout(clickTimer.current)
-      clickTimer.current = null
-      return
-    }
-    clickTimer.current = setTimeout(() => {
-      clickTimer.current = null
-      if (!videoEl) return
-      if (videoEl.paused) videoEl.play().catch(() => {})
-      else videoEl.pause()
-    }, 250)
-  }, [videoEl])
-
-  const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
-    else containerRef.current?.requestFullscreen().catch(() => {})
-  }, [])
-
-  const onKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      // Don't double-handle keys meant for the bar's own controls
-      const tag = (e.target as HTMLElement).tagName
-      if (tag === 'BUTTON' || tag === 'INPUT') return
-      if (e.key === ' ' || e.key === 'k') {
-        e.preventDefault()
-        if (!videoEl) return
-        if (videoEl.paused) videoEl.play().catch(() => {})
-        else videoEl.pause()
-      } else if (e.key === 'm') {
-        // Imperative DOM API: sets the <video> element's own muted property,
-        // not a React-managed value.
-        // eslint-disable-next-line react-hooks/immutability
-        if (videoEl) videoEl.muted = !videoEl.muted
-      } else if (e.key === 'f') {
-        toggleFullscreen()
-      }
-    },
-    [videoEl, toggleFullscreen]
-  )
-
-  // Forced visible whenever paused/errored/menu-open, regardless of the raw
-  // fade-timer state — see the effect above.
-  const effectivelyVisible = controlsVisible || !playing || error !== null || menuOpen
-
-  const uiVisibility = effectivelyVisible
-    ? 'opacity-100 transition-opacity duration-300'
-    : 'opacity-0 pointer-events-none transition-opacity duration-300'
+  const chrome = usePlayerChrome({ video: videoEl, playing, error, hideDelayMs: 2000 })
+  const { containerRef, controlsVisible, uiVisibility } = chrome
 
   return (
     <div
       ref={containerRef}
       className="relative h-full w-full bg-black overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      style={{ cursor: effectivelyVisible ? undefined : 'none' }}
-      onPointerMove={wake}
-      onKeyDown={onKeyDown}
+      style={{ cursor: controlsVisible ? undefined : 'none' }}
+      onPointerMove={chrome.wake}
+      onKeyDown={chrome.onBaseKeyDown}
       tabIndex={0}
       role="region"
       aria-label="Video player"
@@ -360,8 +281,8 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
         ref={attachVideo}
         className="h-full w-full object-contain"
         autoPlay
-        onClick={onVideoClick}
-        onDoubleClick={toggleFullscreen}
+        onClick={chrome.onVideoClick}
+        onDoubleClick={chrome.toggleFullscreen}
         onPlaying={() => {
           setPlaying(true)
           setStarted(true)
@@ -378,76 +299,39 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
       />
 
       {!error && !reconnecting && useProxy && !started && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none"
-        >
-          <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80 animate-pulse">
-            {proxiedStreams.get(proxyKey(streamId))?.reason === 'dolby'
-              ? 'Converting Dolby audio…'
-              : 'Converting audio…'}
-          </p>
-        </div>
+        <PlayerStatusOverlay>
+          {proxiedStreams.get(proxyKey(streamId))?.reason === 'dolby'
+            ? 'Converting Dolby audio…'
+            : 'Converting audio…'}
+        </PlayerStatusOverlay>
       )}
       {!error && reconnecting && !playing && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none"
-        >
-          <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80 animate-pulse">
-            Reconnecting…
-          </p>
-        </div>
+        <PlayerStatusOverlay>Reconnecting…</PlayerStatusOverlay>
       )}
       {error && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="absolute inset-0 flex flex-col items-center justify-center gap-3 md:gap-3 lg:gap-3.5 xl:gap-4 2xl:gap-4 bg-black/80 px-8 text-center"
-        >
-          <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80">
-            {error}
-          </p>
-          {/* The countdown re-renders every second; inside the polite region
-              above it would re-announce the whole error on every tick, so it
-              opts out — the Retry button is the accessible path either way. */}
-          <p
-            aria-live="off"
-            className="text-[13px] md:text-[13px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-white/50"
-          >
-            {retryIn === null
-              ? 'Reconnecting…'
-              : `Retrying in ${retryIn}s${attempt > 0 ? ` · attempt ${attempt + 1}` : ''}`}
-          </p>
-          {/* Theme-invariant white-on-scrim styling, not .glass-panel: this
-              sits on the black video scrim, where panel glass would render a
-              mid-grey pill with dark ink in light mode (see DESIGN.md's video
-              scrim exception). */}
-          <button
-            onClick={retryNow}
-            className="mt-1 inline-flex items-center gap-1.5 md:gap-2 lg:gap-2 xl:gap-2.5 2xl:gap-2.5 rounded-full border border-white/20 bg-white/10 px-4 py-2 md:px-4 md:py-2.5 lg:px-5 lg:py-2.5 xl:px-5 xl:py-3 2xl:px-6 2xl:py-3 text-[13px] md:text-[14px] lg:text-[15px] xl:text-[15px] 2xl:text-[16px] text-white/90 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-          >
-            <RotateCw className="size-3.5 md:size-4 lg:size-[17px] xl:size-[18px] 2xl:size-5" />
-            Retry now
-          </button>
-        </div>
+        <PlayerErrorOverlay
+          message={error}
+          retryLabel="Retry now"
+          onRetry={retryNow}
+          detail={
+            // The countdown re-renders every second; inside the polite region
+            // it would re-announce the whole error on every tick, so it opts
+            // out — the Retry button is the accessible path either way.
+            <p
+              aria-live="off"
+              className="text-[13px] md:text-[13px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-white/50"
+            >
+              {retryIn === null
+                ? 'Reconnecting…'
+                : `Retrying in ${retryIn}s${attempt > 0 ? ` · attempt ${attempt + 1}` : ''}`}
+            </p>
+          }
+        />
       )}
 
-      {/* Floating glass close button */}
-      <button
-        onClick={onClose}
-        aria-label="Close player"
-        className={`absolute top-3 right-3 z-20 p-2.5 md:p-2.5 lg:p-3 xl:p-3 2xl:p-3.5 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
-      >
-        <X className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
-      </button>
+      <PlayerCloseButton onClose={onClose} uiVisibility={uiVisibility} />
 
-      {/* Apple Music-style glass control bar, confined to the player's box */}
-      <div
-        className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(680px,calc(100%-2rem))] md:w-[min(760px,calc(100%-2rem))] lg:w-[min(840px,calc(100%-2rem))] xl:w-[min(900px,calc(100%-2rem))] 2xl:w-[min(960px,calc(100%-2rem))] ${uiVisibility}`}
-      >
+      <PlayerControlsDock uiVisibility={uiVisibility}>
         <PlayerControls
           video={videoEl}
           hls={hlsInstance}
@@ -456,10 +340,10 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
           streamIcon={stream?.stream_icon}
           epgChannelId={stream?.epg_channel_id}
           dolby={useProxy && proxiedStreams.get(proxyKey(streamId))?.reason === 'dolby'}
-          onMenuOpenChange={setMenuOpen}
-          visible={effectivelyVisible}
+          onMenuOpenChange={chrome.setMenuOpen}
+          visible={controlsVisible}
         />
-      </div>
+      </PlayerControlsDock>
     </div>
   )
 }

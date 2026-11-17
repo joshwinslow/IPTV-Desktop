@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ElectonicProgramGuide, Stream } from '@renderer/api/xtream-service'
+import type { ElectronicProgramGuide, Stream } from '@renderer/api/xtream-service'
 import { buildShortDate } from '@renderer/lib/dateUtil'
 import { formatHalfHour, hasLiveProgram } from '@renderer/lib/epgFormat'
 import { NO_PROGRAMS, useEpgTimeline } from '@renderer/lib/useEpgTimeline'
@@ -198,7 +198,7 @@ function ColumnResizeHandle({
 
 interface TimelineRowProps {
   stream: Stream
-  programs: ElectonicProgramGuide[]
+  programs: ElectronicProgramGuide[]
   isLoading: boolean
   startTimestamp: number
   endTimestamp: number

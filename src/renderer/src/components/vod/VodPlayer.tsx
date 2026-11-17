@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RotateCw, X } from 'lucide-react'
 import PlayerControls from '@renderer/components/PlayerControls'
+import {
+  PlayerCloseButton,
+  PlayerControlsDock,
+  PlayerErrorOverlay,
+  PlayerStatusOverlay
+} from '@renderer/components/PlayerOverlay'
 import { getSessionVolume, setSessionVolume } from '@renderer/lib/playerSettings'
 import { probeMedia, proxyStreamUrl } from '@renderer/lib/mediaProxy'
+import { usePlayerChrome } from '@renderer/lib/usePlayerChrome'
 import { useVodTimeline } from '@renderer/lib/useVodTimeline'
 
 // Remembered per stream URL so reopening a title skips a direct attempt we
@@ -51,7 +57,6 @@ export default function VodPlayer({
   const [probedDuration, setProbedDuration] = useState<number | undefined>(undefined)
   // Bumped by "Try again" to force a reattach even when nothing else changed.
   const [reloadKey, setReloadKey] = useState(0)
-  const containerRef = useRef<HTMLDivElement>(null)
 
   // One id for this player's whole lifetime: every seek reuses it so the proxy
   // kills the previous ffmpeg child instead of stacking encoders.
@@ -191,69 +196,13 @@ export default function VodPlayer({
     }
   }, [playing])
 
-  // ── Controls visibility ───────────────────────────────────────────────────
-  const [controlsVisible, setControlsVisible] = useState(true)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const scheduleHide = useCallback(() => {
-    if (hideTimer.current) clearTimeout(hideTimer.current)
-    hideTimer.current = setTimeout(() => setControlsVisible(false), 2500)
-  }, [])
-
-  const wake = useCallback(() => {
-    setControlsVisible(true)
-    scheduleHide()
-  }, [scheduleHide])
-
-  useEffect(() => {
-    if (playing && !error && !menuOpen) {
-      scheduleHide()
-    } else if (hideTimer.current) {
-      clearTimeout(hideTimer.current)
-    }
-    return () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current)
-    }
-  }, [playing, error, menuOpen, scheduleHide])
-
-  const clickTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const onVideoClick = useCallback(() => {
-    if (clickTimer.current) {
-      clearTimeout(clickTimer.current)
-      clickTimer.current = null
-      return
-    }
-    clickTimer.current = setTimeout(() => {
-      clickTimer.current = null
-      if (!videoEl) return
-      if (videoEl.paused) videoEl.play().catch(() => {})
-      else videoEl.pause()
-    }, 250)
-  }, [videoEl])
-
-  const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
-    else containerRef.current?.requestFullscreen().catch(() => {})
-  }, [])
+  const chrome = usePlayerChrome({ video: videoEl, playing, error, hideDelayMs: 2500 })
+  const { containerRef, controlsVisible, uiVisibility, onBaseKeyDown } = chrome
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      const tag = (e.target as HTMLElement).tagName
-      if (tag === 'BUTTON' || tag === 'INPUT') return
-      if (e.key === ' ' || e.key === 'k') {
-        e.preventDefault()
-        if (!videoEl) return
-        if (videoEl.paused) videoEl.play().catch(() => {})
-        else videoEl.pause()
-      } else if (e.key === 'm') {
-        // Imperative DOM API: sets the <video> element's own muted property,
-        // not a React-managed value.
-        // eslint-disable-next-line react-hooks/immutability
-        if (videoEl) videoEl.muted = !videoEl.muted
-      } else if (e.key === 'f') {
-        toggleFullscreen()
-      } else if (e.key === 'ArrowLeft') {
+      if (onBaseKeyDown(e)) return
+      if (e.key === 'ArrowLeft') {
         e.preventDefault()
         timeline.seek(timeline.position - 10)
       } else if (e.key === 'ArrowRight') {
@@ -261,20 +210,15 @@ export default function VodPlayer({
         timeline.seek(timeline.position + 10)
       }
     },
-    [videoEl, toggleFullscreen, timeline]
+    [onBaseKeyDown, timeline]
   )
-
-  const effectivelyVisible = controlsVisible || !playing || error !== null || menuOpen
-  const uiVisibility = effectivelyVisible
-    ? 'opacity-100 transition-opacity duration-300'
-    : 'opacity-0 pointer-events-none transition-opacity duration-300'
 
   return (
     <div
       ref={containerRef}
       className="relative h-full w-full bg-black overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-      style={{ cursor: effectivelyVisible ? undefined : 'none' }}
-      onPointerMove={wake}
+      style={{ cursor: controlsVisible ? undefined : 'none' }}
+      onPointerMove={chrome.wake}
       onKeyDown={onKeyDown}
       tabIndex={0}
       role="region"
@@ -283,8 +227,8 @@ export default function VodPlayer({
       <video
         ref={attachVideo}
         className="h-full w-full object-contain"
-        onClick={onVideoClick}
-        onDoubleClick={toggleFullscreen}
+        onClick={chrome.onVideoClick}
+        onDoubleClick={chrome.toggleFullscreen}
         onPlaying={() => {
           setPlaying(true)
           setStarting(false)
@@ -295,50 +239,14 @@ export default function VodPlayer({
       />
 
       {!error && starting && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none"
-        >
-          <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80 animate-pulse">
-            {useProxy ? 'Preparing playback…' : 'Loading…'}
-          </p>
-        </div>
+        <PlayerStatusOverlay>{useProxy ? 'Preparing playback…' : 'Loading…'}</PlayerStatusOverlay>
       )}
 
-      {error && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="absolute inset-0 flex flex-col items-center justify-center gap-3 md:gap-3 lg:gap-3.5 xl:gap-4 2xl:gap-4 bg-black/80 px-8 text-center"
-        >
-          <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80">
-            {error}
-          </p>
-          {/* Theme-invariant white-on-scrim styling, not .glass-panel: this
-              sits on the black video scrim, where panel glass would render a
-              mid-grey pill with dark ink in light mode. */}
-          <button
-            onClick={retry}
-            className="mt-1 inline-flex items-center gap-1.5 md:gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 md:px-4 md:py-2.5 lg:px-5 lg:py-2.5 text-[13px] md:text-[14px] lg:text-[15px] text-white/90 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-          >
-            <RotateCw className="size-3.5 md:size-4 lg:size-[17px]" />
-            Try again
-          </button>
-        </div>
-      )}
+      {error && <PlayerErrorOverlay message={error} retryLabel="Try again" onRetry={retry} />}
 
-      <button
-        onClick={onClose}
-        aria-label="Close player"
-        className={`absolute top-3 right-3 z-20 p-2.5 md:p-2.5 lg:p-3 xl:p-3 2xl:p-3.5 rounded-full glass-panel text-on-surface-variant hover:text-foreground ${uiVisibility}`}
-      >
-        <X className="size-4 md:size-[17px] lg:size-[18px] xl:size-[19px] 2xl:size-5" />
-      </button>
+      <PlayerCloseButton onClose={onClose} uiVisibility={uiVisibility} />
 
-      <div
-        className={`absolute bottom-4 left-1/2 -translate-x-1/2 z-10 w-[min(680px,calc(100%-2rem))] md:w-[min(760px,calc(100%-2rem))] lg:w-[min(840px,calc(100%-2rem))] xl:w-[min(900px,calc(100%-2rem))] 2xl:w-[min(960px,calc(100%-2rem))] ${uiVisibility}`}
-      >
+      <PlayerControlsDock uiVisibility={uiVisibility}>
         <PlayerControls
           video={videoEl}
           hls={null}
@@ -346,10 +254,10 @@ export default function VodPlayer({
           streamName={title}
           dolby={false}
           timeline={timeline}
-          onMenuOpenChange={setMenuOpen}
-          visible={effectivelyVisible}
+          onMenuOpenChange={chrome.setMenuOpen}
+          visible={controlsVisible}
         />
-      </div>
+      </PlayerControlsDock>
     </div>
   )
 }
