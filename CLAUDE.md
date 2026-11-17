@@ -4,7 +4,7 @@ Project-specific instructions for Claude Code when working in this repo.
 
 ## Project overview
 
-Electron + React + TypeScript desktop IPTV client (Xtream-codes API). Stack: Electron 39, React 19, TanStack Router (file-based) + TanStack Query, Tailwind v4, shadcn/ui (new-york style), lucide-react icons, hls.js for playback.
+Electron + React + TypeScript desktop IPTV client (Xtream-codes API). Stack: Electron 45, React 19, TanStack Router (file-based) + TanStack Query, Tailwind v4, shadcn/ui (new-york style), lucide-react icons, hls.js for playback.
 
 - Tailwind v4 is CSS-variable based: all theme tokens live in `src/renderer/src/styles/globals.css` (`@theme inline` block). There is no tailwind.config.js.
 - File-based routing auto-generates `src/renderer/src/routeTree.gen.ts` — never edit that file.
@@ -95,6 +95,7 @@ Live is `/live/…/{id}.m3u8` → hls.js. VOD is a progressive file at `/movie/{
 - **Single-instance lock applies to packaged builds only** — dev is exempt because the verify workflow runs a second instance next to the user's.
 - Stream URLs are built with `buildStreamUrl` (`xtream-client.ts`), which percent-encodes credentials. Every panel-derived query key lives under `['source', sourceId, …]` so the source mutation handler clears it.
 - The guide's EPG query refetches hourly (`useEpgTimeline.ts`); each refetch is one IPC call served from main's 12h cache.
+- **`safeStorage` still uses the sync API**, deprecated in Electron 45 and removed in 46. Moving to `encryptStringAsync`/`decryptStringAsync` is required before 46. Async decrypt reads old blobs, but it's undocumented whether a pre-45 build can read blobs written by the async encrypt — and old builds treat an unreadable blob as "no sources" and overwrite it — so check that before switching.
 
 ## Tests
 
@@ -129,7 +130,7 @@ The full launch + CDP-drive recipe (selectors, credential seeding, test creds) l
 
 - **`ELECTRON_RUN_AS_NODE=1` is set in Claude Code/VSCode environments** and makes Electron run as plain Node, crashing with `Cannot read properties of undefined (reading 'isPackaged')`. Always launch with `env -u ELECTRON_RUN_AS_NODE`.
 - **Synthetic clicks break history testing**: navigating via `el.dispatchEvent(new MouseEvent('click'))` creates history entries without user activation, which Chromium's history-manipulation intervention marks skippable — `history.back()` silently no-ops even though `history.length` looks right. Real users are unaffected. When testing back/forward navigation, use real input (`page.mouse.click(x, y)`); synthetic clicks are fine otherwise. Diagnose with CDP `Page.getNavigationHistory`.
-- The production build works locally: `npx electron-vite build`, then launch the Electron binary (`node_modules/electron/dist/Electron.app/Contents/MacOS/Electron .`) with `--remote-debugging-port=9222` and/or `--inspect=9229` (main process). Launch the binary directly rather than via `node_modules/.bin/electron` when scripting — killing that wrapper leaves the real app running. The router uses hash history, so `file://` loads resolve routes (a browser-history "Not Found" issue here was fixed). The prod renderer has its own `file://` localStorage origin, so favorites/lists/active source from dev don't carry over; credentials (main-process safeStorage) do.
+- The production build works locally: `npx electron-vite build`, then launch the Electron binary (`node_modules/electron/dist/Electron.app/Contents/MacOS/Electron .`) with `--remote-debugging-port=9222` and/or `--inspect=9229` (main process). Launch the binary directly rather than via `node_modules/.bin/electron` when scripting — killing that wrapper leaves the real app running. Since Electron 42 the npm package no longer downloads its binary at install, so after a fresh `npm install`/`npm ci` the `dist/` folder doesn't exist until something runs the `electron` bin once — `env -u ELECTRON_RUN_AS_NODE npx electron --version` fetches it (`npm run dev` does too). The router uses hash history, so `file://` loads resolve routes (a browser-history "Not Found" issue here was fixed). The prod renderer has its own `file://` localStorage origin, so favorites/lists/active source from dev don't carry over; credentials (main-process safeStorage) do.
 - **macOS installs of CI builds** are unsigned, so clear the quarantine flag before first launch: `xattr -dr com.apple.quarantine "/Applications/IPTV Desktop.app"`. The workflow now ships a DMG; the old plain-zip artifact also needed `codesign --force --deep --sign - "/Applications/IPTV Desktop.app"` (zip mangled symlinks/signatures → dyld "different Team IDs" crash). Not yet re-checked whether a DMG install still needs that step — try without it first.
 
 ## App size
