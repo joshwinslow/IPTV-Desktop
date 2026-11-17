@@ -8,6 +8,7 @@ import {
   setSessionVolume
 } from '@renderer/lib/playerSettings'
 import { proxyStreamUrl } from '@renderer/lib/mediaProxy'
+import { getActiveSourceId } from '@renderer/lib/sources'
 import PlayerControls from './PlayerControls'
 
 type Props = {
@@ -29,7 +30,9 @@ type Props = {
 // demuxed by then, so the proxy doesn't have to spend a connection probing
 // for it (see mediaProxy.ts).
 type ProxiedStream = { reason: 'dolby' | 'codec'; hevc?: boolean }
-const proxiedStreams = new Map<number, ProxiedStream>()
+// Keyed by source too: stream ids are only unique within one panel.
+const proxiedStreams = new Map<string, ProxiedStream>()
+const proxyKey = (streamId: number): string => `${getActiveSourceId()}:${streamId}`
 
 // hls.js reports codecs as RFC 6381 strings: `hvc1.…` / `hev1.…` for HEVC.
 function isHevcCodec(codec: string | undefined): boolean | undefined {
@@ -38,7 +41,7 @@ function isHevcCodec(codec: string | undefined): boolean | undefined {
 
 export default function StreamPlayer({ streamId, stream, onClose }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
-  const [useProxy, setUseProxy] = useState(() => proxiedStreams.has(streamId))
+  const [useProxy, setUseProxy] = useState(() => proxiedStreams.has(proxyKey(streamId)))
   const [playing, setPlaying] = useState(false)
   // Bumping this re-runs the attach ref callback below, tearing the failed
   // hls instance down and building a fresh one — hls.js can't be revived
@@ -95,7 +98,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
         if (cancelled) return
 
         if (useProxy) {
-          video.src = proxyStreamUrl(url, { hevc: proxiedStreams.get(streamId)?.hevc })
+          video.src = proxyStreamUrl(url, { hevc: proxiedStreams.get(proxyKey(streamId))?.hevc })
           video.play().catch(() => {})
           return
         }
@@ -136,7 +139,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
             // detection lives here rather than on ERROR because AC-3 is dropped
             // without any error event
             if (!data.audio && hls!.audioTracks.length === 0) {
-              proxiedStreams.set(streamId, { reason: 'dolby', hevc })
+              proxiedStreams.set(proxyKey(streamId), { reason: 'dolby', hevc })
               setPlaying(false)
               setUseProxy(true)
             }
@@ -165,7 +168,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
               window.api
                 .reportRendererError(`Unsupported audio codec, using audio proxy: ${data.mimeType}`)
                 .catch(() => {})
-              proxiedStreams.set(streamId, { reason: 'codec', hevc })
+              proxiedStreams.set(proxyKey(streamId), { reason: 'codec', hevc })
               setPlaying(false)
               setUseProxy(true)
               return
@@ -381,7 +384,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
           className="absolute inset-0 flex items-center justify-center bg-black/80 px-8 text-center pointer-events-none"
         >
           <p className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] text-white/80 animate-pulse">
-            {proxiedStreams.get(streamId)?.reason === 'dolby'
+            {proxiedStreams.get(proxyKey(streamId))?.reason === 'dolby'
               ? 'Converting Dolby audio…'
               : 'Converting audio…'}
           </p>
@@ -452,7 +455,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
           streamName={stream?.name}
           streamIcon={stream?.stream_icon}
           epgChannelId={stream?.epg_channel_id}
-          dolby={useProxy && proxiedStreams.get(streamId)?.reason === 'dolby'}
+          dolby={useProxy && proxiedStreams.get(proxyKey(streamId))?.reason === 'dolby'}
           onMenuOpenChange={setMenuOpen}
           visible={effectivelyVisible}
         />

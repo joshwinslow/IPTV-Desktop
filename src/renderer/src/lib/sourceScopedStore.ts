@@ -28,7 +28,8 @@ export function createSourceScopedStore<T>(baseKey: string): SourceScopedStore<T
     if (!sourceId) return []
     try {
       const raw = localStorage.getItem(storageKey(sourceId))
-      return raw ? (JSON.parse(raw) as T[]) : []
+      const parsed: unknown = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? (parsed as T[]) : []
     } catch {
       return []
     }

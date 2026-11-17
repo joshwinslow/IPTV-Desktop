@@ -38,13 +38,60 @@ export function buildApiUrl(
   return url.toString()
 }
 
+/**
+ * Playable stream URL: `/live|movie|series/{user}/{pass}/{id}.{ext}`. Each
+ * segment is percent-encoded — a `/`, `#`, `?`, `%` or space in a password
+ * would otherwise change the path or cut it short.
+ */
+export function buildStreamUrl(
+  source: Pick<XtreamSource, 'baseUrl' | 'username' | 'password'>,
+  kind: 'live' | 'movie' | 'series',
+  id: string | number,
+  ext: string
+): string {
+  const segments = [source.username, source.password, `${id}.${ext}`].map(encodeURIComponent)
+  return `${source.baseUrl}/${kind}/${segments.join('/')}`
+}
+
+// A hung panel would otherwise leave a route on its pending screen forever.
+// Generous because the bulk library calls move ~10 MB.
+const REQUEST_TIMEOUT_MS = 30_000
+const RETRY_DELAY_MS = 1_500
+// The gateway-ish statuses the panel returns when it's briefly over its
+// concurrency cap — worth one more try. Anything else (401, 404) won't change.
+const RETRYABLE_STATUS = new Set([502, 503, 504])
+
+/**
+ * GET with a timeout and one retry after a short pause on a network error or
+ * a 502/503/504. A timeout is not retried: a panel that took 30 s to not
+ * answer won't do better on the second try.
+ */
+export async function fetchWithRetry(url: string): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const last = attempt >= 1
+    let response: Response
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      })
+    } catch (err) {
+      if (last || (err instanceof DOMException && err.name === 'TimeoutError')) throw err
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
+      continue
+    }
+    if (last || !RETRYABLE_STATUS.has(response.status)) return response
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS))
+  }
+}
+
 /** One player_api action, parsed as JSON. */
 export async function xtreamAction<T>(
   source: XtreamSource,
   action: string,
   params?: Record<string, string>
 ): Promise<T> {
-  const response = await fetch(buildApiUrl(source, action, params), { method: 'GET' })
+  const response = await fetchWithRetry(buildApiUrl(source, action, params))
   if (!response.ok) throw new Error(`Xtream ${action} failed (HTTP ${response.status})`)
   return (await response.json()) as T
 }

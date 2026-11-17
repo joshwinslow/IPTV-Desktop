@@ -10,6 +10,12 @@ import { useActiveSource } from '@renderer/lib/sources'
 
 const MIN_HOURS = 6
 
+// The renderer asks main for `now .. now + EPG_WINDOW_HOURS`, so a guide left
+// open would otherwise run out of programmes as that window slides past.
+// Hourly keeps it full; each refetch is one IPC call answered from main's
+// 12h cache, not a download.
+const EPG_REFRESH_MS = 60 * 60 * 1000
+
 // Stable empty array so channels without EPG data don't get a fresh `[]`
 // each render, which would defeat a memoized row's shallow-equal check.
 export const NO_PROGRAMS: ElectonicProgramGuide[] = []
@@ -43,7 +49,8 @@ export function useEpgTimeline(streams: Stream[], pxPerHalfHour: number): EpgTim
   } = useQuery({
     queryKey: ['epg', activeSourceId, channelIds],
     queryFn: () => getBulkElectronicProgramGuide(channelIds),
-    staleTime: Infinity,
+    staleTime: EPG_REFRESH_MS,
+    refetchInterval: EPG_REFRESH_MS,
     // Unfavoriting / removing a channel narrows channelIds, which is a new
     // query key. Keep showing the previous guide while the subset refetches
     // (fast — main caches 12h) instead of flashing every row's skeleton.
@@ -53,8 +60,8 @@ export function useEpgTimeline(streams: Stream[], pxPerHalfHour: number): EpgTim
     gcTime: 60 * 60 * 1000
   })
 
-  // The EPG query never refetches on its own (staleTime: Infinity), so any
-  // time-derived value would freeze at fetch time. A shared clock ticking
+  // The EPG query refetches only hourly, so any time-derived value computed
+  // from it would freeze between fetches. A shared clock ticking
   // once a minute keeps the now-line, "now playing" highlights, and the
   // timeline's hour boundary moving; a minute of drift is invisible at
   // ~6.7px per minute.

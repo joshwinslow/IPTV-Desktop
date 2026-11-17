@@ -1,4 +1,5 @@
 import {
+  buildStreamUrl,
   cachedFetch,
   getCredentials,
   LONG_TTL_MS,
@@ -214,16 +215,14 @@ export const getSeriesInfo = async (seriesId: number): Promise<SeriesInfo> =>
 // the wrong container 404s rather than transcoding.
 
 export async function getMovieUrl(streamId: number, containerExtension?: string): Promise<string> {
-  const { baseUrl, username, password } = await getCredentials()
   const ext = containerExtension || DEFAULT_CONTAINER
-  return `${baseUrl}/movie/${username}/${password}/${streamId}.${ext}`
+  return buildStreamUrl(await getCredentials(), 'movie', streamId, ext)
 }
 
 export async function getEpisodeUrl(
   episodeId: string,
   containerExtension?: string
 ): Promise<string> {
-  const { baseUrl, username, password } = await getCredentials()
   const ext = containerExtension || DEFAULT_CONTAINER
-  return `${baseUrl}/series/${username}/${password}/${episodeId}.${ext}`
+  return buildStreamUrl(await getCredentials(), 'series', episodeId, ext)
 }

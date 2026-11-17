@@ -55,7 +55,8 @@ function load(): WatchProgress[] {
   if (!sourceId) return []
   try {
     const raw = localStorage.getItem(storageKey(sourceId))
-    return raw ? (JSON.parse(raw) as WatchProgress[]) : []
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? (parsed as WatchProgress[]) : []
   } catch {
     return []
   }

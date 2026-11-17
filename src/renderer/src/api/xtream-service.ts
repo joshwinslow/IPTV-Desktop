@@ -1,4 +1,10 @@
-import { cachedFetch, getCredentials, SHORT_TTL_MS, xtreamList } from '@renderer/api/xtream-client'
+import {
+  buildStreamUrl,
+  cachedFetch,
+  getCredentials,
+  SHORT_TTL_MS,
+  xtreamList
+} from '@renderer/api/xtream-client'
 import { queryClient } from '@renderer/lib/queryClient'
 import { registerSourceMutationHandler } from '@renderer/lib/sources'
 
@@ -189,8 +195,8 @@ export const getBulkElectronicProgramGuide = async (
     windowEnd
   })
 
-  // "Now playing" is deliberately not computed here: the query is cached with
-  // staleTime: Infinity, so anything time-derived would freeze at fetch time.
+  // "Now playing" is deliberately not computed here: the query is refetched
+  // only hourly, so anything time-derived would freeze between fetches.
   // The guide derives it from the timestamps against a ticking clock.
   const result: Record<string, Array<ElectonicProgramGuide>> = {}
   for (const [channelId, programs] of Object.entries(byChannel)) {
@@ -206,6 +212,5 @@ export const getBulkElectronicProgramGuide = async (
 }
 
 export async function getStreamUrl(streamId: number): Promise<string> {
-  const { baseUrl, username, password } = await getCredentials()
-  return `${baseUrl}/live/${username}/${password}/${streamId}.m3u8`
+  return buildStreamUrl(await getCredentials(), 'live', streamId, 'm3u8')
 }

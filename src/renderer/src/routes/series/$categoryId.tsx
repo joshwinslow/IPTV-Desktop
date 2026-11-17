@@ -13,6 +13,7 @@ import SeasonEpisodeList from '@renderer/components/vod/SeasonEpisodeList'
 import VodDetail from '@renderer/components/vod/VodDetail'
 import VodPlayer from '@renderer/components/vod/VodPlayer'
 import { needsProxy } from '@renderer/lib/mediaProxy'
+import { useActiveSource } from '@renderer/lib/sources'
 import { progressKey, recordProgress, useWatchProgressMap } from '@renderer/lib/watchProgress'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -39,8 +40,12 @@ function SeriesDetail({
     ? progressMap.get(progressKey('episode', playingEpisode.id))
     : undefined
 
+  // Under ['source', id] like every other panel response, so a source switch
+  // or credential edit never serves another source's show for the same id.
+  const sourceId = useActiveSource()?.id
+
   const { data: info, isLoading } = useQuery({
-    queryKey: ['series-info', summary.series_id],
+    queryKey: ['source', sourceId, 'series-info', summary.series_id],
     queryFn: () => getSeriesInfo(summary.series_id),
     staleTime: SERIES_INFO_STALE_MS
   })
@@ -51,7 +56,13 @@ function SeriesDetail({
   )
 
   const { data: streamUrl } = useQuery({
-    queryKey: ['episode-url', playingEpisode?.id, playingEpisode?.container_extension],
+    queryKey: [
+      'source',
+      sourceId,
+      'episode-url',
+      playingEpisode?.id,
+      playingEpisode?.container_extension
+    ],
     queryFn: () => getEpisodeUrl(playingEpisode!.id, playingEpisode!.container_extension),
     enabled: !!playingEpisode,
     staleTime: SERIES_INFO_STALE_MS

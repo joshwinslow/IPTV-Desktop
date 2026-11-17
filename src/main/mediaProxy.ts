@@ -44,6 +44,11 @@ const sessions = new Map<string, ChildProcess>()
 // it grow for the life of the process (insertion order ≈ oldest first).
 const PROBE_CACHE_MAX = 100
 const probeCache = new Map<string, MediaProbe>()
+// Starting a proxied VOD title asks for the same URL's probe twice at once
+// (the renderer's /probe for duration, and /stream itself). Share one ffmpeg
+// run: Xtream accounts are connection-capped, so every extra upstream
+// connection can push the real stream over the limit.
+const inFlightProbes = new Map<string, Promise<MediaProbe>>()
 
 // The server binds to 127.0.0.1 only, but that still means any other local
 // process (or a web page's <video src>, since cross-origin media GETs aren't
@@ -81,6 +86,15 @@ async function probeMedia(url: string): Promise<MediaProbe> {
   const cached = probeCache.get(url)
   if (cached) return cached
 
+  let pending = inFlightProbes.get(url)
+  if (!pending) {
+    pending = runProbe(url).finally(() => inFlightProbes.delete(url))
+    inFlightProbes.set(url, pending)
+  }
+  return pending
+}
+
+async function runProbe(url: string): Promise<MediaProbe> {
   const probe = await new Promise<MediaProbe>((resolve) => {
     // Cap ffmpeg's stream analysis (bytes / microseconds) — the defaults can
     // chew through many seconds of a live stream before printing stream info,
@@ -225,7 +239,10 @@ export async function startMediaProxy(): Promise<number> {
     res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' })
     child.stdout.pipe(res)
 
-    req.on('close', () => {
+    // The response closing (client went away, or the pipe finished) is what
+    // ends this child. `res` 'close' is the reliable signal for that; the
+    // request's own 'close' has changed meaning across Node versions.
+    res.on('close', () => {
       forget()
       child.kill('SIGKILL')
     })

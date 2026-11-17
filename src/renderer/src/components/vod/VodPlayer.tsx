@@ -49,6 +49,8 @@ export default function VodPlayer({
   const [seekBase, setSeekBase] = useState(() => Math.max(0, startAtSecs ?? 0))
   // Probed duration, used only when the panel didn't give us one.
   const [probedDuration, setProbedDuration] = useState<number | undefined>(undefined)
+  // Bumped by "Try again" to force a reattach even when nothing else changed.
+  const [reloadKey, setReloadKey] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
 
   // One id for this player's whole lifetime: every seek reuses it so the proxy
@@ -127,7 +129,10 @@ export default function VodPlayer({
         video.load()
       }
     },
-    [src, useProxy, offsetSeek, sessionId]
+    // reloadKey isn't read inside — it's the retry trigger: bumping it gives
+    // this ref callback a new identity, so React tears down and reattaches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [src, useProxy, offsetSeek, sessionId, reloadKey]
   )
 
   const handleError = useCallback(() => {
@@ -151,6 +156,27 @@ export default function VodPlayer({
     progressRef.current = onProgress
     timelineRef.current = timeline
   }, [onProgress, timeline])
+
+  // A proxied title is an ffmpeg pipe: if ffmpeg dies or the upstream drops
+  // for good, the pipe just closes and the <video> sees a clean end of
+  // stream, not an error. Ending well short of the known runtime means the
+  // stream broke, so say so instead of silently stopping.
+  const handleEnded = useCallback(() => {
+    if (!useProxy) return
+    const { position, duration } = timelineRef.current
+    if (duration > 0 && position < duration - 30) {
+      setError('Playback was interrupted.')
+    }
+  }, [useProxy])
+
+  // Resume from where playback stopped rather than from the last seek point.
+  const retry = useCallback(() => {
+    const { position } = timelineRef.current
+    if (useProxy) setSeekBase(Math.floor(position))
+    else pendingResumeRef.current = position
+    setError(null)
+    setReloadKey((key) => key + 1)
+  }, [useProxy])
 
   useEffect(() => {
     if (!playing) return undefined
@@ -264,6 +290,7 @@ export default function VodPlayer({
           setStarting(false)
         }}
         onPause={() => setPlaying(false)}
+        onEnded={handleEnded}
         onError={handleError}
       />
 
@@ -292,12 +319,7 @@ export default function VodPlayer({
               sits on the black video scrim, where panel glass would render a
               mid-grey pill with dark ink in light mode. */}
           <button
-            onClick={() => {
-              setError(null)
-              setSeekBase((base) => base)
-              videoEl?.load()
-              videoEl?.play().catch(() => {})
-            }}
+            onClick={retry}
             className="mt-1 inline-flex items-center gap-1.5 md:gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 md:px-4 md:py-2.5 lg:px-5 lg:py-2.5 text-[13px] md:text-[14px] lg:text-[15px] text-white/90 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
             <RotateCw className="size-3.5 md:size-4 lg:size-[17px]" />

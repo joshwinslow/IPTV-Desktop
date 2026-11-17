@@ -12,6 +12,7 @@ import VodDetail from '@renderer/components/vod/VodDetail'
 import VodPlayer from '@renderer/components/vod/VodPlayer'
 import { formatClock } from '@renderer/lib/duration'
 import { needsProxy } from '@renderer/lib/mediaProxy'
+import { useActiveSource } from '@renderer/lib/sources'
 import { progressKey, recordProgress, useWatchProgressMap } from '@renderer/lib/watchProgress'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -37,9 +38,12 @@ function MovieDetail({
   const [playback, setPlayback] = useState<{ startAt: number } | null>(null)
   const progressMap = useWatchProgressMap()
   const resume = progressMap.get(progressKey('movie', movie.stream_id))
+  // Under ['source', id] like every other panel response, so a source switch
+  // or credential edit never serves another source's title for the same id.
+  const sourceId = useActiveSource()?.id
 
   const { data: info, isLoading } = useQuery({
-    queryKey: ['vod-info', movie.stream_id],
+    queryKey: ['source', sourceId, 'vod-info', movie.stream_id],
     queryFn: () => getVodInfo(movie.stream_id),
     staleTime: VOD_INFO_STALE_MS
   })
@@ -54,7 +58,7 @@ function MovieDetail({
 
   const container = info?.movie_data?.container_extension ?? movie.container_extension
   const { data: streamUrl } = useQuery({
-    queryKey: ['vod-url', movie.stream_id, container],
+    queryKey: ['source', sourceId, 'vod-url', movie.stream_id, container],
     queryFn: () => getMovieUrl(movie.stream_id, container),
     staleTime: VOD_INFO_STALE_MS
   })
