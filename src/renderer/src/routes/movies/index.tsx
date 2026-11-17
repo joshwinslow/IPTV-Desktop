@@ -4,10 +4,11 @@ import {
   getVodStreamsByCategory,
   type VodStream
 } from '@renderer/api/vod-service'
+import { LONG_TTL_MS } from '@renderer/api/xtream-client'
 import { type Category } from '@renderer/api/xtream-service'
 import { type RowItem } from '@renderer/components/vod/PosterRow'
 import VodBrowsePage, { VodBrowseSkeleton } from '@renderer/components/vod/VodBrowsePage'
-import { sampleRow } from '@renderer/lib/vodRows'
+import { sampleRowsCached } from '@renderer/lib/vodRows'
 import { progressKey, useWatchProgress, useWatchProgressMap } from '@renderer/lib/watchProgress'
 import { createFileRoute } from '@tanstack/react-router'
 import { useMemo } from 'react'
@@ -36,20 +37,7 @@ const RouteComponent = (): React.JSX.Element => {
 
   // Sampled once per library fetch — the expensive part (normalizing and
   // sorting every title) doesn't depend on watch progress.
-  const { samples, totals, byId } = useMemo(() => {
-    const samples = new Map<string, RowItem[]>()
-    const totals = new Map<string, number>()
-    const byId = new Map<number, VodStream>()
-    for (const [id, movies] of byCategory) {
-      samples.set(
-        id,
-        sampleRow(movies, (m) => toItem(m, id))
-      )
-      totals.set(id, movies.length)
-      for (const movie of movies) byId.set(movie.stream_id, movie)
-    }
-    return { samples, totals, byId }
-  }, [byCategory])
+  const { samples, totals, byId } = sampleRowsCached(byCategory, toItem, (m) => m.stream_id)
 
   // Cheap second pass: resume bars on the ~20 posters per row only.
   const rows = useMemo(() => {
@@ -105,7 +93,7 @@ const RouteComponent = (): React.JSX.Element => {
 
 export const Route = createFileRoute('/movies/')({
   component: RouteComponent,
-  staleTime: 5 * 60 * 1000,
+  staleTime: LONG_TTL_MS,
   loader: async (): Promise<LoaderResult> => {
     const [categories, byCategory] = await Promise.all([
       getVodCategories(),

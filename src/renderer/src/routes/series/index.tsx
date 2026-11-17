@@ -4,10 +4,11 @@ import {
   getSeriesCategories,
   type SeriesSummary
 } from '@renderer/api/vod-service'
+import { LONG_TTL_MS } from '@renderer/api/xtream-client'
 import { type Category } from '@renderer/api/xtream-service'
 import { type RowItem } from '@renderer/components/vod/PosterRow'
 import VodBrowsePage, { VodBrowseSkeleton } from '@renderer/components/vod/VodBrowsePage'
-import { sampleRow } from '@renderer/lib/vodRows'
+import { sampleRowsCached } from '@renderer/lib/vodRows'
 import { useWatchProgress } from '@renderer/lib/watchProgress'
 import { createFileRoute } from '@tanstack/react-router'
 import { useMemo } from 'react'
@@ -33,20 +34,7 @@ const RouteComponent = (): React.JSX.Element => {
   const { categories, byCategory } = Route.useLoaderData()
   const watchProgress = useWatchProgress()
 
-  const { rows, totals, byId } = useMemo(() => {
-    const rows = new Map<string, RowItem[]>()
-    const totals = new Map<string, number>()
-    const byId = new Map<number, SeriesSummary>()
-    for (const [id, list] of byCategory) {
-      rows.set(
-        id,
-        sampleRow(list, (s) => toItem(s, id))
-      )
-      totals.set(id, list.length)
-      for (const series of list) byId.set(series.series_id, series)
-    }
-    return { rows, totals, byId }
-  }, [byCategory])
+  const { samples: rows, totals, byId } = sampleRowsCached(byCategory, toItem, (s) => s.series_id)
 
   // One poster per show, not per episode: progress is recorded per episode,
   // so a binge would otherwise fill the row with the same series. The list is
@@ -90,7 +78,7 @@ const RouteComponent = (): React.JSX.Element => {
 
 export const Route = createFileRoute('/series/')({
   component: RouteComponent,
-  staleTime: 5 * 60 * 1000,
+  staleTime: LONG_TTL_MS,
   loader: async (): Promise<LoaderResult> => {
     const [categories, byCategory] = await Promise.all([
       getSeriesCategories(),

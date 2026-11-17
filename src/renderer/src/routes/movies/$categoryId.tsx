@@ -217,7 +217,8 @@ const RouteComponent = (): React.JSX.Element => {
 
 export const Route = createFileRoute('/movies/$categoryId')({
   component: RouteComponent,
-  staleTime: 5 * 60 * 1000,
+  // Matches the library's LONG_TTL_MS cache, which this route reads from.
+  staleTime: 30 * 60 * 1000,
   validateSearch: (search: Record<string, unknown>): SearchParams => ({
     open: search.open === undefined ? undefined : Number(search.open as string | number)
   }),

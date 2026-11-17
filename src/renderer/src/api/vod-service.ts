@@ -95,9 +95,11 @@ export const getVodCategories = async (): Promise<Category[]> =>
 // ~300 ms — while the browse page's rows would otherwise need one call per
 // category against a panel that 503s past ~12 concurrent. The per-category
 // grids read from the same response, so opening one costs no request at all.
+// Cached for LONG_TTL_MS: at ~10 MB a pull, re-downloading every five minutes
+// of browsing costs far more than a library being half an hour behind.
 
 export const getAllVodStreams = async (): Promise<VodStream[]> =>
-  cachedFetch('vod-streams:all', SHORT_TTL_MS, (source) =>
+  cachedFetch('vod-streams:all', LONG_TTL_MS, (source) =>
     xtreamList<VodStream>(source, 'get_vod_streams')
   )
 
@@ -191,7 +193,7 @@ export const getSeriesCategories = async (): Promise<Category[]> =>
 // Bulk for the same reason as getAllVodStreams (8k series measured at 6.7 MB
 // in ~120 ms).
 export const getAllSeries = async (): Promise<SeriesSummary[]> =>
-  cachedFetch('series-list:all', SHORT_TTL_MS, (source) =>
+  cachedFetch('series-list:all', LONG_TTL_MS, (source) =>
     xtreamList<SeriesSummary>(source, 'get_series')
   )
 

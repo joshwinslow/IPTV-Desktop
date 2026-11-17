@@ -22,6 +22,42 @@ export function sampleRow<T>(titles: T[], toItem: (title: T) => RowItem): RowIte
     .slice(0, ROW_LIMIT)
 }
 
+export type SampledRows<T> = {
+  samples: Map<string, RowItem[]>
+  totals: Map<string, number>
+  byId: Map<number, T>
+}
+
+// Keyed on the grouped library, which the response cache hands back unchanged
+// until it refetches — so leaving and re-entering the Movies/Series page
+// doesn't re-normalize and re-sort a 28k-title library every time.
+const sampledCache = new WeakMap<object, SampledRows<unknown>>()
+
+/** Every category's row sample, plus per-category totals and an id index. */
+export function sampleRowsCached<T>(
+  byCategory: ReadonlyMap<string, T[]>,
+  toItem: (title: T, categoryId: string) => RowItem,
+  getId: (title: T) => number
+): SampledRows<T> {
+  const cached = sampledCache.get(byCategory)
+  if (cached) return cached as SampledRows<T>
+
+  const samples = new Map<string, RowItem[]>()
+  const totals = new Map<string, number>()
+  const byId = new Map<number, T>()
+  for (const [id, titles] of byCategory) {
+    samples.set(
+      id,
+      sampleRow(titles, (t) => toItem(t, id))
+    )
+    totals.set(id, titles.length)
+    for (const title of titles) byId.set(getId(title), title)
+  }
+  const result = { samples, totals, byId }
+  sampledCache.set(byCategory, result)
+  return result
+}
+
 // Fixed poster widths rather than a column count: a row is a strip that runs
 // off the right edge on purpose — the cut-off poster is what says "scroll me".
 // Shared with the loading skeleton so it reserves exactly the same boxes.
