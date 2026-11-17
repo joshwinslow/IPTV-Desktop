@@ -70,13 +70,22 @@ async function readSources(): Promise<XtreamSource[]> {
   // Returning [] here would show first-run setup, and the next save would
   // overwrite a blob that's probably fine (e.g. the keychain was briefly
   // locked). Throw instead: Layout shows a retryable error.
-  if (!safeStorage.isEncryptionAvailable()) {
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) {
     throw new Error('OS-level secure storage is unavailable, so saved sources cannot be read.')
   }
 
   let parsed: unknown
+  let shouldReEncrypt = false
   try {
-    parsed = JSON.parse(safeStorage.decryptString(encrypted))
+    // Async decrypt also reads blobs written by the old sync encryptString.
+    let decrypted = await safeStorage.decryptStringAsync(encrypted)
+    if (decrypted.shouldReEncrypt) {
+      // Key rotated or a stronger key exists: Electron says to decrypt again
+      // for the plaintext under the new key, then re-save below.
+      shouldReEncrypt = true
+      decrypted = await safeStorage.decryptStringAsync(encrypted)
+    }
+    parsed = JSON.parse(decrypted.result)
   } catch (err) {
     // Blob is corrupt or was encrypted under a different OS key (e.g. moved
     // from another machine). Treat as absent so the app stays usable, but keep
@@ -95,7 +104,11 @@ async function readSources(): Promise<XtreamSource[]> {
   }
 
   const sources = (parsed as { sources?: XtreamSource[] })?.sources
-  return Array.isArray(sources) ? sources : []
+  const result = Array.isArray(sources) ? sources : []
+  if (shouldReEncrypt) {
+    await writeSources(result).catch((err) => logError('Failed to re-encrypt saved sources', err))
+  }
+  return result
 }
 
 // Saves run one at a time, in call order, so two quick edits can't race
@@ -105,12 +118,12 @@ let writeQueue: Promise<void> = Promise.resolve()
 
 function writeSources(sources: XtreamSource[]): Promise<void> {
   const write = writeQueue.then(async () => {
-    if (!safeStorage.isEncryptionAvailable()) {
+    if (!(await safeStorage.isAsyncEncryptionAvailable())) {
       throw new Error(
         'OS-level secure storage is unavailable, so sources cannot be saved securely.'
       )
     }
-    const encrypted = safeStorage.encryptString(JSON.stringify({ sources }))
+    const encrypted = await safeStorage.encryptStringAsync(JSON.stringify({ sources }))
     await writeFileAtomic(credentialsFilePath(), encrypted)
   })
   writeQueue = write.catch(() => {})

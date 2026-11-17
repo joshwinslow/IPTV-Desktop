@@ -95,7 +95,7 @@ Live is `/live/…/{id}.m3u8` → hls.js. VOD is a progressive file at `/movie/{
 - **Single-instance lock applies to packaged builds only** — dev is exempt because the verify workflow runs a second instance next to the user's.
 - Stream URLs are built with `buildStreamUrl` (`xtream-client.ts`), which percent-encodes credentials. Every panel-derived query key lives under `['source', sourceId, …]` so the source mutation handler clears it.
 - The guide's EPG query refetches hourly (`useEpgTimeline.ts`); each refetch is one IPC call served from main's 12h cache.
-- **`safeStorage` still uses the sync API**, deprecated in Electron 45 and removed in 46. Moving to `encryptStringAsync`/`decryptStringAsync` is required before 46. Async decrypt reads old blobs, but it's undocumented whether a pre-45 build can read blobs written by the async encrypt — and old builds treat an unreadable blob as "no sources" and overwrite it — so check that before switching.
+- **`safeStorage` uses the async API** (`isAsyncEncryptionAvailable`/`encryptStringAsync`/`decryptStringAsync`; the sync one is removed in Electron 46). Async decrypt reads blobs written by the old sync encrypt, but Electron doesn't document the reverse: a build from before this switch may not read a file saved after it, and old builds treat an unreadable blob as "no sources" and overwrite it. A `shouldReEncrypt` result triggers a re-save.
 
 ## Tests
 
