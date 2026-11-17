@@ -14,6 +14,12 @@ export type MediaProbe = {
 export const COPYABLE_VIDEO = new Set(['h264', 'hevc', 'vp8', 'vp9', 'av1'])
 export const COPYABLE_AUDIO = new Set(['aac', 'mp3'])
 
+// The input URL comes from the panel (and an HLS playlist it serves can
+// point anywhere), so restrict what ffmpeg may open to network fetches —
+// never file:, concat:, subfile: and friends. `crypto` covers AES-128 HLS
+// segments. Goes immediately before `-i` in every spawn.
+export const PROTOCOL_WHITELIST = ['-protocol_whitelist', 'http,https,tcp,tls,crypto']
+
 export function parseProbe(stderr: string): MediaProbe {
   const duration = stderr.match(/Duration:\s*(\d+):(\d\d):(\d\d)\.(\d+)/)
   return {
@@ -67,6 +73,7 @@ export function buildArgs(
     // timestamps rebase to 0, which is what the renderer's seekBase math
     // assumes — don't add -copyts.
     ...(seeking ? ['-noaccurate_seek', '-ss', String(startSeconds)] : []),
+    ...PROTOCOL_WHITELIST,
     '-i',
     url,
     '-map',

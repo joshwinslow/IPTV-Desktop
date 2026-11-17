@@ -1,6 +1,6 @@
-import { ipcMain } from 'electron'
 import type { EpgProgram, EpgRequest } from '../shared/types'
 import { drainProgrammes, finalizeIndex, type EpgIndex } from './xmltv'
+import { handle } from './ipcGuard'
 
 // Bulk EPG via xtream's xmltv.php: one request returns the guide for every
 // channel (~16 MB gzipped for ~280k programmes), unlike player_api.php's
@@ -29,6 +29,10 @@ const STALL_TIMEOUT_MS = 30_000
 // `downloadTime .. downloadTime + 24h + 12h`. Keep in sync with those two
 // constants if either changes.
 const RETAIN_HOURS = 36
+
+// Each entry is tens of MB. Keys are per source, and a deleted or edited
+// source's entry would otherwise sit here until quit.
+const MAX_CACHE_ENTRIES = 3
 
 const cache = new Map<string, CacheEntry>()
 const inFlight = new Map<string, Promise<CacheEntry>>()
@@ -89,6 +93,14 @@ async function getEpgIndex(
       .then((byChannel) => {
         const entry: CacheEntry = { fetchedAt: Date.now(), byChannel }
         cache.set(key, entry)
+        while (cache.size > MAX_CACHE_ENTRIES) {
+          let oldestKey: string | undefined
+          let oldest = Infinity
+          for (const [k, v] of cache) {
+            if (v.fetchedAt < oldest) [oldestKey, oldest] = [k, v.fetchedAt]
+          }
+          cache.delete(oldestKey!)
+        }
         return entry
       })
       .finally(() => inFlight.delete(key))
@@ -105,7 +117,7 @@ async function getEpgIndex(
 }
 
 export function registerEpgService(): void {
-  ipcMain.handle('epg:get-programs', async (_event, request: EpgRequest) => {
+  handle('epg:get-programs', async (_event, request: EpgRequest) => {
     const { baseUrl, username, password, channelIds, windowStart, windowEnd } = request
     const entry = await getEpgIndex(baseUrl.replace(/\/+$/, ''), username, password)
 

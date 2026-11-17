@@ -71,6 +71,18 @@ describe('buildArgs', () => {
   })
 })
 
+describe('protocol whitelist', () => {
+  it('sits immediately before -i for live and VOD', () => {
+    for (const args of [
+      buildArgs(URL_IN, unknown, false, 0),
+      buildArgs(URL_IN, unknown, true, 30)
+    ]) {
+      const i = args.indexOf('-i')
+      expect(args.slice(i - 2, i)).toEqual(['-protocol_whitelist', 'http,https,tcp,tls,crypto'])
+    }
+  })
+})
+
 describe('parseProbe', () => {
   it('reads codecs and duration from ffmpeg stderr', () => {
     const stderr = [

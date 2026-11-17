@@ -3,7 +3,14 @@ import type { AddressInfo } from 'net'
 import { randomBytes } from 'crypto'
 import { spawn, execFileSync, type ChildProcess } from 'child_process'
 import ffmpegStatic from 'ffmpeg-static'
-import { buildArgs, parseProbe, parseUpstream, type MediaProbe } from './ffmpegArgs'
+import {
+  buildArgs,
+  parseProbe,
+  parseUpstream,
+  PROTOCOL_WHITELIST,
+  type MediaProbe
+} from './ffmpegArgs'
+import { logError } from './logger'
 
 // ffmpeg-static resolves inside app.asar when packaged, but binaries can only
 // run from the unpacked copy (see asarUnpack in electron-builder.yml)
@@ -80,7 +87,16 @@ async function probeMedia(url: string): Promise<MediaProbe> {
     // and this probe gates playback start.
     const child = spawn(
       ffmpegPath,
-      ['-hide_banner', '-probesize', '5000000', '-analyzeduration', '5000000', '-i', url],
+      [
+        '-hide_banner',
+        '-probesize',
+        '5000000',
+        '-analyzeduration',
+        '5000000',
+        ...PROTOCOL_WHITELIST,
+        '-i',
+        url
+      ],
       { stdio: ['ignore', 'ignore', 'pipe'] }
     )
     children.add(child)
@@ -197,10 +213,10 @@ export async function startMediaProxy(): Promise<number> {
     }
 
     child.stderr.on('data', (chunk: Buffer) => {
-      console.error(`[media-proxy] ffmpeg: ${chunk.toString().trim()}`)
+      logError(`[media-proxy] ffmpeg: ${chunk.toString().trim()}`)
     })
     child.on('error', (err) => {
-      console.error(`[media-proxy] ffmpeg spawn error: ${err.message}`)
+      logError(`[media-proxy] ffmpeg spawn error: ${err.message}`)
       forget()
       if (!res.headersSent) res.writeHead(502)
       if (!res.writableEnded) res.end()

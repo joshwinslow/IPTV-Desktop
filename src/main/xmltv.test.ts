@@ -35,6 +35,10 @@ describe('decodeXmlEntities', () => {
     expect(decodeXmlEntities('caf&#233; &#x1F600;')).toBe('café 😀')
     expect(decodeXmlEntities('&amp;lt;')).toBe('&lt;')
   })
+
+  it('drops out-of-range code points instead of throwing', () => {
+    expect(decodeXmlEntities('a&#99999999;b&#x110000;c')).toBe('abc')
+  })
 })
 
 describe('drainProgrammes', () => {
@@ -67,6 +71,14 @@ describe('drainProgrammes', () => {
     const tail = drainProgrammes('<tv>' + xml.slice(0, 5), index)
     drainProgrammes(tail + xml.slice(5), index)
     expect(index.get('a')).toHaveLength(1)
+  })
+})
+
+describe('drainProgrammes, malformed', () => {
+  it('discards an unterminated programme over 4 MB', () => {
+    const index: EpgIndex = new Map()
+    const huge = '<programme channel="a">' + 'x'.repeat(4 * 1024 * 1024 + 10)
+    expect(drainProgrammes(huge, index)).toBe('')
   })
 })
 

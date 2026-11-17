@@ -36,6 +36,9 @@ export async function testSourceConnection(input: {
   } catch {
     throw new ConnectionTestError('invalid', "That URL doesn't look like an Xtream server")
   }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new ConnectionTestError('invalid', "That URL doesn't look like an Xtream server")
+  }
   url.searchParams.set('username', input.username.trim())
   url.searchParams.set('password', input.password.trim())
 

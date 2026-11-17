@@ -1,5 +1,6 @@
-import { app, shell, BrowserWindow, ipcMain, nativeTheme, session } from 'electron'
+import { app, shell, BrowserWindow, nativeTheme, session } from 'electron'
 import { join } from 'path'
+import { pathToFileURL } from 'url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { startMediaProxy, stopMediaProxy, getMediaProxyToken } from './mediaProxy'
@@ -12,8 +13,16 @@ import {
   onSettingsChange
 } from './settingsStore'
 import { initLogger, registerLogsService, logError } from './logger'
+import { handleSync, isAppUrl, setAppUrl } from './ipcGuard'
 
 initLogger()
+
+// A second launch of the packaged app focuses the existing window instead of
+// starting another copy (two copies would race on settings.json and
+// credentials.enc). Dev is exempt: the verify workflow deliberately runs a
+// second instance alongside the user's.
+const isSecondInstance = app.isPackaged && !app.requestSingleInstanceLock()
+if (isSecondInstance) app.quit()
 
 // Mirrors the renderer theme tokens in globals.css. The renderer chrome is
 // translucent glass, but the Windows titleBarOverlay needs an opaque color —
@@ -104,9 +113,19 @@ function createWindow(): void {
     else if (command === 'browser-forward' && nav.canGoForward()) nav.goForward()
   })
 
+  // Links that open a new window go to the system browser — web links only,
+  // never file:, custom-protocol or other handler URLs.
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    const protocol = URL.canParse(details.url) ? new URL(details.url).protocol : ''
+    if (protocol === 'http:' || protocol === 'https:') shell.openExternal(details.url)
     return { action: 'deny' }
+  })
+
+  // The window only ever shows the app itself. A remote page loaded here
+  // would get window.api — including getSources(), i.e. the saved
+  // credentials. Hash-route changes don't fire this event.
+  mainWindow.webContents.on('will-navigate', (event) => {
+    if (!isAppUrl(event.url)) event.preventDefault()
   })
 
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
@@ -116,9 +135,12 @@ function createWindow(): void {
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    setAppUrl({ devOrigin: new URL(process.env['ELECTRON_RENDERER_URL']).origin })
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    const indexPath = join(__dirname, '../renderer/index.html')
+    setAppUrl({ fileUrl: pathToFileURL(indexPath).href })
+    mainWindow.loadFile(indexPath)
   }
 }
 
@@ -126,6 +148,8 @@ function createWindow(): void {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(async () => {
+  if (isSecondInstance) return
+
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.joshwinslow.iptvdesktop')
 
@@ -139,11 +163,13 @@ app.whenReady().then(async () => {
   // Local ffmpeg proxy: live channels whose Dolby audio Chromium can't decode,
   // and VOD titles in containers it can't demux at all (.mkv).
   const mediaProxyPort = await startMediaProxy()
-  ipcMain.on('media-proxy-port', (event) => {
-    event.returnValue = mediaProxyPort
-  })
-  ipcMain.on('media-proxy-token', (event) => {
-    event.returnValue = getMediaProxyToken()
+  handleSync('media-proxy-port', () => mediaProxyPort)
+  handleSync('media-proxy-token', () => getMediaProxyToken())
+
+  // Nothing in the app needs camera, mic, location, notifications etc.;
+  // only the player's fullscreen button asks for anything.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(permission === 'fullscreen')
   })
 
   // Xtream panels are called straight from the renderer (player_api fetches,
@@ -189,6 +215,13 @@ app.whenReady().then(async () => {
   })
 
   createWindow()
+
+  app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0]
+    if (!win) return
+    if (win.isMinimized()) win.restore()
+    win.focus()
+  })
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the

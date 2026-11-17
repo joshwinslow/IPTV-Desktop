@@ -17,11 +17,17 @@ export function parseXmltvTimestamp(raw: string): number {
   return ts
 }
 
+// An out-of-range numeric entity (&#99999999;) makes fromCodePoint throw a
+// RangeError, which would fail the whole guide download over one character.
+function codePoint(n: number): string {
+  return n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ''
+}
+
 export function decodeXmlEntities(text: string): string {
   if (!text.includes('&')) return text
   return text
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (_, n) => codePoint(+n))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, n) => codePoint(parseInt(n, 16)))
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
@@ -78,6 +84,8 @@ export function parseProgramme(block: string, byChannel: EpgIndex): void {
   list.push(program)
 }
 
+const MAX_UNDRAINED_CHARS = 4 * 1024 * 1024
+
 // Consume every complete <programme>…</programme> in the buffer and return
 // the unconsumed tail (a programme may be split across network chunks).
 export function drainProgrammes(buffer: string, byChannel: EpgIndex): string {
@@ -89,7 +97,12 @@ export function drainProgrammes(buffer: string, byChannel: EpgIndex): string {
       return buffer.slice(Math.max(pos, buffer.length - 16))
     }
     const close = buffer.indexOf('</programme>', open)
-    if (close === -1) return buffer.slice(open)
+    if (close === -1) {
+      // A real programme is a few hundred bytes. A tail this large means the
+      // closing tag is never coming (malformed feed) — drop it rather than
+      // let the buffer grow with the rest of the download.
+      return buffer.length - open > MAX_UNDRAINED_CHARS ? '' : buffer.slice(open)
+    }
     parseProgramme(buffer.slice(open, close), byChannel)
     pos = close + '</programme>'.length
   }

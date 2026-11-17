@@ -49,9 +49,10 @@ export default function SourceForm({
     const e: Record<string, string> = {}
     if (!baseUrl.trim()) e.baseUrl = 'Server URL is required'
     else {
-      try {
-        new URL(baseUrl.trim())
-      } catch {
+      // Only web URLs: main refuses to store anything else, and ffmpeg is
+      // later pointed at this host.
+      const protocol = URL.canParse(baseUrl.trim()) ? new URL(baseUrl.trim()).protocol : ''
+      if (protocol !== 'http:' && protocol !== 'https:') {
         e.baseUrl = 'Enter a valid URL (e.g. https://provider.example.com)'
       }
     }

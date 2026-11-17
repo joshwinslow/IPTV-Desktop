@@ -1,9 +1,11 @@
-import { app, ipcMain, safeStorage } from 'electron'
+import { app, safeStorage } from 'electron'
 import { randomUUID } from 'crypto'
 import { promises as fs } from 'fs'
 import { join } from 'path'
 import type { XtreamSource } from '../shared/types'
 import { writeFileAtomic } from './atomicWrite'
+import { handle } from './ipcGuard'
+import { logError } from './logger'
 
 // Xtream sources are encrypted with Electron's safeStorage (Windows
 // DPAPI / macOS Keychain / libsecret) before ever touching disk, so the
@@ -18,12 +20,42 @@ type LegacyXtreamCredentials = {
   password: string
 }
 
+const MAX_SOURCES = 50
+const MAX_FIELD_LENGTH = 2000
+const SOURCE_FIELDS = ['id', 'name', 'baseUrl', 'username', 'password'] as const
+
 function credentialsFilePath(): string {
   return join(app.getPath('userData'), 'credentials.enc')
 }
 
 function isLegacyShape(parsed: unknown): parsed is LegacyXtreamCredentials {
   return !!parsed && typeof parsed === 'object' && 'baseUrl' in parsed && !('sources' in parsed)
+}
+
+/**
+ * Validates a `sources:save` payload. Throws rather than dropping bad
+ * entries: a partial save would silently delete the sources it skipped.
+ */
+export function validateSources(input: unknown): XtreamSource[] {
+  if (!Array.isArray(input) || input.length > MAX_SOURCES) {
+    throw new Error('Invalid sources payload')
+  }
+  return input.map((entry) => {
+    if (!entry || typeof entry !== 'object') throw new Error('Invalid source')
+    const source = {} as XtreamSource
+    for (const field of SOURCE_FIELDS) {
+      const value = (entry as Record<string, unknown>)[field]
+      if (typeof value !== 'string' || value.length > MAX_FIELD_LENGTH) {
+        throw new Error(`Invalid source field: ${field}`)
+      }
+      source[field] = value
+    }
+    const protocol = URL.canParse(source.baseUrl) ? new URL(source.baseUrl).protocol : ''
+    if (protocol !== 'http:' && protocol !== 'https:') {
+      throw new Error('Source URL must be http or https')
+    }
+    return source
+  })
 }
 
 async function readSources(): Promise<XtreamSource[]> {
@@ -35,9 +67,11 @@ async function readSources(): Promise<XtreamSource[]> {
     throw err
   }
 
+  // Returning [] here would show first-run setup, and the next save would
+  // overwrite a blob that's probably fine (e.g. the keychain was briefly
+  // locked). Throw instead: Layout shows a retryable error.
   if (!safeStorage.isEncryptionAvailable()) {
-    console.error('safeStorage encryption unavailable; cannot decrypt saved sources')
-    return []
+    throw new Error('OS-level secure storage is unavailable, so saved sources cannot be read.')
   }
 
   let parsed: unknown
@@ -45,8 +79,12 @@ async function readSources(): Promise<XtreamSource[]> {
     parsed = JSON.parse(safeStorage.decryptString(encrypted))
   } catch (err) {
     // Blob is corrupt or was encrypted under a different OS key (e.g. moved
-    // from another machine) - treat as absent rather than crashing the app
-    console.error('Failed to decrypt saved sources', err)
+    // from another machine). Treat as absent so the app stays usable, but keep
+    // a copy first — the next save overwrites the original.
+    logError('Failed to decrypt saved sources; kept a copy as credentials.enc.bak', err)
+    await fs.copyFile(credentialsFilePath(), `${credentialsFilePath()}.bak`).catch((copyErr) => {
+      logError('Failed to back up unreadable credentials.enc', copyErr)
+    })
     return []
   }
 
@@ -60,15 +98,26 @@ async function readSources(): Promise<XtreamSource[]> {
   return Array.isArray(sources) ? sources : []
 }
 
-async function writeSources(sources: XtreamSource[]): Promise<void> {
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error('OS-level secure storage is unavailable, so sources cannot be saved securely.')
-  }
-  const encrypted = safeStorage.encryptString(JSON.stringify({ sources }))
-  await writeFileAtomic(credentialsFilePath(), encrypted)
+// Saves run one at a time, in call order, so two quick edits can't race
+// each other's rename. Unlike settings, a failure reaches the caller — the
+// source form has to know its save didn't land.
+let writeQueue: Promise<void> = Promise.resolve()
+
+function writeSources(sources: XtreamSource[]): Promise<void> {
+  const write = writeQueue.then(async () => {
+    if (!safeStorage.isEncryptionAvailable()) {
+      throw new Error(
+        'OS-level secure storage is unavailable, so sources cannot be saved securely.'
+      )
+    }
+    const encrypted = safeStorage.encryptString(JSON.stringify({ sources }))
+    await writeFileAtomic(credentialsFilePath(), encrypted)
+  })
+  writeQueue = write.catch(() => {})
+  return write
 }
 
 export function registerCredentialsService(): void {
-  ipcMain.handle('sources:get', () => readSources())
-  ipcMain.handle('sources:save', (_event, sources: XtreamSource[]) => writeSources(sources))
+  handle('sources:get', () => readSources())
+  handle('sources:save', (_event, sources: unknown) => writeSources(validateSources(sources)))
 }
