@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buildArgs, parseProbe, parseUpstream, type MediaProbe } from './ffmpegArgs'
+import {
+  buildArgs,
+  HDR_TO_SDR_FILTER,
+  parseProbe,
+  parseUpstream,
+  type MediaProbe
+} from './ffmpegArgs'
 
 const URL_IN = 'http://panel.example/live/u/p/1.ts'
 const unknown: MediaProbe = { videoCodec: null, audioCodec: null, durationSecs: null }
@@ -71,6 +77,44 @@ describe('buildArgs', () => {
   })
 })
 
+describe('HEVC the client cannot decode', () => {
+  const hevc: MediaProbe = { videoCodec: 'hevc', audioCodec: null, durationSecs: null }
+
+  it('copies HEVC when the client can decode it (or does not say)', () => {
+    for (const options of [{}, { clientPlaysHevc: true }]) {
+      const args = buildArgs(URL_IN, hevc, false, 0, options).join(' ')
+      expect(args).toContain('-c:v copy -tag:v hvc1')
+    }
+  })
+
+  it('re-encodes live HEVC to H.264 with short GOPs and no tone mapping for SDR', () => {
+    const args = buildArgs(URL_IN, hevc, false, 0, { clientPlaysHevc: false, tonemap: true })
+    expect(args).toMatchSnapshot()
+    expect(args).not.toContain('-vf')
+    expect(args).not.toContain('hvc1')
+    expect(args.join(' ')).toContain('-tune zerolatency')
+  })
+
+  it('tone-maps HDR only when the filters are available', () => {
+    const hdr = { ...hevc, hdr: true }
+    const withFilters = buildArgs(URL_IN, hdr, false, 0, { clientPlaysHevc: false, tonemap: true })
+    expect(withFilters[withFilters.indexOf('-vf') + 1]).toBe(HDR_TO_SDR_FILTER)
+    expect(withFilters.indexOf('-vf')).toBeLessThan(withFilters.indexOf('-c:v'))
+    expect(buildArgs(URL_IN, hdr, false, 0, { clientPlaysHevc: false })).not.toContain('-vf')
+  })
+
+  it('leaves non-HEVC video alone', () => {
+    const args = buildArgs(
+      URL_IN,
+      { videoCodec: 'h264', audioCodec: null, durationSecs: null },
+      false,
+      0,
+      { clientPlaysHevc: false }
+    )
+    expect(args.join(' ')).toContain('-c:v copy')
+  })
+})
+
 describe('protocol whitelist', () => {
   it('sits immediately before -i for live and VOD', () => {
     for (const args of [
@@ -95,12 +139,21 @@ describe('parseProbe', () => {
     expect(parseProbe(stderr)).toEqual({
       videoCodec: 'hevc',
       audioCodec: 'eac3',
-      durationSecs: 3600 + 47 * 60 + 12
+      durationSecs: 3600 + 47 * 60 + 12,
+      hdr: false
     })
   })
 
   it('returns nulls for unparseable output', () => {
-    expect(parseProbe('Connection refused')).toEqual(unknown)
+    expect(parseProbe('Connection refused')).toEqual({ ...unknown, hdr: false })
+  })
+
+  it('flags PQ and HLG video as HDR', () => {
+    const line = (color: string): string =>
+      `  Stream #0:0[0x100]: Video: hevc (Main 10) ([36][0][0][0] / 0x0024), yuv420p10le(tv, ${color}), 3840x2160, 59.94 fps\n`
+    expect(parseProbe(line('bt2020nc/bt2020/smpte2084')).hdr).toBe(true)
+    expect(parseProbe(line('bt2020nc/bt2020/arib-std-b67')).hdr).toBe(true)
+    expect(parseProbe(line('bt709')).hdr).toBe(false)
   })
 })
 

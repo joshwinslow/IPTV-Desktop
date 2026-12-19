@@ -5,7 +5,30 @@ export type MediaProbe = {
   videoCodec: string | null
   audioCodec: string | null
   durationSecs: number | null
+  // PQ or HLG transfer on the video stream. Only consulted when HEVC is being
+  // re-encoded, to decide on tone mapping; absent means "not known to be HDR".
+  hdr?: boolean
 }
+
+// Options the probe can't tell us: what the *client* can decode, and what
+// this ffmpeg build supports.
+export type BuildOptions = {
+  // Chromium plays HEVC only through an OS decoder (VideoToolbox on macOS,
+  // Media Foundation on Windows) and ships no software fallback, so on Linux
+  // a copied HEVC track buffers as audio over a black frame. `false` makes
+  // HEVC take the re-encode path; omitted keeps the copy.
+  clientPlaysHevc?: boolean
+  // Whether ffmpeg has zscale + tonemap (zscale needs libzimg, which not
+  // every build carries — a missing filter would fail the whole transcode).
+  tonemap?: boolean
+}
+
+// HEVC IPTV channels are usually Main 10 HDR (BT.2020 + PQ). Squeezing that
+// into 8-bit H.264 without a transfer conversion washes the picture out to
+// flat grey, so HDR sources get tone-mapped on the way through.
+export const HDR_TO_SDR_FILTER =
+  'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,' +
+  'tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p'
 
 // Codecs Chromium can decode inside fragmented MP4 — anything else has to be
 // re-encoded rather than copied. Deliberately conservative: an *unknown* codec
@@ -22,12 +45,18 @@ export const PROTOCOL_WHITELIST = ['-protocol_whitelist', 'http,https,tcp,tls,cr
 
 export function parseProbe(stderr: string): MediaProbe {
   const duration = stderr.match(/Duration:\s*(\d+):(\d\d):(\d\d)\.(\d+)/)
+  // The whole video stream line, e.g.
+  //   Stream #0:0: Video: hevc (Main 10), yuv420p10le(tv, bt2020nc/bt2020/smpte2084), …
+  // The codec comes first but the colour transfer trails it.
+  const videoLine = stderr.match(/Video:\s*(\w+)[^\n]*/)
   return {
-    videoCodec: stderr.match(/Video:\s*(\w+)/)?.[1] ?? null,
+    videoCodec: videoLine?.[1] ?? null,
     audioCodec: stderr.match(/Audio:\s*(\w+)/)?.[1] ?? null,
     durationSecs: duration
       ? Number(duration[1]) * 3600 + Number(duration[2]) * 60 + Number(duration[3])
-      : null
+      : null,
+    // smpte2084 = PQ, arib-std-b67 = HLG; either means HDR.
+    hdr: !!videoLine && /smpte2084|arib-std-b67/.test(videoLine[0])
   }
 }
 
@@ -35,9 +64,12 @@ export function buildArgs(
   url: string,
   probe: MediaProbe,
   isVod: boolean,
-  startSeconds: number
+  startSeconds: number,
+  options: BuildOptions = {}
 ): string[] {
-  const transcodeVideo = !!probe.videoCodec && !COPYABLE_VIDEO.has(probe.videoCodec)
+  const transcodeVideo =
+    (!!probe.videoCodec && !COPYABLE_VIDEO.has(probe.videoCodec)) ||
+    (probe.videoCodec === 'hevc' && options.clientPlaysHevc === false)
   // Live always transcodes audio: the renderer only proxies a live channel
   // when MSE rejected its audio, and that includes ADTS AAC Main (mp4a.40.1),
   // which the probe reports as plain `aac` — copying it would reproduce the
@@ -81,7 +113,21 @@ export function buildArgs(
     '-map',
     '0:a:0?',
     ...(transcodeVideo
-      ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p']
+      ? [
+          ...(probe.hdr && options.tonemap ? ['-vf', HDR_TO_SDR_FILTER] : []),
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          '-crf',
+          '23',
+          '-pix_fmt',
+          'yuv420p',
+          // Live fragments are cut at keyframes, so x264's 250-frame GOP
+          // would hold seconds of video back before the first one flushes;
+          // zerolatency drops the lookahead that adds the same kind of delay.
+          ...(isVod ? [] : ['-tune', 'zerolatency', '-force_key_frames', 'expr:gte(t,n_forced*2)'])
+        ]
       : [
           '-c:v',
           'copy',

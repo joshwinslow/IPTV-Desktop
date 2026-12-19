@@ -24,6 +24,7 @@ export type MediaProbe = {
   videoCodec: string | null
   audioCodec: string | null
   durationSecs: number | null
+  hdr?: boolean
 }
 
 type StreamOptions = {
@@ -38,10 +39,26 @@ type StreamOptions = {
    */
   session?: string
   /**
-   * Live only: the video codec as hls.js reported it, when known. Lets the
-   * proxy skip its ffprobe pass, which otherwise delays playback start.
+   * Live only: the video codec as hls.js reported it (RFC 6381, e.g.
+   * `hvc1.2.4.L120.B0`), when known. Lets the proxy skip its ffprobe pass,
+   * which otherwise delays playback start.
    */
-  hevc?: boolean
+  videoCodec?: string
+}
+
+// hls.js reports codecs as RFC 6381 strings: `hvc1.…` / `hev1.…` for HEVC.
+export const HEVC_CODEC = /^(hvc1|hev1)/
+// What HEVC IPTV channels almost always are (Main 10) — stands in when the
+// stream's own codec string is unknown.
+const HEVC_MAIN10 = 'hvc1.2.4.L120.B0'
+
+/**
+ * Whether this Chromium can decode a video codec through MSE. Chromium decodes
+ * HEVC only through an OS decoder (macOS, Windows) and has no software
+ * fallback, so on Linux this is false for every HEVC profile.
+ */
+export function canDecodeVideo(codec: string): boolean {
+  return MediaSource.isTypeSupported(`video/mp4; codecs="${codec}"`)
 }
 
 function proxyBase(path: string): URL {
@@ -56,7 +73,15 @@ export function proxyStreamUrl(src: string, options: StreamOptions = {}): string
   if (options.mode) url.searchParams.set('mode', options.mode)
   if (options.t && options.t > 0) url.searchParams.set('t', String(Math.floor(options.t)))
   if (options.session) url.searchParams.set('session', options.session)
-  if (options.hevc !== undefined) url.searchParams.set('hevc', options.hevc ? '1' : '0')
+  const { videoCodec } = options
+  const hevc = videoCodec === undefined ? undefined : HEVC_CODEC.test(videoCodec)
+  if (hevc !== undefined) url.searchParams.set('hevc', hevc ? '1' : '0')
+  // Whether this build could decode HEVC if the proxy just copied it — when
+  // it can't, the proxy re-encodes HEVC to H.264 instead.
+  url.searchParams.set(
+    'hevcok',
+    canDecodeVideo(hevc && videoCodec ? videoCodec : HEVC_MAIN10) ? '1' : '0'
+  )
   return url.toString()
 }
 

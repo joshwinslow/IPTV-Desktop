@@ -6,7 +6,7 @@ import {
   getSessionVolume,
   setSessionVolume
 } from '@renderer/lib/playerSettings'
-import { proxyStreamUrl } from '@renderer/lib/mediaProxy'
+import { canDecodeVideo, HEVC_CODEC, proxyStreamUrl } from '@renderer/lib/mediaProxy'
 import { getActiveSourceId } from '@renderer/lib/sources'
 import { usePlayerChrome } from '@renderer/lib/usePlayerChrome'
 import PlayerControls from './PlayerControls'
@@ -30,19 +30,26 @@ type Props = {
 // AAC. The same proxy also rescues audio MSE refuses outright — some
 // encoders label HE-AAC as AAC Main in their ADTS headers, which hls.js
 // reports as mp4a.40.1 and Chromium won't create a SourceBuffer for, so the
-// whole stream fails. Remembered per stream (with why, so only real Dolby
-// gets the Dolby badge) so reopening the channel skips the doomed hls.js
-// attempt — along with whether the video is HEVC, which hls.js has already
-// demuxed by then, so the proxy doesn't have to spend a connection probing
-// for it (see mediaProxy.ts).
-type ProxiedStream = { reason: 'dolby' | 'codec'; hevc?: boolean }
+// whole stream fails. It rescues *video* too on HEVC channels: Chromium
+// decodes HEVC only through an OS decoder (macOS, Windows), so on Linux an
+// HEVC stream plays audio over a black frame until the proxy re-encodes it
+// to H.264. Remembered per stream (with why, so only real Dolby gets the
+// Dolby badge) so reopening the channel skips the doomed hls.js attempt —
+// along with the video codec, which hls.js has already demuxed by then, so
+// the proxy doesn't have to spend a connection probing for it (see
+// mediaProxy.ts).
+type ProxiedStream = { reason: 'dolby' | 'codec' | 'video'; videoCodec?: string }
 // Keyed by source too: stream ids are only unique within one panel.
 const proxiedStreams = new Map<string, ProxiedStream>()
 const proxyKey = (streamId: number): string => `${getActiveSourceId()}:${streamId}`
 
-// hls.js reports codecs as RFC 6381 strings: `hvc1.…` / `hev1.…` for HEVC.
-function isHevcCodec(codec: string | undefined): boolean | undefined {
-  return codec === undefined ? undefined : /^(hvc1|hev1)/.test(codec)
+// What the startup overlay says while ffmpeg spins up, per reason for the
+// fallback — only Dolby gets named, since that's the one the viewer can also
+// see badged on the control bar.
+const CONVERTING_LABEL: Record<ProxiedStream['reason'], string> = {
+  dolby: 'Converting Dolby audio…',
+  codec: 'Converting audio…',
+  video: 'Converting video…'
 }
 
 export default function StreamPlayer({ streamId, stream, onClose }: Props): React.JSX.Element {
@@ -103,7 +110,9 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
         if (cancelled) return
 
         if (useProxy) {
-          video.src = proxyStreamUrl(url, { hevc: proxiedStreams.get(proxyKey(streamId))?.hevc })
+          video.src = proxyStreamUrl(url, {
+            videoCodec: proxiedStreams.get(proxyKey(streamId))?.videoCodec
+          })
           video.play().catch(() => {})
           return
         }
@@ -131,7 +140,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
           // fresh loadSource() to actually retry (video-dev/hls.js#834).
           let manifestParsed = false
           // Captured from BUFFER_CODECS for the proxy fallback below.
-          let hevc: boolean | undefined
+          let videoCodec: string | undefined
           hls.loadSource(url)
           hls.attachMedia(video)
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -139,12 +148,20 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
             video.play().catch(() => {})
           })
           hls.on(Hls.Events.BUFFER_CODECS, (_event, data) => {
-            hevc = isHevcCodec(data.video?.codec)
+            videoCodec = data.video?.codec
             // The demuxed stream produced no decodable audio track — the codec
             // detection lives here rather than on ERROR because AC-3 is dropped
             // without any error event
             if (!data.audio && hls!.audioTracks.length === 0) {
-              proxiedStreams.set(proxyKey(streamId), { reason: 'dolby', hevc })
+              proxiedStreams.set(proxyKey(streamId), { reason: 'dolby', videoCodec })
+              setPlaying(false)
+              setUseProxy(true)
+            } else if (videoCodec && HEVC_CODEC.test(videoCodec) && !canDecodeVideo(videoCodec)) {
+              // Audio is fine but this build has no HEVC decoder — MSE accepts
+              // the SourceBuffer on some platforms and simply renders nothing,
+              // so check up front rather than waiting for an error that may
+              // never come.
+              proxiedStreams.set(proxyKey(streamId), { reason: 'video', videoCodec })
               setPlaying(false)
               setUseProxy(true)
             }
@@ -168,12 +185,16 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
             // track is gone — by which point the recovery below just loops.
             if (
               data.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR &&
-              data.sourceBufferName === 'audio'
+              (data.sourceBufferName === 'audio' || data.sourceBufferName === 'video')
             ) {
+              const kind = data.sourceBufferName
               window.api
-                .reportRendererError(`Unsupported audio codec, using audio proxy: ${data.mimeType}`)
+                .reportRendererError(`Unsupported ${kind} codec, using proxy: ${data.mimeType}`)
                 .catch(() => {})
-              proxiedStreams.set(proxyKey(streamId), { reason: 'codec', hevc })
+              proxiedStreams.set(proxyKey(streamId), {
+                reason: kind === 'video' ? 'video' : 'codec',
+                videoCodec
+              })
               setPlaying(false)
               setUseProxy(true)
               return
@@ -300,9 +321,7 @@ export default function StreamPlayer({ streamId, stream, onClose }: Props): Reac
 
       {!error && !reconnecting && useProxy && !started && (
         <PlayerStatusOverlay>
-          {proxiedStreams.get(proxyKey(streamId))?.reason === 'dolby'
-            ? 'Converting Dolby audio…'
-            : 'Converting audio…'}
+          {CONVERTING_LABEL[proxiedStreams.get(proxyKey(streamId))?.reason ?? 'codec']}
         </PlayerStatusOverlay>
       )}
       {!error && reconnecting && !playing && (

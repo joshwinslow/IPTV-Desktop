@@ -1,5 +1,50 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`HEVC the client cannot decode > re-encodes live HEVC to H.264 with short GOPs and no tone mapping for SDR 1`] = `
+[
+  "-hide_banner",
+  "-loglevel",
+  "error",
+  "-reconnect",
+  "1",
+  "-reconnect_streamed",
+  "1",
+  "-reconnect_delay_max",
+  "4",
+  "-protocol_whitelist",
+  "http,https,tcp,tls,crypto",
+  "-i",
+  "http://panel.example/live/u/p/1.ts",
+  "-map",
+  "0:v:0",
+  "-map",
+  "0:a:0?",
+  "-c:v",
+  "libx264",
+  "-preset",
+  "veryfast",
+  "-crf",
+  "23",
+  "-pix_fmt",
+  "yuv420p",
+  "-tune",
+  "zerolatency",
+  "-force_key_frames",
+  "expr:gte(t,n_forced*2)",
+  "-c:a",
+  "aac",
+  "-ac",
+  "2",
+  "-b:a",
+  "192k",
+  "-f",
+  "mp4",
+  "-movflags",
+  "frag_keyframe+empty_moov+default_base_moof",
+  "pipe:1",
+]
+`;
+
 exports[`buildArgs > VOD at t=0 copies aac audio, no seek flags, no delay_moov 1`] = `
 [
   "-hide_banner",

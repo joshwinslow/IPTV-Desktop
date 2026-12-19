@@ -32,6 +32,26 @@ function resolveFfmpegPath(): string {
 
 const ffmpegPath = resolveFfmpegPath()
 
+// Tone mapping needs zscale, which only exists in ffmpeg builds with libzimg
+// — and on Linux ffmpegPath may be whatever the distro ships. Washed-out
+// video beats a failed transcode, so check once and skip tone mapping when
+// the filters aren't there.
+let tonemapSupport: boolean | null = null
+function supportsTonemap(): boolean {
+  if (tonemapSupport === null) {
+    try {
+      const filters = execFileSync(ffmpegPath, ['-hide_banner', '-filters'], {
+        encoding: 'utf8',
+        maxBuffer: 8 * 1024 * 1024
+      })
+      tonemapSupport = /\bzscale\b/.test(filters) && /\btonemap\b/.test(filters)
+    } catch {
+      tonemapSupport = false
+    }
+  }
+  return tonemapSupport
+}
+
 let server: Server | null = null
 const children = new Set<ChildProcess>()
 // VOD seeking restarts ffmpeg at a new offset rather than byte-seeking (see
@@ -73,6 +93,9 @@ const MAX_CONCURRENT_PROXIES = 6
  *  - **Live** (`mode` absent): Chromium can't decode Dolby (AC-3/E-AC-3), so
  *    those channels play silent. Video is copied, audio transcoded to stereo
  *    AAC, muxed as fragmented MP4 the <video> element can play directly.
+ *    The same path rescues HEVC video where this Chromium has no decoder for
+ *    it (Linux): the renderer sends `hevcok=0` and the video is re-encoded to
+ *    H.264 instead of copied, tone-mapped to SDR when the source is HDR.
  *  - **VOD** (`mode=vod`): Chromium can't demux Matroska at all, and Xtream
  *    libraries are heavily .mkv. Same remux, plus `t` (start offset) and
  *    `session` (supersede the previous child) so the renderer can seek by
@@ -208,14 +231,31 @@ export async function startMediaProxy(): Promise<number> {
     // gates playback start by a few seconds — is skipped. Live never copies
     // audio, so the video codec is all the probe would have been used for.
     // VOD always probes: its audio copy/transcode decision needs the codec.
+    // HEVC the client can't decode probes too, because the re-encode needs to
+    // know whether the source is HDR (hls.js's codec string doesn't say).
+    // Paying for it there is fair: every frame is about to be re-encoded.
     const hevcHint = reqUrl.searchParams.get('hevc')
-    const probe: MediaProbe =
+    const clientPlaysHevc = reqUrl.searchParams.get('hevcok') !== '0'
+    const hinted: MediaProbe | null =
       !isVod && hevcHint !== null
         ? { videoCodec: hevcHint === '1' ? 'hevc' : null, audioCodec: null, durationSecs: null }
-        : await probeMedia(upstream.href)
+        : null
+    let probe: MediaProbe
+    if (hinted && (hinted.videoCodec !== 'hevc' || clientPlaysHevc)) {
+      probe = hinted
+    } else {
+      probe = await probeMedia(upstream.href)
+      // A failed probe must not undo what hls.js already saw demuxed.
+      if (hinted) probe = { ...probe, videoCodec: hinted.videoCodec }
+    }
     if (res.writableEnded || req.destroyed) return
 
-    const child = spawn(ffmpegPath, buildArgs(upstream.href, probe, isVod, startSeconds), {
+    const reencodeHevc = probe.videoCodec === 'hevc' && !clientPlaysHevc
+    const args = buildArgs(upstream.href, probe, isVod, startSeconds, {
+      clientPlaysHevc,
+      tonemap: reencodeHevc && probe.hdr ? supportsTonemap() : false
+    })
+    const child = spawn(ffmpegPath, args, {
       stdio: ['ignore', 'pipe', 'pipe']
     })
     children.add(child)
