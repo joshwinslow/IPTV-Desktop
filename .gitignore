@@ -9,6 +9,7 @@ out
 # Vendored by `npm run skills:install` (impeccable devDependency) — not our
 # code, regenerate rather than commit.
 .claude/skills/impeccable/
+.claude/agents/impeccable-*
 
 # Per-machine Claude Code settings and local test credentials — never commit.
 # Shared config belongs in .claude/settings.json instead.
