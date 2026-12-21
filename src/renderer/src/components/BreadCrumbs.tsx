@@ -15,6 +15,8 @@ export interface Crumb {
   to?: string
   /** Params for `to` when it's a dynamic route, e.g. `{ categoryId }`. */
   params?: Record<string, string>
+  /** Search params for `to`, e.g. to restore a list page's filter. */
+  search?: Record<string, unknown>
 }
 
 type Props = {
@@ -48,7 +50,7 @@ export default function BreadCrumbs({ crumbs, actions }: Props): React.JSX.Eleme
                       </BreadcrumbPage>
                     ) : crumb.to ? (
                       <BreadcrumbLink asChild>
-                        <Link to={crumb.to} params={crumb.params}>
+                        <Link to={crumb.to} params={crumb.params} search={crumb.search}>
                           {crumb.label}
                         </Link>
                       </BreadcrumbLink>

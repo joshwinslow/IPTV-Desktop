@@ -34,6 +34,9 @@ type Props = {
   kind: VodKind
   /** Noun for the empty states, e.g. "movies" / "series". */
   noun: string
+  /** Filter text. Owned by the route (a `?q=` search param) so it survives navigation. */
+  query: string
+  onQueryChange: (query: string) => void
 }
 
 // Mirrors COLUMN_STEPS below (content width ≈ viewport minus sidebar and
@@ -100,9 +103,10 @@ export default function PosterGridPage({
   to,
   categoryId,
   kind,
-  noun
+  noun,
+  query,
+  onQueryChange
 }: Props): React.JSX.Element {
-  const [query, setQuery] = useState('')
   const sortMode = useVodSortMode(kind)
   const sortLabel = VOD_SORT_OPTIONS.find((o) => o.value === sortMode)?.label ?? ''
 
@@ -162,7 +166,7 @@ export default function PosterGridPage({
         crumbs={crumbs}
         actions={
           <div className="flex items-center gap-2">
-            <FilterInput value={query} onChange={setQuery} placeholder="Search" />
+            <FilterInput value={query} onChange={onQueryChange} placeholder="Search" />
             <div className="flex items-center px-1 py-1 rounded-full glass-panel">
               <SortDropdown
                 ariaLabel={`Sort ${noun}: ${sortLabel}`}
@@ -206,6 +210,7 @@ export default function PosterGridPage({
                     to={to}
                     categoryId={categoryId}
                     openId={item.id}
+                    fromQuery={query.trim() || undefined}
                     sizes={GRID_SIZES}
                   />
                 ))}

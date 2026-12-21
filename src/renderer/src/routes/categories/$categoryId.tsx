@@ -8,7 +8,7 @@ type LoaderResult = { streams: Stream[]; categoryId: string; categoryName: strin
 
 const RouteComponent = (): React.JSX.Element => {
   const data = Route.useLoaderData()
-  const { openStream } = Route.useSearch()
+  const { openStream, q } = Route.useSearch()
 
   const { streams, categoryName } = data
 
@@ -17,7 +17,7 @@ const RouteComponent = (): React.JSX.Element => {
       <BreadCrumbs
         crumbs={[
           { label: 'Home', to: '/' },
-          { label: 'Live TV', to: '/categories' },
+          { label: 'Live TV', to: '/categories', search: q ? { q } : undefined },
           { label: categoryName }
         ]}
         actions={<EpgOptions />}
@@ -30,13 +30,15 @@ const RouteComponent = (): React.JSX.Element => {
   )
 }
 
-type SearchParams = { openStream?: number }
+// `q` is the Live TV grid's filter, carried only so the breadcrumb can restore it.
+type SearchParams = { openStream?: number; q?: string }
 
 export const Route = createFileRoute('/categories/$categoryId')({
   component: RouteComponent,
   validateSearch: (search: Record<string, unknown>): SearchParams => ({
     openStream:
-      search.openStream === undefined ? undefined : Number(search.openStream as string | number)
+      search.openStream === undefined ? undefined : Number(search.openStream as string | number),
+    q: typeof search.q === 'string' && search.q ? search.q : undefined
   }),
   loader: async ({ params }): Promise<LoaderResult> => {
     const [streams, categories] = await Promise.all([

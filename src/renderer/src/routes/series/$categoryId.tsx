@@ -15,23 +15,27 @@ import VodPlayer from '@renderer/components/vod/VodPlayer'
 import { needsProxy } from '@renderer/lib/mediaProxy'
 import { useActiveSource } from '@renderer/lib/sources'
 import { progressKey, recordProgress, useWatchProgressMap } from '@renderer/lib/watchProgress'
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
 type LoaderResult = { series: SeriesSummary[]; categoryId: string; categoryName: string }
-type SearchParams = { open?: number }
+// `q` is the grid's filter; it rides along into the detail view so the
+// category breadcrumb can restore it.
+type SearchParams = { open?: number; q?: string }
 
 const SERIES_INFO_STALE_MS = 30 * 60 * 1000
 
 function SeriesDetail({
   summary,
   categoryId,
-  categoryName
+  categoryName,
+  filterQuery
 }: {
   summary: SeriesSummary
   categoryId: string
   categoryName: string
+  filterQuery?: string
 }): React.JSX.Element {
   const router = useRouter()
   const [playingEpisode, setPlayingEpisode] = useState<Episode | null>(null)
@@ -75,7 +79,12 @@ function SeriesDetail({
           crumbs={[
             { label: 'Home', to: '/' },
             { label: 'Series', to: '/series' },
-            { label: categoryName, to: '/series/$categoryId', params: { categoryId } },
+            {
+              label: categoryName,
+              to: '/series/$categoryId',
+              params: { categoryId },
+              search: filterQuery ? { q: filterQuery } : undefined
+            },
             { label: metadata.title },
             { label: playingEpisode.title }
           ]}
@@ -119,7 +128,12 @@ function SeriesDetail({
         crumbs={[
           { label: 'Home', to: '/' },
           { label: 'Series', to: '/series' },
-          { label: categoryName, to: '/series/$categoryId', params: { categoryId } },
+          {
+            label: categoryName,
+            to: '/series/$categoryId',
+            params: { categoryId },
+            search: filterQuery ? { q: filterQuery } : undefined
+          },
           { label: metadata.title }
         ]}
       />
@@ -152,7 +166,8 @@ function SeriesDetail({
 
 const RouteComponent = (): React.JSX.Element => {
   const { series, categoryId, categoryName } = Route.useLoaderData()
-  const { open } = Route.useSearch()
+  const { open, q } = Route.useSearch()
+  const navigate = useNavigate({ from: '/series/$categoryId' })
 
   const selected = useMemo(
     () => (open === undefined ? undefined : series.find((s) => s.series_id === open)),
@@ -169,6 +184,7 @@ const RouteComponent = (): React.JSX.Element => {
         summary={selected}
         categoryId={categoryId}
         categoryName={categoryName}
+        filterQuery={q}
       />
     )
   }
@@ -194,6 +210,8 @@ const RouteComponent = (): React.JSX.Element => {
       categoryId={categoryId}
       kind="series"
       noun="series"
+      query={q ?? ''}
+      onQueryChange={(next) => void navigate({ search: { q: next || undefined }, replace: true })}
     />
   )
 }
@@ -203,7 +221,8 @@ export const Route = createFileRoute('/series/$categoryId')({
   // Matches the library's LONG_TTL_MS cache, which this route reads from.
   staleTime: 30 * 60 * 1000,
   validateSearch: (search: Record<string, unknown>): SearchParams => ({
-    open: search.open === undefined ? undefined : Number(search.open as string | number)
+    open: search.open === undefined ? undefined : Number(search.open as string | number),
+    q: typeof search.q === 'string' && search.q ? search.q : undefined
   }),
   loader: async ({ params }): Promise<LoaderResult> => {
     const [series, categories] = await Promise.all([

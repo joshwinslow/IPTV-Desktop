@@ -14,24 +14,28 @@ import { formatClock } from '@renderer/lib/duration'
 import { needsProxy } from '@renderer/lib/mediaProxy'
 import { useActiveSource } from '@renderer/lib/sources'
 import { progressKey, recordProgress, useWatchProgressMap } from '@renderer/lib/watchProgress'
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Play, RotateCcw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 type LoaderResult = { movies: VodStream[]; categoryId: string; categoryName: string }
-type SearchParams = { open?: number }
+// `q` is the grid's filter; it rides along into the detail view so the
+// category breadcrumb can restore it.
+type SearchParams = { open?: number; q?: string }
 
 const VOD_INFO_STALE_MS = 30 * 60 * 1000
 
 function MovieDetail({
   movie,
   categoryId,
-  categoryName
+  categoryName,
+  filterQuery
 }: {
   movie: VodStream
   categoryId: string
   categoryName: string
+  filterQuery?: string
 }): React.JSX.Element {
   const router = useRouter()
   // null = not playing; otherwise the second playback should start from.
@@ -76,7 +80,12 @@ function MovieDetail({
           crumbs={[
             { label: 'Home', to: '/' },
             { label: 'Movies', to: '/movies' },
-            { label: categoryName, to: '/movies/$categoryId', params: { categoryId } },
+            {
+              label: categoryName,
+              to: '/movies/$categoryId',
+              params: { categoryId },
+              search: filterQuery ? { q: filterQuery } : undefined
+            },
             { label: metadata.title }
           ]}
         />
@@ -113,7 +122,12 @@ function MovieDetail({
         crumbs={[
           { label: 'Home', to: '/' },
           { label: 'Movies', to: '/movies' },
-          { label: categoryName, to: '/movies/$categoryId', params: { categoryId } },
+          {
+            label: categoryName,
+            to: '/movies/$categoryId',
+            params: { categoryId },
+            search: filterQuery ? { q: filterQuery } : undefined
+          },
           { label: metadata.title }
         ]}
       />
@@ -156,7 +170,8 @@ function MovieDetail({
 
 const RouteComponent = (): React.JSX.Element => {
   const { movies, categoryId, categoryName } = Route.useLoaderData()
-  const { open } = Route.useSearch()
+  const { open, q } = Route.useSearch()
+  const navigate = useNavigate({ from: '/movies/$categoryId' })
   const progressMap = useWatchProgressMap()
 
   const selected = useMemo(
@@ -195,6 +210,7 @@ const RouteComponent = (): React.JSX.Element => {
         movie={selected}
         categoryId={categoryId}
         categoryName={categoryName}
+        filterQuery={q}
       />
     )
   }
@@ -211,6 +227,8 @@ const RouteComponent = (): React.JSX.Element => {
       categoryId={categoryId}
       kind="movie"
       noun="movies"
+      query={q ?? ''}
+      onQueryChange={(next) => void navigate({ search: { q: next || undefined }, replace: true })}
     />
   )
 }
@@ -220,7 +238,8 @@ export const Route = createFileRoute('/movies/$categoryId')({
   // Matches the library's LONG_TTL_MS cache, which this route reads from.
   staleTime: 30 * 60 * 1000,
   validateSearch: (search: Record<string, unknown>): SearchParams => ({
-    open: search.open === undefined ? undefined : Number(search.open as string | number)
+    open: search.open === undefined ? undefined : Number(search.open as string | number),
+    q: typeof search.q === 'string' && search.q ? search.q : undefined
   }),
   loader: async ({ params }): Promise<LoaderResult> => {
     const [movies, categories] = await Promise.all([
