@@ -77,7 +77,7 @@ function updateStatusText(state: UpdateState): string {
     case 'checking':
       return 'Checking for updates\u2026'
     case 'downloading':
-      return `Downloading version ${state.version}\u2026 ${state.percent}%`
+      return `Downloading version ${state.version}\u2026`
     case 'ready':
       return `Version ${state.version} is ready. It installs when you restart.`
     case 'error':
