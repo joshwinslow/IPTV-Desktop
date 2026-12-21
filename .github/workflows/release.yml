@@ -1,12 +1,17 @@
 name: Release
 
-# Push a tag like v0.1.0 (matching package.json's version) to build installers
-# for all three platforms and publish them as a GitHub Release. electron-builder
-# uploads the installers plus latest*.yml, which the in-app updater reads.
+# Two ways to release, same pipeline:
+#  - UI: after merging the version bump, Actions > Release > Run workflow on
+#    main. The tag is vX.Y.Z from package.json and is created when the release
+#    is published at the end, pointing at the commit this run built.
+#  - CLI: push a tag like v0.1.0 (must match package.json's version).
+# electron-builder uploads the installers plus latest*.yml, which the in-app
+# updater reads.
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,19 +19,32 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-      - name: Tag must match package.json version
+      - name: Resolve the release tag
+        id: tag
         run: |
           pkg="v$(node -p "require('./package.json').version")"
-          if [ "$GITHUB_REF_NAME" != "$pkg" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "Run this workflow on main, not $GITHUB_REF" >&2
+              exit 1
+            fi
+            if git ls-remote --exit-code --tags origin "refs/tags/$pkg" >/dev/null; then
+              echo "Tag $pkg already exists - bump the version in package.json first" >&2
+              exit 1
+            fi
+          elif [ "$GITHUB_REF_NAME" != "$pkg" ]; then
             echo "Tag $GITHUB_REF_NAME does not match package.json version $pkg" >&2
             exit 1
           fi
+          echo "tag=$pkg" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
@@ -41,11 +59,12 @@ jobs:
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.checks.outputs.tag }}
         run: |
           flags=""
-          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --draft --generate-notes --title "$GITHUB_REF_NAME" $flags
+          case "$TAG" in *-*) flags="--prerelease" ;; esac
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --generate-notes --title "$TAG" $flags
 
   build:
     needs: draft
@@ -75,17 +94,18 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
   publish:
-    needs: build
+    needs: [checks, build]
     runs-on: ubuntu-latest
     steps:
       - name: Checksum assets and publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.checks.outputs.tag }}
         run: |
           mkdir assets && cd assets
-          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
             --pattern '*.exe' --pattern '*.dmg' --pattern '*.AppImage' --pattern '*.deb'
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
-          gh release upload "$GITHUB_REF_NAME" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
-          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
