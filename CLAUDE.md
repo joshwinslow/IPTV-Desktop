@@ -100,7 +100,7 @@ Live is `/live/…/{id}.m3u8` → hls.js. VOD is a progressive file at `/movie/{
 
 ## Tests
 
-`npm test` runs Vitest over pure logic only (no Electron, no DOM); CI runs typecheck, lint and tests on pushes to `main` and on PRs, and builds installers only on manual dispatch. Keep testable logic in Electron-/`window`-free modules: `src/main/ffmpegArgs.ts` (ffmpeg args + probe parsing — snapshot-tested, so a live-argument change shows up as a snapshot diff), `src/main/xmltv.ts` (XMLTV parsing), `src/renderer/src/api/vodNormalize.ts` (series/grouping normalization). Modules that read `localStorage` at import are tested with `vi.stubGlobal` + dynamic import; ones importing `electron` with `vi.mock('electron')`.
+`npm test` runs Vitest over pure logic only (no Electron, no DOM); CI runs typecheck, lint, tests and an `electron-vite build` on pushes to `main` and on PRs, and builds installers only on manual dispatch. Keep testable logic in Electron-/`window`-free modules: `src/main/ffmpegArgs.ts` (ffmpeg args + probe parsing — snapshot-tested, so a live-argument change shows up as a snapshot diff), `src/main/xmltv.ts` (XMLTV parsing), `src/renderer/src/api/vodNormalize.ts` (series/grouping normalization). Modules that read `localStorage` at import are tested with `vi.stubGlobal` + dynamic import; ones importing `electron` with `vi.mock('electron')`.
 
 ## Responsive design
 

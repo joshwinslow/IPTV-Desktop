@@ -19,6 +19,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      # Catches bundler/plugin breakage (e.g. a removed minifier) that
+      # typecheck, lint and tests can't see.
+      - run: npx electron-vite build
 
   build:
     # Installers only on manual dispatch; pushes and PRs just run the checks.
