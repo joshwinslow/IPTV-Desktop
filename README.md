@@ -132,7 +132,7 @@ If you install a **CI-produced macOS build** and it refuses to launch, clear the
 xattr -dr com.apple.quarantine "/Applications/IPTV Desktop.app"
 ```
 
-Older plain-zip artifacts also needed `codesign --force --deep --sign - "/Applications/IPTV Desktop.app"` to repair signatures mangled by zip archiving (a dyld "different Team IDs" crash); try without it first on a DMG install.
+The DMG install needs only that one command (verified on Apple Silicon, Dec 2026). Older plain-zip artifacts also needed `codesign --force --deep --sign - "/Applications/IPTV Desktop.app"` to repair signatures mangled by zip archiving (a dyld "different Team IDs" crash).
 
 ### App size
 
