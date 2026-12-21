@@ -45,6 +45,56 @@ exports[`HEVC the client cannot decode > re-encodes live HEVC to H.264 with shor
 ]
 `;
 
+exports[`VOD transcode pacing > paces a VOD video transcode at playback speed and caps threads 1`] = `
+[
+  "-hide_banner",
+  "-loglevel",
+  "error",
+  "-reconnect",
+  "1",
+  "-reconnect_delay_max",
+  "4",
+  "-noaccurate_seek",
+  "-ss",
+  "42",
+  "-readrate",
+  "1",
+  "-readrate_initial_burst",
+  "10",
+  "-readrate_catchup",
+  "1.5",
+  "-threads",
+  "8",
+  "-filter_threads",
+  "8",
+  "-protocol_whitelist",
+  "http,https,tcp,tls,crypto",
+  "-i",
+  "http://panel.example/live/u/p/1.ts",
+  "-map",
+  "0:v:0",
+  "-map",
+  "0:a:0?",
+  "-c:v",
+  "libx264",
+  "-preset",
+  "veryfast",
+  "-crf",
+  "23",
+  "-pix_fmt",
+  "yuv420p",
+  "-threads",
+  "8",
+  "-c:a",
+  "copy",
+  "-f",
+  "mp4",
+  "-movflags",
+  "frag_keyframe+empty_moov+delay_moov+default_base_moof",
+  "pipe:1",
+]
+`;
+
 exports[`buildArgs > VOD at t=0 copies aac audio, no seek flags, no delay_moov 1`] = `
 [
   "-hide_banner",

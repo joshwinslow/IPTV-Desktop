@@ -4,6 +4,8 @@ import {
   HDR_TO_SDR_FILTER,
   parseProbe,
   parseUpstream,
+  VOD_PACING_BURST_SECS,
+  VOD_PACING_CATCHUP,
   type MediaProbe
 } from './ffmpegArgs'
 
@@ -112,6 +114,43 @@ describe('HEVC the client cannot decode', () => {
       { clientPlaysHevc: false }
     )
     expect(args.join(' ')).toContain('-c:v copy')
+  })
+})
+
+describe('VOD transcode pacing', () => {
+  const hevc: MediaProbe = { videoCodec: 'hevc', audioCodec: 'aac', durationSecs: 100 }
+  const transcode = { clientPlaysHevc: false, readrateCatchup: true, threads: 8 }
+
+  it('paces a VOD video transcode at playback speed and caps threads', () => {
+    const args = buildArgs(URL_IN, hevc, true, 42, transcode)
+    expect(args).toMatchSnapshot()
+    const i = args.indexOf('-i')
+    // Input options: must come before -i to apply to the input
+    expect(args.indexOf('-readrate')).toBeLessThan(i)
+    expect(args.join(' ')).toContain(
+      `-readrate 1 -readrate_initial_burst ${VOD_PACING_BURST_SECS} -readrate_catchup ${VOD_PACING_CATCHUP}`
+    )
+    expect(args.join(' ')).toContain('-threads 8 -filter_threads 8')
+    // Decoder threads before -i, encoder threads after -c:v
+    expect(args.indexOf('-threads')).toBeLessThan(i)
+    expect(args.lastIndexOf('-threads')).toBeGreaterThan(args.indexOf('libx264'))
+  })
+
+  it('omits -readrate_catchup when this ffmpeg lacks it', () => {
+    const args = buildArgs(URL_IN, hevc, true, 0, { ...transcode, readrateCatchup: false })
+    expect(args).toContain('-readrate')
+    expect(args).not.toContain('-readrate_catchup')
+  })
+
+  it('leaves VOD remuxes and live transcodes unpaced and uncapped', () => {
+    for (const args of [
+      buildArgs(URL_IN, hevc, true, 0, { ...transcode, clientPlaysHevc: true }),
+      buildArgs(URL_IN, hevc, false, 0, transcode)
+    ]) {
+      expect(args).not.toContain('-readrate')
+      expect(args).not.toContain('-threads')
+      expect(args).not.toContain('-filter_threads')
+    }
   })
 })
 

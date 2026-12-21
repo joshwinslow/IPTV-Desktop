@@ -1,5 +1,6 @@
 import { createServer, type Server } from 'http'
 import type { AddressInfo } from 'net'
+import { availableParallelism } from 'os'
 import { randomBytes } from 'crypto'
 import { spawn, execFileSync, type ChildProcess } from 'child_process'
 import ffmpegStatic from 'ffmpeg-static'
@@ -51,6 +52,31 @@ function supportsTonemap(): boolean {
   }
   return tonemapSupport
 }
+
+// -readrate_catchup arrived in FFmpeg 8.0 — the system ffmpeg may have it,
+// the bundled ffmpeg-static 7.0 doesn't, and passing an unknown option fails
+// the spawn outright.
+let readrateCatchupSupport: boolean | null = null
+function supportsReadrateCatchup(): boolean {
+  if (readrateCatchupSupport === null) {
+    try {
+      const help = execFileSync(ffmpegPath, ['-hide_banner', '-h', 'long'], {
+        encoding: 'utf8',
+        maxBuffer: 8 * 1024 * 1024
+      })
+      readrateCatchupSupport = /-readrate_catchup\b/.test(help)
+    } catch {
+      readrateCatchupSupport = false
+    }
+  }
+  return readrateCatchupSupport
+}
+
+// Caps the short full-speed burst at the start of a paced VOD transcode (see
+// VOD_PACING_BURST_SECS). Half the cores keeps that burst from pinning the
+// whole CPU; the floor of 4 keeps small machines at their old thread count,
+// where a cap could push an HDR tone-map + encode below real time.
+const VOD_TRANSCODE_THREADS = Math.max(4, Math.floor(availableParallelism() / 2))
 
 let server: Server | null = null
 const children = new Set<ChildProcess>()
@@ -253,7 +279,10 @@ export async function startMediaProxy(): Promise<number> {
     const reencodeHevc = probe.videoCodec === 'hevc' && !clientPlaysHevc
     const args = buildArgs(upstream.href, probe, isVod, startSeconds, {
       clientPlaysHevc,
-      tonemap: reencodeHevc && probe.hdr ? supportsTonemap() : false
+      tonemap: reencodeHevc && probe.hdr ? supportsTonemap() : false,
+      // Only consulted by VOD video transcodes; checking is a one-time spawn.
+      readrateCatchup: isVod ? supportsReadrateCatchup() : false,
+      threads: VOD_TRANSCODE_THREADS
     })
     const child = spawn(ffmpegPath, args, {
       stdio: ['ignore', 'pipe', 'pipe']

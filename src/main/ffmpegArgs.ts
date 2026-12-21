@@ -21,7 +21,27 @@ export type BuildOptions = {
   // Whether ffmpeg has zscale + tonemap (zscale needs libzimg, which not
   // every build carries — a missing filter would fail the whole transcode).
   tonemap?: boolean
+  // Whether ffmpeg has -readrate_catchup (FFmpeg 8.0+; the bundled
+  // ffmpeg-static 7.0 doesn't, and an unknown option fails the spawn).
+  readrateCatchup?: boolean
+  // Thread cap for a VOD video transcode (decoder, filters and x264 each).
+  // Omitted leaves ffmpeg's default of roughly one thread per core.
+  threads?: number
 }
+
+// A VOD file has no natural pace: an unthrottled transcode runs every core
+// flat out until Chromium's buffer fills, idles, then does it again — measured
+// at ~13 of 16 cores and a 30°C CPU temperature jump in 6 seconds on a 1080p
+// HEVC title. Reading the input at playback speed spreads the same work into
+// a steady load. The initial burst is read unthrottled so playback (and every
+// seek, which respawns ffmpeg) starts as fast as before; catch-up bounds the
+// speed after the reader stalls (paused video, full buffer, a slow panel).
+// FFmpeg 8's own default is 1.05x, which takes ~100s to rebuild 5s of buffer
+// lost to a network hiccup; 1.5x recovers in 10s at a bounded cost.
+// Measured on the bundled 7.0 (no catch-up option) the post-stall read is
+// faster but still not a full-speed burst.
+export const VOD_PACING_BURST_SECS = 10
+export const VOD_PACING_CATCHUP = 1.5
 
 // HEVC IPTV channels are usually Main 10 HDR (BT.2020 + PQ). Squeezing that
 // into 8-bit H.264 without a transfer conversion washes the picture out to
@@ -87,6 +107,11 @@ export function buildArgs(
   // Electron's Chromium; t=0 and live keep the old flags (delay_moov misplaces
   // a source audio track that starts later than its video).
   const seeking = isVod && startSeconds > 0
+  // Live arrives at playback speed already, and a remux (copy) is cheap
+  // enough that throttling it would only slow seeks down — so pacing and the
+  // thread cap apply to VOD video transcodes alone.
+  const paceVod = isVod && transcodeVideo
+  const threads = paceVod && options.threads ? String(options.threads) : null
 
   return [
     '-hide_banner',
@@ -105,6 +130,17 @@ export function buildArgs(
     // timestamps rebase to 0, which is what the renderer's seekBase math
     // assumes — don't add -copyts.
     ...(seeking ? ['-noaccurate_seek', '-ss', String(startSeconds)] : []),
+    ...(paceVod
+      ? [
+          '-readrate',
+          '1',
+          '-readrate_initial_burst',
+          String(VOD_PACING_BURST_SECS),
+          ...(options.readrateCatchup ? ['-readrate_catchup', String(VOD_PACING_CATCHUP)] : [])
+        ]
+      : []),
+    // Before -i: the input's decoder threads. Repeated after -c:v for x264.
+    ...(threads ? ['-threads', threads, '-filter_threads', threads] : []),
     ...PROTOCOL_WHITELIST,
     '-i',
     url,
@@ -123,6 +159,7 @@ export function buildArgs(
           '23',
           '-pix_fmt',
           'yuv420p',
+          ...(threads ? ['-threads', threads] : []),
           // Live fragments are cut at keyframes, so x264's 250-frame GOP
           // would hold seconds of video back before the first one flushes;
           // zerolatency drops the lookahead that adds the same kind of delay.
