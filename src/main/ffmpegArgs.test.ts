@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildArgs,
+  encoderTestArgs,
   HDR_TO_SDR_FILTER,
+  PROTOCOL_WHITELIST,
+  type VideoEncoder,
   parseProbe,
   parseUpstream,
   VOD_PACING_BURST_SECS,
@@ -150,6 +153,84 @@ describe('VOD transcode pacing', () => {
       expect(args).not.toContain('-readrate')
       expect(args).not.toContain('-threads')
       expect(args).not.toContain('-filter_threads')
+    }
+  })
+})
+
+describe('hardware encoders', () => {
+  const hevc: MediaProbe = { videoCodec: 'hevc', audioCodec: 'aac', durationSecs: 100 }
+  const hdr: MediaProbe = { ...hevc, hdr: true }
+  const nvenc: VideoEncoder = { kind: 'nvenc', libplacebo: true }
+  const vaapi: VideoEncoder = { kind: 'vaapi', device: '/dev/dri/renderD129' }
+  const vod = (probe: MediaProbe, encoder: VideoEncoder, tonemap = true): string[] =>
+    buildArgs(URL_IN, probe, true, 0, { clientPlaysHevc: false, tonemap, encoder, threads: 8 })
+  const vf = (args: string[]): string => args[args.indexOf('-vf') + 1]
+
+  it('NVENC: GPU decode, constant-quality encode, x264 options gone', () => {
+    const args = vod(hevc, nvenc)
+    expect(args).toMatchSnapshot()
+    expect(args.indexOf('-hwaccel')).toBeLessThan(args.indexOf('-i'))
+    expect(args.join(' ')).toContain('-c:v h264_nvenc')
+    expect(args).not.toContain('libx264')
+    expect(args).not.toContain('-crf')
+    // Only the input-side thread cap remains; x264's own is gone
+    expect(args.lastIndexOf('-threads')).toBeLessThan(args.indexOf('-i'))
+    // 10-bit sources decode to p010, which h264_nvenc rejects
+    expect(vf(args)).toBe('format=nv12|yuv420p')
+  })
+
+  it('NVENC tone-maps HDR on the GPU when libplacebo works, else on the CPU', () => {
+    const gpu = vod(hdr, nvenc)
+    expect(vf(gpu)).toMatch(/^hwupload,libplacebo=.*,hwdownload,format=yuv420p$/)
+    expect(gpu.join(' ')).toContain('-init_hw_device vulkan=vk -filter_hw_device vk')
+
+    const cpu = vod(hdr, { kind: 'nvenc', libplacebo: false })
+    expect(vf(cpu)).toBe(HDR_TO_SDR_FILTER)
+    expect(cpu).not.toContain('-init_hw_device')
+    // No GPU tone mapper and no zscale: plays, untone-mapped, like libx264 does
+    expect(vf(vod(hdr, { kind: 'nvenc', libplacebo: false }, false))).toBe('format=nv12|yuv420p')
+  })
+
+  it('VA-API: one named device, capped at 1080p width on the GPU', () => {
+    const args = vod(hevc, vaapi)
+    expect(args).toMatchSnapshot()
+    expect(args.join(' ')).toContain(
+      '-init_hw_device vaapi=va:/dev/dri/renderD129 -hwaccel vaapi -hwaccel_device va -filter_hw_device va'
+    )
+    expect(vf(args)).toBe('format=nv12,hwupload,scale_vaapi=w=min(iw\\,1920):h=-2')
+    expect(args.join(' ')).toContain('-c:v h264_vaapi')
+  })
+
+  it('VA-API tone-maps HDR on the CPU before uploading', () => {
+    expect(vf(vod(hdr, vaapi))).toBe(
+      `scale=w=min(iw\\,1920):h=-2,${HDR_TO_SDR_FILTER},format=nv12,hwupload`
+    )
+  })
+
+  it('leaves live and VOD remuxes on their existing paths', () => {
+    const live = buildArgs(URL_IN, hevc, false, 0, { clientPlaysHevc: false, encoder: nvenc })
+    expect(live.join(' ')).toContain('-c:v libx264')
+    expect(live).not.toContain('-hwaccel')
+    const remux = buildArgs(URL_IN, hevc, true, 0, { clientPlaysHevc: true, encoder: nvenc })
+    expect(remux.join(' ')).toContain('-c:v copy')
+    expect(remux).not.toContain('-hwaccel')
+  })
+
+  it('keeps the protocol whitelist immediately before -i', () => {
+    for (const args of [vod(hevc, nvenc), vod(hdr, nvenc), vod(hevc, vaapi)]) {
+      const i = args.indexOf('-i')
+      expect(args.slice(i - 2, i)).toEqual(PROTOCOL_WHITELIST)
+    }
+  })
+
+  it('detection runs the same chain on generated video, never a URL', () => {
+    for (const encoder of [nvenc, vaapi] as const) {
+      for (const isHdr of [false, true]) {
+        const args = encoderTestArgs(encoder, isHdr)
+        expect(args[args.indexOf('-i') - 1]).toBe('lavfi')
+        expect(args.slice(-3)).toEqual(['-f', 'null', '-'])
+        expect(vf(args)).toBe(vf(vod(isHdr ? hdr : hevc, encoder, false)))
+      }
     }
   })
 })

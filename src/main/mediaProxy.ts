@@ -9,9 +9,13 @@ import {
   parseProbe,
   parseUpstream,
   PROTOCOL_WHITELIST,
-  type MediaProbe
+  SOFTWARE_ENCODER,
+  transcodesVideo,
+  type MediaProbe,
+  type VideoEncoder
 } from './ffmpegArgs'
 import { logError } from './logger'
+import { describeEncoder, detectVideoEncoder } from './videoEncoder'
 
 // ffmpeg-static resolves inside app.asar when packaged, but binaries can only
 // run from the unpacked copy (see asarUnpack in electron-builder.yml)
@@ -77,6 +81,12 @@ function supportsReadrateCatchup(): boolean {
 // whole CPU; the floor of 4 keeps small machines at their old thread count,
 // where a cap could push an HDR tone-map + encode below real time.
 const VOD_TRANSCODE_THREADS = Math.max(4, Math.floor(availableParallelism() / 2))
+
+// A hardware encoder that keeps failing (driver update, GPU gone after a
+// suspend) is dropped for the rest of the session rather than costing every
+// play and seek a failed spawn first. Reset by any hardware run that works.
+const HARDWARE_FAILURE_LIMIT = 3
+let hardwareFailures = 0
 
 let server: Server | null = null
 const children = new Set<ChildProcess>()
@@ -199,6 +209,10 @@ async function runProbe(url: string): Promise<MediaProbe> {
 }
 
 export async function startMediaProxy(): Promise<number> {
+  // A handful of one-second test encodes, off the startup path — the first
+  // VOD transcode awaits the result.
+  void detectVideoEncoder(ffmpegPath)
+
   server = createServer(async (req, res) => {
     const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1')
     if (reqUrl.searchParams.get('token') !== authToken) {
@@ -277,48 +291,100 @@ export async function startMediaProxy(): Promise<number> {
     if (res.writableEnded || req.destroyed) return
 
     const reencodeHevc = probe.videoCodec === 'hevc' && !clientPlaysHevc
-    const args = buildArgs(upstream.href, probe, isVod, startSeconds, {
+    const options = {
       clientPlaysHevc,
       tonemap: reencodeHevc && probe.hdr ? supportsTonemap() : false,
       // Only consulted by VOD video transcodes; checking is a one-time spawn.
       readrateCatchup: isVod ? supportsReadrateCatchup() : false,
       threads: VOD_TRANSCODE_THREADS
-    })
-    const child = spawn(ffmpegPath, args, {
-      stdio: ['ignore', 'pipe', 'pipe']
-    })
-    children.add(child)
-    if (sessionId) sessions.set(sessionId, child)
+    }
+    // Detection was started with the proxy, so this only waits if a VOD
+    // transcode is requested within the first second or so of launch.
+    const useHardware =
+      isVod && transcodesVideo(probe, clientPlaysHevc) && hardwareFailures < HARDWARE_FAILURE_LIMIT
+    const firstEncoder = useHardware ? await detectVideoEncoder(ffmpegPath) : SOFTWARE_ENCODER
+    if (res.writableEnded || req.destroyed) return
 
-    const forget = (): void => {
+    let current: ChildProcess | null = null
+    const forget = (child: ChildProcess): void => {
       children.delete(child)
       if (sessionId && sessions.get(sessionId) === child) sessions.delete(sessionId)
     }
 
-    child.stderr.on('data', (chunk: Buffer) => {
-      logError(`[media-proxy] ffmpeg: ${chunk.toString().trim()}`)
-    })
-    child.on('error', (err) => {
-      logError(`[media-proxy] ffmpeg spawn error: ${err.message}`)
-      forget()
-      if (!res.headersSent) res.writeHead(502)
-      if (!res.writableEnded) res.end()
-    })
+    const start = (encoder: VideoEncoder): void => {
+      const hardware = encoder.kind !== 'libx264'
+      const child = spawn(
+        ffmpegPath,
+        buildArgs(upstream.href, probe, isVod, startSeconds, { ...options, encoder }),
+        { stdio: ['ignore', 'pipe', 'pipe'] }
+      )
+      current = child
+      children.add(child)
+      if (sessionId) sessions.set(sessionId, child)
 
-    res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' })
-    child.stdout.pipe(res)
+      let started = false
+      let finished = false
+      const begin = (): void => {
+        started = true
+        if (hardware) hardwareFailures = 0
+        res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'no-store' })
+      }
+
+      // A hardware pipeline that dies before its first byte (a driver
+      // hiccup, a source the GPU won't take) is retried on libx264, unseen by
+      // the renderer — which is why a hardware run's headers wait for its
+      // first output: until then the request can still be answered by the
+      // retry. Killed children (seek, client gone) carry a signal and don't
+      // count as failures.
+      const finish = (code: number | null, signal: NodeJS.Signals | null): void => {
+        if (finished) return
+        finished = true
+        forget(child)
+        if (current !== child) return
+        if (hardware && !started && code !== 0 && signal === null && !res.destroyed) {
+          hardwareFailures++
+          logError(
+            `[media-proxy] ${describeEncoder(encoder)} failed before any output; retrying with libx264`
+          )
+          start(SOFTWARE_ENCODER)
+          return
+        }
+        if (!res.headersSent) res.writeHead(502)
+        if (!res.writableEnded) res.end()
+      }
+
+      child.stderr.on('data', (chunk: Buffer) => {
+        logError(`[media-proxy] ffmpeg: ${chunk.toString().trim()}`)
+      })
+      child.on('error', (err) => {
+        logError(`[media-proxy] ffmpeg spawn error: ${err.message}`)
+        finish(1, null)
+      })
+      child.on('close', finish)
+
+      if (hardware) {
+        child.stdout.once('data', (chunk: Buffer) => {
+          child.stdout.pause()
+          begin()
+          res.write(chunk)
+          child.stdout.pipe(res)
+        })
+      } else {
+        begin()
+        child.stdout.pipe(res)
+      }
+    }
 
     // The response closing (client went away, or the pipe finished) is what
     // ends this child. `res` 'close' is the reliable signal for that; the
     // request's own 'close' has changed meaning across Node versions.
     res.on('close', () => {
-      forget()
-      child.kill('SIGKILL')
+      if (!current) return
+      forget(current)
+      current.kill('SIGKILL')
     })
-    child.on('close', () => {
-      forget()
-      if (!res.writableEnded) res.end()
-    })
+
+    start(firstEncoder)
   })
 
   await new Promise<void>((resolve, reject) => {
