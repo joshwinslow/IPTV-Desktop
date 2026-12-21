@@ -14,6 +14,8 @@ type Props = {
   categoryId: string
   /** Opens this title's detail page on its category route (`?open=`). */
   openId: number
+  /** The grid's active filter, forwarded so the detail page's breadcrumb can restore it. */
+  fromQuery?: string
   /** The image `sizes` hint, matching how wide the caller lays the tile out. */
   sizes: string
   /** Width / layout classes from the caller (a fixed row width, or a grid cell). */
@@ -35,6 +37,7 @@ export default function PosterTile({
   to,
   categoryId,
   openId,
+  fromQuery,
   sizes,
   className
 }: Props): React.JSX.Element {
@@ -51,7 +54,7 @@ export default function PosterTile({
     <Link
       to={to}
       params={{ categoryId }}
-      search={{ open: openId }}
+      search={fromQuery ? { open: openId, q: fromQuery } : { open: openId }}
       aria-label={label}
       title={title}
       className={cn('group/poster block rounded-xl focus-visible:outline-none', className)}

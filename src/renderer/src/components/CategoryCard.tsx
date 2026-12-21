@@ -77,13 +77,16 @@ type Props = {
   to?: CategoryRoute
   /** Used when no keyword in the category name matches. */
   fallbackIcon?: LucideIcon
+  /** The grid's active filter, forwarded so the destination's breadcrumb can restore it. */
+  fromQuery?: string
 }
 
 export default function CategoryCard({
   category,
   favorited,
   to = '/categories/$categoryId',
-  fallbackIcon = Tv
+  fallbackIcon = Tv,
+  fromQuery
 }: Props): React.JSX.Element {
   // Wrapped in an object rather than returned bare: a memo that resolves
   // directly to a component type reads as creating a component during render.
@@ -107,6 +110,7 @@ export default function CategoryCard({
       <Link
         to={to}
         params={{ categoryId: category.category_id }}
+        search={fromQuery ? { q: fromQuery } : undefined}
         className="flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
       >
         <div className="size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-primary/15 flex items-center justify-center flex-shrink-0">

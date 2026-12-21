@@ -11,7 +11,7 @@ import {
   type CategorySortMode
 } from '@renderer/lib/categorySort'
 import { cardGridClass, pageBodyPaddingClass } from '@renderer/lib/uiClasses'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { type LucideIcon } from 'lucide-react'
 
 // The shared shell behind all three category grids (Live TV, Movies, Series).
@@ -57,6 +57,9 @@ type Props = {
    * default mode is "Favorites First") both come off.
    */
   favorites?: boolean
+  /** The filter text. Owned by the route (a `?q=` search param) so it survives navigation. */
+  query: string
+  onQueryChange: (query: string) => void
 }
 
 export default function CategoryGridPage({
@@ -66,9 +69,10 @@ export default function CategoryGridPage({
   categories,
   to,
   fallbackIcon,
-  favorites = false
+  favorites = false,
+  query,
+  onQueryChange
 }: Props): React.JSX.Element {
-  const [query, setQuery] = useState('')
   const favoriteCategoryIds = useFavoriteCategoryIds()
   const sortMode = useCategorySortMode()
   const effectiveSortMode = favorites ? sortMode : 'alphabetical'
@@ -103,7 +107,7 @@ export default function CategoryGridPage({
         crumbs={crumbs}
         actions={
           <div className="flex items-center gap-2">
-            <FilterInput value={query} onChange={setQuery} placeholder="Search" />
+            <FilterInput value={query} onChange={onQueryChange} placeholder="Search" />
             {favorites && <CategorySortMenu />}
           </div>
         }
@@ -132,6 +136,7 @@ export default function CategoryGridPage({
                 key={cat.category_id}
                 category={cat}
                 to={to}
+                fromQuery={query.trim() || undefined}
                 fallbackIcon={fallbackIcon}
                 favorited={favorites ? favoriteCategoryIds.has(cat.category_id) : undefined}
               />
