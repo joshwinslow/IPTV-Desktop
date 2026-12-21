@@ -47,8 +47,7 @@ function ViewFavoritesCard({
 function FavoriteCard({ favorite }: { favorite: FavoriteStream }): React.JSX.Element {
   return (
     <Link
-      to="/categories/$categoryId"
-      params={{ categoryId: favorite.categoryId }}
+      to="/favorites"
       search={{ openStream: favorite.streamId }}
       className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
     >

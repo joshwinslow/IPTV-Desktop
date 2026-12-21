@@ -10,6 +10,7 @@ import { useMemo } from 'react'
 
 const RouteComponent = (): React.JSX.Element => {
   const allStreams = Route.useLoaderData()
+  const { openStream } = Route.useSearch()
   // Filter the loader's streams by live membership (like /lists/$listId) so
   // unfavoriting a channel from this page drops its row immediately instead
   // of waiting for the loader to re-run on the next visit.
@@ -36,7 +37,7 @@ const RouteComponent = (): React.JSX.Element => {
         />
       ) : (
         <div className="flex-1 min-h-0">
-          <PlayerGuideSplit streams={streams} />
+          <PlayerGuideSplit streams={streams} initialStreamId={openStream ?? null} />
         </div>
       )}
     </div>
@@ -45,6 +46,11 @@ const RouteComponent = (): React.JSX.Element => {
 
 export const Route = createFileRoute('/favorites/')({
   component: RouteComponent,
+  // Lets the Home page open a favorite straight into the favorites guide.
+  validateSearch: (search: Record<string, unknown>): { openStream?: number } => ({
+    openStream:
+      search.openStream === undefined ? undefined : Number(search.openStream as string | number)
+  }),
   // Re-runs on every navigation so favorites toggled since the last visit
   // show up; repeat visits stay cheap because the category stream lists come
   // from the query cache instead of re-hitting the slow, request-capped panel.
