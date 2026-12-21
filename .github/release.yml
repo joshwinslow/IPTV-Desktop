@@ -1,0 +1,10 @@
+# Shapes the auto-generated release notes (the draft job runs --generate-notes).
+# Notes are built from PR titles, so write those for users, not for us.
+changelog:
+  exclude:
+    authors:
+      - dependabot
+  categories:
+    - title: Changes
+      labels:
+        - '*'

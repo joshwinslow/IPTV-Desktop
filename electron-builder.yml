@@ -20,6 +20,10 @@ nsis:
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
+  # Lowercase and hyphenated like the other artifacts. The default keeps the
+  # space in "IPTV Desktop", which GitHub rewrites to a dot on upload, leaving
+  # the zip and its .blockmap with different names.
+  artifactName: ${name}-${version}-${arch}-mac.${ext}
   entitlementsInherit: build/entitlements.mac.plist
   notarize: false
 dmg:
