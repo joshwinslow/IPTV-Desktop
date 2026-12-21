@@ -10,6 +10,10 @@ updates:
     ignore:
       - dependency-name: electron
         update-types: [version-update:semver-major]
+      # Types must match the Node that Electron embeds (Electron 45 = Node 24),
+      # not the newest Node. Bump this by hand when Electron moves to a new Node.
+      - dependency-name: '@types/node'
+        versions: ['>=25']
   - package-ecosystem: github-actions
     directory: /
     schedule:
