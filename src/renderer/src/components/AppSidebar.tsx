@@ -9,6 +9,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
+  RefreshCw,
   Settings,
   Star,
   Trash2,
@@ -40,6 +41,7 @@ import {
   useChannelLists,
   type ChannelList
 } from '@renderer/lib/channelLists'
+import { installUpdate, useUpdateState } from '@renderer/lib/updateState'
 import {
   setActiveSource,
   sourceDisplayName,
@@ -101,6 +103,7 @@ export default function AppSidebar({
   const channelLists = useChannelLists()
   const sources = useSources()
   const activeSource = useActiveSource()
+  const updateState = useUpdateState()
   const [listsOpen, setListsOpen] = useState(true)
   // Collapsed-rail flyout state. The tooltip on the same trigger must be
   // controlled too: Radix re-opens it when the closing menu focuses the
@@ -372,8 +375,11 @@ export default function AppSidebar({
         )}
       </nav>
 
-      {/* Footer: Settings */}
+      {/* Footer: update prompt (only once a download is ready) + Settings */}
       <div className="mt-auto px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 pt-3 md:pt-3.5 lg:pt-4 xl:pt-4 2xl:pt-4 border-t border-outline-variant">
+        {updateState.status === 'ready' && (
+          <UpdateButton version={updateState.version} collapsed={collapsed} />
+        )}
         <NavLink
           item={{ label: 'Settings', path: '/settings', icon: <Settings className={iconClass} /> }}
           active={location.pathname === '/settings'}
@@ -469,6 +475,39 @@ function NavLink({
     <Tooltip>
       <TooltipTrigger asChild>{link}</TooltipTrigger>
       <TooltipContent side="right">{item.label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+// Shown only when an update has finished downloading. Clicking restarts into
+// the new version; ignoring it is fine, since it installs on the next quit.
+function UpdateButton({
+  version,
+  collapsed
+}: {
+  version: string
+  collapsed: boolean
+}): React.JSX.Element {
+  const button = (
+    <button
+      onClick={installUpdate}
+      aria-label={collapsed ? `Restart to update to version ${version}` : undefined}
+      className={cn(
+        collapsed ? railRowClass : rowClass,
+        'mb-1 text-primary bg-primary/12 hover:bg-primary/20 font-semibold'
+      )}
+    >
+      <RefreshCw className={iconClass} />
+      {!collapsed && <span className="flex-1">Restart to update</span>}
+    </button>
+  )
+
+  if (!collapsed) return button
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="right">Restart to update to {version}</TooltipContent>
     </Tooltip>
   )
 }

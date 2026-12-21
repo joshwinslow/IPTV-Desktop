@@ -43,3 +43,14 @@ export type EpgRequest = {
   windowStart?: number
   windowEnd?: number
 }
+
+// Auto-update state, pushed from main to the renderer. 'unsupported' covers
+// builds that can't self-update (dev, unsigned macOS, the .deb) - the UI
+// points those users at the GitHub release page instead.
+export type UpdateState =
+  | { status: 'unsupported' }
+  | { status: 'idle'; checkedAt?: number }
+  | { status: 'checking' }
+  | { status: 'downloading'; version: string; percent: number }
+  | { status: 'ready'; version: string }
+  | { status: 'error'; message: string }

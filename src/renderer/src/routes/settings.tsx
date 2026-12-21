@@ -15,7 +15,14 @@ import {
   Trash2
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import type { UpdateState } from '@renderer/lib/updateState'
 import { Button } from '@/components/ui/button'
+import {
+  RELEASES_URL,
+  checkForUpdates,
+  installUpdate,
+  useUpdateState
+} from '@renderer/lib/updateState'
 import {
   Dialog,
   DialogContent,
@@ -63,6 +70,23 @@ export const Route = createFileRoute('/settings')({
   component: SettingsPage
 })
 
+function updateStatusText(state: UpdateState): string {
+  switch (state.status) {
+    case 'unsupported':
+      return 'This build doesn\u2019t update itself. Download new versions from GitHub.'
+    case 'checking':
+      return 'Checking for updates\u2026'
+    case 'downloading':
+      return `Downloading version ${state.version}\u2026 ${state.percent}%`
+    case 'ready':
+      return `Version ${state.version} is ready. It installs when you restart.`
+    case 'error':
+      return `Couldn\u2019t check for updates: ${state.message}`
+    case 'idle':
+      return state.checkedAt ? 'You\u2019re up to date.' : 'Updates download automatically.'
+  }
+}
+
 type EditorState = { mode: 'add' } | { mode: 'edit'; source: XtreamSource }
 
 function SettingsPage(): React.JSX.Element {
@@ -71,6 +95,7 @@ function SettingsPage(): React.JSX.Element {
   const activeSource = useActiveSource()
   const [liveBuffer, setLiveBuffer] = useState(getLiveBufferSeconds)
   const themePreference = useThemePreference()
+  const updateState = useUpdateState()
 
   const [editorState, setEditorState] = useState<EditorState | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<XtreamSource | null>(null)
@@ -321,6 +346,55 @@ function SettingsPage(): React.JSX.Element {
                 <span className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] font-semibold text-foreground tabular-nums select-text">
                   {window.api.appVersion}
                 </span>
+              </div>
+              <div className="mt-5 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p
+                    role="status"
+                    className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant"
+                  >
+                    {updateStatusText(updateState)}
+                  </p>
+                  {updateState.status === 'downloading' && (
+                    <div
+                      role="progressbar"
+                      aria-label="Update download progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={updateState.percent}
+                      className="mt-2 h-1.5 w-48 rounded-full bg-surface-container-high overflow-hidden"
+                    >
+                      <div
+                        className="h-full bg-primary transition-[width]"
+                        style={{ width: `${updateState.percent}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {updateState.status === 'unsupported' ? (
+                    <Button variant="outline" asChild className="rounded-full">
+                      <a href={RELEASES_URL} target="_blank" rel="noreferrer">
+                        Download from GitHub
+                      </a>
+                    </Button>
+                  ) : updateState.status === 'ready' ? (
+                    <Button onClick={installUpdate} className="rounded-full">
+                      Restart to update
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      onClick={checkForUpdates}
+                      disabled={
+                        updateState.status === 'checking' || updateState.status === 'downloading'
+                      }
+                      className="rounded-full"
+                    >
+                      Check for updates
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           </div>

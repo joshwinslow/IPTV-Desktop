@@ -36,3 +36,7 @@ deb:
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
+publish:
+  provider: github
+  owner: joshwinslow
+  repo: IPTV-Desktop

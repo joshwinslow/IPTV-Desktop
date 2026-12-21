@@ -12,6 +12,7 @@ import {
   updateSettings,
   onSettingsChange
 } from './settingsStore'
+import { registerUpdater } from './updater'
 import { initLogger, registerLogsService, logError } from './logger'
 import { handleSync, isAppUrl, setAppUrl } from './ipcGuard'
 
@@ -196,6 +197,7 @@ app.whenReady().then(async () => {
   registerCredentialsService()
   registerSettingsService()
   registerLogsService()
+  registerUpdater()
 
   // Keep the native window chrome (titlebar overlay, dialogs, menus) in sync
   // with the app theme. Settings changes just steer themeSource; the actual
