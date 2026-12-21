@@ -81,7 +81,8 @@ function updateStatusText(state: UpdateState): string {
     case 'ready':
       return `Version ${state.version} is ready. It installs when you restart.`
     case 'error':
-      return `Couldn\u2019t check for updates: ${state.message}`
+      // The raw error (often a full HTTP response) is in the log file, not for users.
+      return 'Couldn\u2019t check for updates. Try again later, or download the latest version from GitHub.'
     case 'idle':
       return state.checkedAt ? 'You\u2019re up to date.' : 'Updates download automatically.'
   }
