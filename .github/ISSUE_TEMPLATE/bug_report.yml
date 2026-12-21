@@ -1,0 +1,40 @@
+name: Bug report
+description: Something isn't working
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Before attaching logs or screenshots, check them for credentials** (server URL, username, password). Logs are redacted, but double-check.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown in Settings.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows, macOS, Linux (AppImage), Linux (deb)]
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider type
+      description: Xtream Codes panel; the provider's name is optional.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Steps to reproduce, what you expected, what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log output
+      description: "The log file is `logs/app.log` inside the app's data folder (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS, `~/.config` on Linux)."
+      render: text

@@ -4,6 +4,15 @@
   "description": "A desktop IPTV player for Xtream Codes providers, with live channel browsing, an EPG guide, and HLS playback.",
   "main": "./out/main/index.js",
   "author": "Josh Winslow",
+  "license": "MIT",
+  "homepage": "https://github.com/joshwinslow/IPTV-Desktop#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joshwinslow/IPTV-Desktop.git"
+  },
+  "bugs": {
+    "url": "https://github.com/joshwinslow/IPTV-Desktop/issues"
+  },
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",
