@@ -9,6 +9,7 @@ import {
   parseProbe,
   parseUpstream,
   PROTOCOL_WHITELIST,
+  userAgentArgs,
   SOFTWARE_ENCODER,
   transcodesVideo,
   type MediaProbe,
@@ -166,6 +167,7 @@ async function runProbe(url: string): Promise<MediaProbe> {
         '5000000',
         '-analyzeduration',
         '5000000',
+        ...userAgentArgs(upstreamUserAgent),
         ...PROTOCOL_WHITELIST,
         '-i',
         url
@@ -208,7 +210,12 @@ async function runProbe(url: string): Promise<MediaProbe> {
   return probe
 }
 
-export async function startMediaProxy(): Promise<number> {
+// The app's own (Chromium) user agent, sent on every upstream fetch — see
+// BuildOptions.userAgent. Set by startMediaProxy.
+let upstreamUserAgent: string | undefined
+
+export async function startMediaProxy(userAgent?: string): Promise<number> {
+  upstreamUserAgent = userAgent
   // A handful of one-second test encodes, off the startup path — the first
   // VOD transcode awaits the result.
   void detectVideoEncoder(ffmpegPath)
@@ -296,7 +303,8 @@ export async function startMediaProxy(): Promise<number> {
       tonemap: reencodeHevc && probe.hdr ? supportsTonemap() : false,
       // Only consulted by VOD video transcodes; checking is a one-time spawn.
       readrateCatchup: isVod ? supportsReadrateCatchup() : false,
-      threads: VOD_TRANSCODE_THREADS
+      threads: VOD_TRANSCODE_THREADS,
+      userAgent: upstreamUserAgent
     }
     // Detection was started with the proxy, so this only waits if a VOD
     // transcode is requested within the first second or so of launch.

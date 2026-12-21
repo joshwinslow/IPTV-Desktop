@@ -25,7 +25,10 @@ describe('buildArgs', () => {
   it('live with an unknown probe copies video and transcodes audio', () => {
     const args = buildArgs(URL_IN, unknown, false, 0)
     expect(args).toMatchSnapshot()
-    expect(args).toContain('-reconnect_streamed')
+    // FFmpeg 9.1 + -reconnect_streamed on an HLS input hung before the first
+    // segment (Dec 2026).
+    expect(args).not.toContain('-reconnect_streamed')
+    expect(args.join(' ')).toContain('-reconnect 1 -reconnect_delay_max 4')
     expect(args.join(' ')).toContain('-c:v copy')
     expect(args.join(' ')).toContain('-c:a aac -ac 2')
   })
@@ -244,6 +247,24 @@ describe('protocol whitelist', () => {
       const i = args.indexOf('-i')
       expect(args.slice(i - 2, i)).toEqual(['-protocol_whitelist', 'http,https,tcp,tls,crypto'])
     }
+  })
+})
+
+describe('user agent', () => {
+  const UA = 'Mozilla/5.0 (X11; Linux x86_64) iptv-desktop/0.1.1 Chrome/142.0.0.0'
+
+  it('is sent on live and VOD inputs, ahead of the whitelist', () => {
+    for (const args of [
+      buildArgs(URL_IN, unknown, false, 0, { userAgent: UA }),
+      buildArgs(URL_IN, unknown, true, 30, { userAgent: UA })
+    ]) {
+      const i = args.indexOf('-i')
+      expect(args.slice(i - 4, i - 2)).toEqual(['-user_agent', UA])
+    }
+  })
+
+  it('is omitted when unknown', () => {
+    expect(buildArgs(URL_IN, unknown, false, 0)).not.toContain('-user_agent')
   })
 })
 

@@ -30,6 +30,10 @@ export type BuildOptions = {
   // Which H.264 encoder a VOD video transcode uses (see videoEncoder.ts for
   // detection). Omitted means libx264. Live always uses libx264.
   encoder?: VideoEncoder
+  // Sent as -user_agent. Pass the app's own (Chromium) user agent: a panel
+  // CDN answered ffmpeg's default `Lavf/…` with 403 on live playlist reloads,
+  // ending the stream ~12s in, while the same requests from hls.js succeed.
+  userAgent?: string
 }
 
 // A hardware encoder drops a VOD transcode from ~1.5-13 CPU cores to a few
@@ -190,6 +194,11 @@ export const COPYABLE_AUDIO = new Set(['aac', 'mp3'])
 // segments. Goes immediately before `-i` in every spawn.
 export const PROTOCOL_WHITELIST = ['-protocol_whitelist', 'http,https,tcp,tls,crypto']
 
+/** `-user_agent` for an input (see BuildOptions.userAgent); nothing if unknown. */
+export function userAgentArgs(userAgent?: string): string[] {
+  return userAgent ? ['-user_agent', userAgent] : []
+}
+
 export function parseProbe(stderr: string): MediaProbe {
   const duration = stderr.match(/Duration:\s*(\d+):(\d\d):(\d\d)\.(\d+)/)
   // The whole video stream line, e.g.
@@ -247,12 +256,13 @@ export function buildArgs(
     '-hide_banner',
     '-loglevel',
     'error',
-    // Resume dropped upstream HTTP connections instead of ending the pipe
+    // Resume dropped upstream HTTP connections instead of ending the pipe.
+    // No -reconnect_streamed: live inputs are always HLS playlists, and with
+    // FFmpeg 9.1 it makes the HLS demuxer retry segment connections the CDN
+    // has closed ("Error reading HTTP response… Will reconnect") until the
+    // first segment fails — live hung on "Converting…" forever (Dec 2026).
     '-reconnect',
     '1',
-    // Live streams can't be re-ranged on reconnect; VOD files can, and the
-    // flag would force a restart-from-zero rather than a resume.
-    ...(isVod ? [] : ['-reconnect_streamed', '1']),
     '-reconnect_delay_max',
     '4',
     // Input seeking (before -i): ffmpeg issues a Range request and starts
@@ -272,6 +282,7 @@ export function buildArgs(
     // Before -i: the input's decoder threads. Repeated after -c:v for x264.
     ...(threads ? ['-threads', threads, '-filter_threads', threads] : []),
     ...(hardware ? hardware.input : []),
+    ...userAgentArgs(options.userAgent),
     ...PROTOCOL_WHITELIST,
     '-i',
     url,
