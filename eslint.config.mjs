@@ -39,5 +39,13 @@ export default defineConfig(
       'react-refresh/only-export-components': 'off'
     }
   },
+  {
+    // TanStack Router file-based routes must export `Route` next to their
+    // page component; the router plugin owns hot reload for these files.
+    files: ['src/renderer/src/routes/**/*.tsx'],
+    rules: {
+      'react-refresh/only-export-components': 'off'
+    }
+  },
   eslintConfigPrettier
 )

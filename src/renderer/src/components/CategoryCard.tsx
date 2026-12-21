@@ -61,9 +61,7 @@ function getCategoryIcon(name: string, fallback: LucideIcon): LucideIcon {
 
 /** The category-grid routes this card can link into. */
 export type CategoryRoute =
-  | '/categories/$categoryId'
-  | '/movies/$categoryId'
-  | '/series/$categoryId'
+  '/categories/$categoryId' | '/movies/$categoryId' | '/series/$categoryId'
 
 type Props = {
   category: Category
