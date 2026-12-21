@@ -165,6 +165,7 @@ app.whenReady().then(async () => {
   const mediaProxyPort = await startMediaProxy()
   handleSync('media-proxy-port', () => mediaProxyPort)
   handleSync('media-proxy-token', () => getMediaProxyToken())
+  handleSync('app:get-version', () => app.getVersion())
 
   // Nothing in the app needs camera, mic, location, notifications etc.;
   // only the player's fullscreen button asks for anything.

@@ -3,6 +3,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   Eraser,
+  Info,
   Monitor,
   MonitorPlay,
   Moon,
@@ -298,6 +299,29 @@ function SettingsPage(): React.JSX.Element {
               <p className="mt-4 text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
                 System matches your OS appearance and updates automatically when it changes.
               </p>
+            </div>
+          </div>
+
+          {/* About card */}
+          <div className="mt-8 glass-panel rounded-2xl overflow-hidden">
+            <div className="px-5 md:px-6 lg:px-6 xl:px-7 2xl:px-7 py-4 md:py-4.5 lg:py-5 xl:py-5 2xl:py-5 border-b border-outline-variant">
+              <div className="flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5">
+                <Info className="size-[18px] md:size-5 lg:size-5 xl:size-[22px] 2xl:size-6 text-primary" />
+                <h2 className="text-[16px] md:text-[17px] lg:text-[18px] xl:text-[19px] 2xl:text-[20px] font-semibold tracking-tight text-foreground">
+                  About
+                </h2>
+              </div>
+            </div>
+
+            <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8">
+              <div className="flex items-center justify-between gap-4">
+                <span className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
+                  Version
+                </span>
+                <span className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] font-semibold text-foreground tabular-nums select-text">
+                  {window.api.appVersion}
+                </span>
+              </div>
             </div>
           </div>
         </div>
