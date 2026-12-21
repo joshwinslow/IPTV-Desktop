@@ -9,7 +9,7 @@ import type { VodKind } from '@renderer/lib/vodCategoryPrefs'
 // Each mode has one fixed, natural direction (no asc/desc toggle): nobody
 // wants "worst rated first". Deliberately absent: "Recently added" — `added`
 // (movies) and `last_modified` (series) are the panel's import time on the
-// panels measured (provider2: 8,049 of 8,050 series stamped within 40 minutes).
+// panels measured (the VOD test panel: 8,049 of 8,050 series stamped within 40 minutes).
 
 export type VodSortMode = 'title' | 'newest' | 'rating'
 

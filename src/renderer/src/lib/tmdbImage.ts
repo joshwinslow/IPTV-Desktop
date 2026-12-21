@@ -1,4 +1,4 @@
-// Panel artwork is almost always a TMDB CDN URL at one fixed size (provider2:
+// Panel artwork is almost always a TMDB CDN URL at one fixed size (the VOD test panel:
 // every poster is `w600_and_h900_bestv2`, ~115 KB, and backdrops `w1280`).
 // TMDB serves the same image at other widths by swapping the size segment, so
 // a srcset lets Chromium pick the smallest file that's still sharp at the
