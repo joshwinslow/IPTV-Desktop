@@ -163,7 +163,9 @@ app.whenReady().then(async () => {
 
   // Local ffmpeg proxy: live channels whose Dolby audio Chromium can't decode,
   // and VOD titles in containers it can't demux at all (.mkv).
-  const mediaProxyPort = await startMediaProxy()
+  // ffmpeg fetches with the same user agent as the renderer's hls.js — a
+  // panel CDN refused ffmpeg's default one (see ffmpegArgs.ts).
+  const mediaProxyPort = await startMediaProxy(session.defaultSession.getUserAgent())
   handleSync('media-proxy-port', () => mediaProxyPort)
   handleSync('media-proxy-token', () => getMediaProxyToken())
   handleSync('app:get-version', () => app.getVersion())
