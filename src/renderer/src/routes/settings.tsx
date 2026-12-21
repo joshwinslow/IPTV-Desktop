@@ -1,4 +1,4 @@
-import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import PageLayout from '@renderer/components/PageLayout'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
@@ -45,7 +45,6 @@ import {
   useSources,
   type XtreamSource
 } from '@renderer/lib/sources'
-import { pageBodyPaddingClass } from '@renderer/lib/uiClasses'
 import { setThemePreference, useThemePreference, type ThemePreference } from '@renderer/lib/theme'
 
 const THEME_OPTIONS: { value: ThemePreference; label: string; icon: React.ReactNode }[] = [
@@ -138,10 +137,8 @@ function SettingsPage(): React.JSX.Element {
   }
 
   return (
-    <div>
-      <BreadCrumbs crumbs={[{ label: 'Home', to: '/' }, { label: 'Settings' }]} />
-
-      <div className={pageBodyPaddingClass}>
+    <PageLayout crumbs={[{ label: 'Home', to: '/' }, { label: 'Settings' }]}>
+      <div>
         <div className="max-w-2xl mx-auto">
           <div className="mb-10">
             <h1 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
@@ -476,6 +473,6 @@ function SettingsPage(): React.JSX.Element {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </PageLayout>
   )
 }

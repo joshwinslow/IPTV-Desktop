@@ -1,5 +1,6 @@
 import { type Category } from '@renderer/api/xtream-service'
-import BreadCrumbs, { type Crumb } from '@renderer/components/BreadCrumbs'
+import { type Crumb } from '@renderer/components/BreadCrumbs'
+import PageLayout from '@renderer/components/PageLayout'
 import CategoryCard, { type CategoryRoute } from '@renderer/components/CategoryCard'
 import FilterInput from '@renderer/components/FilterInput'
 import SortDropdown, { type SortOption } from '@renderer/components/SortDropdown'
@@ -10,7 +11,7 @@ import {
   useCategorySortMode,
   type CategorySortMode
 } from '@renderer/lib/categorySort'
-import { cardGridClass, pageBodyPaddingClass } from '@renderer/lib/uiClasses'
+import { cardGridClass } from '@renderer/lib/uiClasses'
 import { useEffect, useMemo, useRef } from 'react'
 import { type LucideIcon } from 'lucide-react'
 
@@ -102,48 +103,45 @@ export default function CategoryGridPage({
     // Same shape as the guide routes: the page owns the viewport height and
     // only the grid below scrolls, so the breadcrumb row's search + sort stay
     // put instead of scrolling away with the cards.
-    <div className="h-full flex flex-col">
-      <BreadCrumbs
-        crumbs={crumbs}
-        actions={
-          <div className="flex items-center gap-2">
-            <FilterInput value={query} onChange={onQueryChange} placeholder="Search" />
-            {favorites && <CategorySortMenu />}
-          </div>
-        }
-      />
-
-      <div ref={scrollRef} className={`flex-1 min-h-0 overflow-y-auto ${pageBodyPaddingClass}`}>
-        <div className="mb-8">
-          <h2 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
-            {heading}
-          </h2>
-          <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant max-w-2xl">
-            {description}
-          </p>
+    <PageLayout
+      crumbs={crumbs}
+      scrollRef={scrollRef}
+      actions={
+        <div className="flex items-center gap-2">
+          <FilterInput value={query} onChange={onQueryChange} placeholder="Search" />
+          {favorites && <CategorySortMenu />}
         </div>
-
-        {sortedCategories.length === 0 ? (
-          <p className="text-[13px] md:text-[14px] text-on-surface-variant">
-            {query.trim()
-              ? `No categories match “${query.trim()}”.`
-              : 'This source has no categories here.'}
-          </p>
-        ) : (
-          <div className={cardGridClass}>
-            {sortedCategories.map((cat) => (
-              <CategoryCard
-                key={cat.category_id}
-                category={cat}
-                to={to}
-                fromQuery={query.trim() || undefined}
-                fallbackIcon={fallbackIcon}
-                favorited={favorites ? favoriteCategoryIds.has(cat.category_id) : undefined}
-              />
-            ))}
-          </div>
-        )}
+      }
+    >
+      <div className="mb-8">
+        <h2 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
+          {heading}
+        </h2>
+        <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant max-w-2xl">
+          {description}
+        </p>
       </div>
-    </div>
+
+      {sortedCategories.length === 0 ? (
+        <p className="text-[13px] md:text-[14px] text-on-surface-variant">
+          {query.trim()
+            ? `No categories match “${query.trim()}”.`
+            : 'This source has no categories here.'}
+        </p>
+      ) : (
+        <div className={cardGridClass}>
+          {sortedCategories.map((cat) => (
+            <CategoryCard
+              key={cat.category_id}
+              category={cat}
+              to={to}
+              fromQuery={query.trim() || undefined}
+              fallbackIcon={fallbackIcon}
+              favorited={favorites ? favoriteCategoryIds.has(cat.category_id) : undefined}
+            />
+          ))}
+        </div>
+      )}
+    </PageLayout>
   )
 }

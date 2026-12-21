@@ -1,5 +1,5 @@
 import { resolveSavedStreams, type Stream } from '@renderer/api/xtream-service'
-import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import PageLayout from '@renderer/components/PageLayout'
 import EmptyState from '@renderer/components/EmptyState'
 import EpgOptions from '@renderer/components/guide/EpgOptions'
 import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
@@ -22,16 +22,15 @@ const RouteComponent = (): React.JSX.Element => {
   )
 
   return (
-    <div className="h-full flex flex-col">
-      <BreadCrumbs
-        crumbs={[
-          { label: 'Home', to: '/' },
-          { label: 'Channel Lists' },
-          { label: list?.name ?? 'Not found' }
-        ]}
-        actions={list && streams.length > 0 ? <EpgOptions /> : undefined}
-      />
-
+    <PageLayout
+      body="fill"
+      crumbs={[
+        { label: 'Home', to: '/' },
+        { label: 'Channel Lists' },
+        { label: list?.name ?? 'Not found' }
+      ]}
+      actions={list && streams.length > 0 ? <EpgOptions /> : undefined}
+    >
       {!list ? (
         <EmptyState
           icon={ListVideo}
@@ -51,7 +50,7 @@ const RouteComponent = (): React.JSX.Element => {
           <PlayerGuideSplit streams={streams} channelList={{ id: list.id, name: list.name }} />
         </div>
       )}
-    </div>
+    </PageLayout>
   )
 }
 

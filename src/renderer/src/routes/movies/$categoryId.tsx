@@ -6,7 +6,7 @@ import {
   getVodStreams,
   type VodStream
 } from '@renderer/api/vod-service'
-import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import PageLayout from '@renderer/components/PageLayout'
 import PosterGridPage from '@renderer/components/PosterGridPage'
 import VodDetail from '@renderer/components/vod/VodDetail'
 import VodPlayer from '@renderer/components/vod/VodPlayer'
@@ -75,50 +75,9 @@ function MovieDetail({
 
   if (playback && streamUrl) {
     return (
-      <div className="h-full flex flex-col">
-        <BreadCrumbs
-          crumbs={[
-            { label: 'Home', to: '/' },
-            { label: 'Movies', to: '/movies' },
-            {
-              label: categoryName,
-              to: '/movies/$categoryId',
-              params: { categoryId },
-              search: filterQuery ? { q: filterQuery } : undefined
-            },
-            { label: metadata.title }
-          ]}
-        />
-        <div className="flex-1 min-h-0 px-6 md:px-7 lg:px-8 pb-6 md:pb-7 lg:pb-8">
-          <div className="h-full w-full overflow-hidden rounded-2xl">
-            <VodPlayer
-              src={streamUrl}
-              title={metadata.title}
-              durationSecs={metadata.runtimeSecs}
-              startAtSecs={playback.startAt}
-              initialUseProxy={needsProxy(container, info?.info?.audio?.codec_name)}
-              onClose={() => setPlayback(null)}
-              onProgress={(positionSecs, durationSecs) =>
-                recordProgress({
-                  kind: 'movie',
-                  id: String(movie.stream_id),
-                  title: metadata.title,
-                  posterUrl: metadata.posterUrl,
-                  categoryId,
-                  positionSecs,
-                  durationSecs
-                })
-              }
-            />
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="h-full flex flex-col">
-      <BreadCrumbs
+      <PageLayout
+        body="fill"
+        bodyClassName="px-6 md:px-7 lg:px-8 pb-6 md:pb-7 lg:pb-8"
         crumbs={[
           { label: 'Home', to: '/' },
           { label: 'Movies', to: '/movies' },
@@ -130,41 +89,78 @@ function MovieDetail({
           },
           { label: metadata.title }
         ]}
-      />
-      <div className="flex-1 min-h-0 overflow-y-auto px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
-        <VodDetail
-          metadata={metadata}
-          loading={isLoading}
-          back={{ label: `Back to ${categoryName}`, onClick: () => router.history.back() }}
-          actions={
-            <>
-              <button
-                onClick={() => setPlayback({ startAt: resume?.positionSecs ?? 0 })}
-                disabled={!canPlay}
-                className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 md:px-6 md:py-3 text-[14px] md:text-[15px] lg:text-[16px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Play className="size-4 md:size-[18px] lg:size-5 fill-current" />
-                {resume
-                  ? `Resume from ${formatClock(resume.positionSecs, resume.durationSecs)}`
-                  : 'Play'}
-              </button>
-              {/* Only worth showing when Play means "resume" — otherwise it
+      >
+        <div className="flex-1 min-h-0 w-full overflow-hidden rounded-2xl">
+          <VodPlayer
+            src={streamUrl}
+            title={metadata.title}
+            durationSecs={metadata.runtimeSecs}
+            startAtSecs={playback.startAt}
+            initialUseProxy={needsProxy(container, info?.info?.audio?.codec_name)}
+            onClose={() => setPlayback(null)}
+            onProgress={(positionSecs, durationSecs) =>
+              recordProgress({
+                kind: 'movie',
+                id: String(movie.stream_id),
+                title: metadata.title,
+                posterUrl: metadata.posterUrl,
+                categoryId,
+                positionSecs,
+                durationSecs
+              })
+            }
+          />
+        </div>
+      </PageLayout>
+    )
+  }
+
+  return (
+    <PageLayout
+      crumbs={[
+        { label: 'Home', to: '/' },
+        { label: 'Movies', to: '/movies' },
+        {
+          label: categoryName,
+          to: '/movies/$categoryId',
+          params: { categoryId },
+          search: filterQuery ? { q: filterQuery } : undefined
+        },
+        { label: metadata.title }
+      ]}
+    >
+      <VodDetail
+        metadata={metadata}
+        loading={isLoading}
+        back={{ label: `Back to ${categoryName}`, onClick: () => router.history.back() }}
+        actions={
+          <>
+            <button
+              onClick={() => setPlayback({ startAt: resume?.positionSecs ?? 0 })}
+              disabled={!canPlay}
+              className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 md:px-6 md:py-3 text-[14px] md:text-[15px] lg:text-[16px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Play className="size-4 md:size-[18px] lg:size-5 fill-current" />
+              {resume
+                ? `Resume from ${formatClock(resume.positionSecs, resume.durationSecs)}`
+                : 'Play'}
+            </button>
+            {/* Only worth showing when Play means "resume" — otherwise it
                   would just be a second button doing the same thing. */}
-              {resume && (
-                <button
-                  onClick={() => setPlayback({ startAt: 0 })}
-                  disabled={!canPlay}
-                  className="inline-flex items-center gap-2 rounded-full glass-panel px-4 py-2.5 md:px-5 md:py-3 text-[13px] md:text-[14px] lg:text-[15px] font-semibold text-on-surface-variant transition-colors hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <RotateCcw className="size-4 md:size-[17px]" />
-                  Start over
-                </button>
-              )}
-            </>
-          }
-        />
-      </div>
-    </div>
+            {resume && (
+              <button
+                onClick={() => setPlayback({ startAt: 0 })}
+                disabled={!canPlay}
+                className="inline-flex items-center gap-2 rounded-full glass-panel px-4 py-2.5 md:px-5 md:py-3 text-[13px] md:text-[14px] lg:text-[15px] font-semibold text-on-surface-variant transition-colors hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <RotateCcw className="size-4 md:size-[17px]" />
+                Start over
+              </button>
+            )}
+          </>
+        }
+      />
+    </PageLayout>
   )
 }
 

@@ -1,4 +1,5 @@
-import BreadCrumbs, { type Crumb } from '@renderer/components/BreadCrumbs'
+import { type Crumb } from '@renderer/components/BreadCrumbs'
+import PageLayout from '@renderer/components/PageLayout'
 import FilterInput from '@renderer/components/FilterInput'
 import SortDropdown from '@renderer/components/SortDropdown'
 import PosterTile, { type PosterRoute } from '@renderer/components/vod/PosterTile'
@@ -161,64 +162,59 @@ export default function PosterGridPage({
   }, [virtualizer, columns, contentWidth])
 
   return (
-    <div className="h-full flex flex-col">
-      <BreadCrumbs
-        crumbs={crumbs}
-        actions={
-          <div className="flex items-center gap-2">
-            <FilterInput value={query} onChange={onQueryChange} placeholder="Search" />
-            <div className="flex items-center px-1 py-1 rounded-full glass-panel">
-              <SortDropdown
-                ariaLabel={`Sort ${noun}: ${sortLabel}`}
-                menuLabel={`Sort ${noun} by`}
-                value={sortMode}
-                options={VOD_SORT_OPTIONS}
-                onChange={(mode) => setVodSortMode(kind, mode)}
-              />
+    <PageLayout
+      crumbs={crumbs}
+      scrollRef={scrollRef}
+      bodyClassName="pt-1"
+      actions={
+        <div className="flex items-center gap-2">
+          <FilterInput value={query} onChange={onQueryChange} placeholder="Search" />
+          <div className="flex items-center px-1 py-1 rounded-full glass-panel">
+            <SortDropdown
+              ariaLabel={`Sort ${noun}: ${sortLabel}`}
+              menuLabel={`Sort ${noun} by`}
+              value={sortMode}
+              options={VOD_SORT_OPTIONS}
+              onChange={(mode) => setVodSortMode(kind, mode)}
+            />
+          </div>
+        </div>
+      }
+    >
+      {filtered.length === 0 ? (
+        <p className="text-[13px] md:text-[14px] text-on-surface-variant">
+          {query.trim() ? `No ${noun} match “${query.trim()}”.` : `No ${noun} in this category.`}
+        </p>
+      ) : (
+        <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+          {virtualizer.getVirtualItems().map((row) => (
+            <div
+              key={row.key}
+              ref={virtualizer.measureElement}
+              data-index={row.index}
+              className={`absolute left-0 top-0 grid w-full items-start ${COL_GAP} ${ROW_PAD}`}
+              style={{
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+                transform: `translateY(${row.start}px)`
+              }}
+            >
+              {filtered.slice(row.index * columns, (row.index + 1) * columns).map((item) => (
+                <PosterTile
+                  key={item.id}
+                  title={item.title}
+                  posterUrl={item.posterUrl}
+                  progressPct={item.progressPct}
+                  to={to}
+                  categoryId={categoryId}
+                  openId={item.id}
+                  fromQuery={query.trim() || undefined}
+                  sizes={GRID_SIZES}
+                />
+              ))}
             </div>
-          </div>
-        }
-      />
-
-      <div
-        ref={scrollRef}
-        className="flex-1 min-h-0 overflow-y-auto px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pt-1 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8"
-      >
-        {filtered.length === 0 ? (
-          <p className="text-[13px] md:text-[14px] text-on-surface-variant">
-            {query.trim() ? `No ${noun} match “${query.trim()}”.` : `No ${noun} in this category.`}
-          </p>
-        ) : (
-          <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-            {virtualizer.getVirtualItems().map((row) => (
-              <div
-                key={row.key}
-                ref={virtualizer.measureElement}
-                data-index={row.index}
-                className={`absolute left-0 top-0 grid w-full items-start ${COL_GAP} ${ROW_PAD}`}
-                style={{
-                  gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-                  transform: `translateY(${row.start}px)`
-                }}
-              >
-                {filtered.slice(row.index * columns, (row.index + 1) * columns).map((item) => (
-                  <PosterTile
-                    key={item.id}
-                    title={item.title}
-                    posterUrl={item.posterUrl}
-                    progressPct={item.progressPct}
-                    to={to}
-                    categoryId={categoryId}
-                    openId={item.id}
-                    fromQuery={query.trim() || undefined}
-                    sizes={GRID_SIZES}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+          ))}
+        </div>
+      )}
+    </PageLayout>
   )
 }
