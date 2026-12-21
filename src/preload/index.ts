@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AppSettings, EpgProgram, EpgRequest, XtreamSource } from '../shared/types'
+import type {
+  AppSettings,
+  EpgProgram,
+  EpgRequest,
+  UpdateState,
+  XtreamSource
+} from '../shared/types'
 
 // Runs sandboxed (see webPreferences in main/index.ts): only `electron` can be
 // imported here, and `process` is a limited stand-in with no Node APIs.
@@ -7,6 +13,8 @@ const api = {
   // The renderer only ever needs the platform (for the custom titlebar), so
   // expose that alone rather than a general-purpose IPC/process bridge.
   platform: process.platform,
+  // From package.json via app.getVersion(); fixed for the life of the process.
+  appVersion: ipcRenderer.sendSync('app:get-version') as string,
   mediaProxyPort: ipcRenderer.sendSync('media-proxy-port') as number,
   mediaProxyToken: ipcRenderer.sendSync('media-proxy-token') as string,
   // Read synchronously at preload time so settings like theme are available
@@ -21,6 +29,14 @@ const api = {
     ipcRenderer.invoke('sources:save', sources),
   reportRendererError: (message: string, stack?: string): Promise<void> =>
     ipcRenderer.invoke('logs:report-renderer-error', { message, stack }),
+  getUpdateState: (): Promise<UpdateState> => ipcRenderer.invoke('updater:get-state'),
+  checkForUpdates: (): Promise<void> => ipcRenderer.invoke('updater:check'),
+  installUpdate: (): Promise<void> => ipcRenderer.invoke('updater:install'),
+  onUpdateState: (callback: (state: UpdateState) => void): (() => void) => {
+    const listener = (_event: unknown, state: UpdateState): void => callback(state)
+    ipcRenderer.on('updater:state', listener)
+    return () => ipcRenderer.removeListener('updater:state', listener)
+  },
   openLogsFolder: (): Promise<void> => ipcRenderer.invoke('logs:open-folder')
 }
 

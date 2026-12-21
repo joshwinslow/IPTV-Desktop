@@ -12,6 +12,7 @@ import {
   updateSettings,
   onSettingsChange
 } from './settingsStore'
+import { registerUpdater } from './updater'
 import { initLogger, registerLogsService, logError } from './logger'
 import { handleSync, isAppUrl, setAppUrl } from './ipcGuard'
 
@@ -165,6 +166,7 @@ app.whenReady().then(async () => {
   const mediaProxyPort = await startMediaProxy()
   handleSync('media-proxy-port', () => mediaProxyPort)
   handleSync('media-proxy-token', () => getMediaProxyToken())
+  handleSync('app:get-version', () => app.getVersion())
 
   // Nothing in the app needs camera, mic, location, notifications etc.;
   // only the player's fullscreen button asks for anything.
@@ -174,7 +176,7 @@ app.whenReady().then(async () => {
 
   // Xtream panels are called straight from the renderer (player_api fetches,
   // hls.js playlist/segment XHRs), and not every panel sends CORS headers —
-  // provider2.example sends none, so Chromium discards its perfectly good 200s and
+  // one of the test panels sends none, so Chromium discards its perfectly good 200s and
   // everything surfaces as "Failed to fetch". A desktop client shouldn't be
   // bound by a browser-only policy, so fill in Access-Control-Allow-Origin on
   // fetch/XHR responses that lack it. Responses that already carry one are
@@ -195,6 +197,7 @@ app.whenReady().then(async () => {
   registerCredentialsService()
   registerSettingsService()
   registerLogsService()
+  registerUpdater()
 
   // Keep the native window chrome (titlebar overlay, dialogs, menus) in sync
   // with the app theme. Settings changes just steer themeSource; the actual

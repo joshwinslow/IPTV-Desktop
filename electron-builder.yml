@@ -30,6 +30,13 @@ linux:
     - deb
   maintainer: Josh Winslow <36342291+joshwinslow@users.noreply.github.com>
   category: Utility
+deb:
+  recommends:
+    - ffmpeg
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
+publish:
+  provider: github
+  owner: joshwinslow
+  repo: IPTV-Desktop

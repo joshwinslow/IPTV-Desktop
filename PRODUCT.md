@@ -20,7 +20,7 @@ No specific competitor benchmark (Tivimate, IPTV Smarters, etc. are not targets 
 
 ## Operating Context
 
-Cross-platform desktop app (Windows/Mac/Linux via electron-builder), driven against a real, live Xtream Codes provider (currently provider.example in testing) — not a mock backend. The provider has a measured concurrency cap (~12 concurrent requests, 503s above that) and rate-limits under heavy testing, which constrains how the UI is allowed to fetch data (see Capabilities below).
+Cross-platform desktop app (Windows/Mac/Linux via electron-builder), driven against a real, live Xtream Codes provider (currently a private test provider) — not a mock backend. The provider has a measured concurrency cap (~12 concurrent requests, 503s above that) and rate-limits under heavy testing, which constrains how the UI is allowed to fetch data (see Capabilities below).
 
 ## Capabilities and Constraints
 
@@ -37,7 +37,7 @@ App name: "IPTV Desktop". No logo or marketing assets. Design language is the es
 
 ## Evidence on Hand
 
-No testimonials, case studies, or marketing assets — not applicable, this isn't a marketed product. Real backend evidence: measured provider.example Xtream provider behavior (concurrency limits, EPG endpoint quirks) is documented in the project's engineering notes and should be treated as fact, not assumption.
+No testimonials, case studies, or marketing assets — not applicable, this isn't a marketed product. Real backend evidence: measured test-provider behavior (concurrency limits, EPG endpoint quirks) is documented in the project's engineering notes and should be treated as fact, not assumption.
 
 ## Product Principles
 

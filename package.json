@@ -4,6 +4,15 @@
   "description": "A desktop IPTV player for Xtream Codes providers, with live channel browsing, an EPG guide, and HLS playback.",
   "main": "./out/main/index.js",
   "author": "Josh Winslow",
+  "license": "MIT",
+  "homepage": "https://github.com/joshwinslow/IPTV-Desktop#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joshwinslow/IPTV-Desktop.git"
+  },
+  "bugs": {
+    "url": "https://github.com/joshwinslow/IPTV-Desktop/issues"
+  },
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",
@@ -19,10 +28,14 @@
     "build:win": "npm run build && electron-builder --win --publish never",
     "build:mac": "npm run build && electron-builder --mac --publish never",
     "build:linux": "npm run build && electron-builder --linux --publish never",
+    "release:win": "npm run build && electron-builder --win --publish always",
+    "release:mac": "npm run build && electron-builder --mac --publish always",
+    "release:linux": "npm run build && electron-builder --linux --publish always",
     "test": "vitest run"
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
+    "electron-updater": "^6.8.11",
     "ffmpeg-static": "^5.3.0"
   },
   "devDependencies": {

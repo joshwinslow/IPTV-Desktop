@@ -61,7 +61,7 @@ Shape, identical for movies and series: browse rows (`VodBrowsePage` + `PosterRo
 - **The landing page is streaming-service rows, not Live TV's category-card grid** (Sep 2026, modeled on Netflix/Hulu/Disney+). A live category leads to a guide; a VOD category leads to more posters, so showing some up front is the point. Order: Continue Watching (movies: per title; series: one poster per show, using the show's 2:3 cover) → pinned categories (newest pin first) → the rest in panel order. Hidden categories drop out and are restored from a "Hidden categories" disclosure at the bottom of the page. Empty categories get no row.
 - **A row shows 20 titles, newest year first, then rating** (`lib/vodRows.ts` `sampleRow`). Panel order is effectively alphabetical and `added` is the panel's import time (a whole 28k library stamped within 30 minutes), so neither can pick what leads a row. Tiles are portrait posters because that's the only artwork the list endpoints reliably carry — landscape backdrops need a per-title `get_vod_info` for movies.
 - **Every poster tile is the bare poster — no card, no title, year or rating** — in the rows and the A–Z grid alike (one shared `PosterTile`) (the key art carries the title, as on the streaming services; the name reaches screen readers via the link's `aria-label` and hover via `title`). Portrait for series too: series lists do carry landscape `backdrop_path`, but TMDB backdrops are textless cast/scene stills, so a caption-free landscape row can't be identified at a glance — compared side by side and rejected (Sep 2026). A started title gets a progress bar inset along the bottom of its poster and a faint "Continue Watching" caption under it, in every row. Only titles with no usable artwork show their name, inside the tile. The grid's filter box is how you find a specific title by name.
-- **Artwork is requested at the displayed size** (`lib/tmdbImage.ts`): panel art is a fixed-size TMDB URL (provider2: every poster `w600_and_h900_bestv2`, ~115 KB), and TMDB serves other widths by swapping the path's size segment, so posters and backdrops get a `srcset` (posters w185–w780, backdrops w780/w1280). Non-TMDB URLs pass through untouched.
+- **Artwork is requested at the displayed size** (`lib/tmdbImage.ts`): panel art is a fixed-size TMDB URL (the VOD test panel: every poster `w600_and_h900_bestv2`, ~115 KB), and TMDB serves other widths by swapping the path's size segment, so posters and backdrops get a `srcset` (posters w185–w780, backdrops w780/w1280). Non-TMDB URLs pass through untouched.
 - **The detail page is a full-strength backdrop hero with the info over its lower left** (`VodDetail`), not a washed-out backdrop fading into the page — the old 25%-opacity-fade-halfway-down version was explicitly rejected. Left + bottom black scrims carry white text in both themes. A blurred blow-up of the poster sits underneath so the hero is never empty while a movie's backdrop (only available from `get_vod_info`) loads; a title with no backdrop keeps the blur and shows its poster beside the text.
 - **Pin/hide lives in `vodCategoryPrefs.ts`, one store per kind** (`movie` / `series`), never keyed by bare `category_id` across kinds — see the namespace note under Known limitations.
 - Deliberately not built (v1): a hero banner (series lists already carry `backdrop_path` ~98%, so a series hero would be cheap later; movies would need `get_vod_info` calls), a Recently Added row (see `added` above), and a category jump menu (row headings are the only way into a category).
@@ -83,7 +83,7 @@ Live is `/live/…/{id}.m3u8` → hls.js. VOD is a progressive file at `/movie/{
 #### Known limitations (deliberate, not unfinished)
 
 - **VOD categories have no favorite star — pin-to-top covers that job.** `categoryFavorites.ts` keys by bare `category_id`, which is only unique *within* one of the panel's three category namespaces — live, VOD, and series all number from 1 — so it stays live-only. The kind-scoped `vodCategoryPrefs.ts` stores are where a VOD category favorite would go if one is ever wanted.
-- The A–Z category grids sort by **Title / Newest / Top Rated** (`lib/vodSort.ts`, one remembered choice per kind, a `SortDropdown` pill next to the filter box). Each mode has one fixed direction — no asc/desc toggle — and titles missing the sort field go last. There is no "Recently added" / "Recently updated" mode: movies' `added` and series' `last_modified` are both the panel's import time on provider2 (Sep 24 2026: 8,049 of 8,050 series stamped within 40 minutes of each other). Re-probe before building one.
+- The A–Z category grids sort by **Title / Newest / Top Rated** (`lib/vodSort.ts`, one remembered choice per kind, a `SortDropdown` pill next to the filter box). Each mode has one fixed direction — no asc/desc toggle — and titles missing the sort field go last. There is no "Recently added" / "Recently updated" mode: movies' `added` and series' `last_modified` are both the panel's import time on the VOD test panel (Sep 24 2026: 8,049 of 8,050 series stamped within 40 minutes of each other). Re-probe before building one.
 - No subtitle support — the proxy drops subtitle streams (`-map` covers video + audio only).
 - `PlayerControls` pulls hls.js into its chunk (it uses `Hls.Events` for the quality picker), so VOD routes load it too despite never using it. Extracting the picker into a lazily-imported child would fix it; not worth destabilizing the fullscreen-portal constraint for.
 
@@ -114,7 +114,7 @@ Exception: don't apply this to structural/JS-computed pixel values that drive la
 
 `dependencies` in package.json must contain ONLY packages imported by `src/main` or `src/preload`. Everything renderer-only goes in `devDependencies` (install with `npm i -D`). The renderer is fully bundled by Vite, while `externalizeDepsPlugin` makes main/preload load `dependencies` from node_modules and electron-builder packages all of `dependencies` into the installer — so renderer libs in `dependencies` ship twice and bloat the app. If a misplaced dep is spotted, move it proactively and verify with `npm run build`.
 
-## IPTV panel (provider.example / Xtream) measured behavior
+## IPTV panel (primary test provider) measured behavior
 
 Probed July 2026 — these are server-side facts, not code bugs:
 
@@ -123,7 +123,7 @@ Probed July 2026 — these are server-side facts, not code bugs:
 - `get_short_epg&stream_id&limit=N` works (base64-encoded) — fine for now/next only.
 - Channels with an empty `epg_channel_id` genuinely have no guide data (verified against both endpoints) — empty guide rows are data absence, not a fetch failure.
 - The provider rate-limits after heavy API testing (errors surface as CORS-blocked; recovers after a few minutes).
-- provider streams are single-rendition (separate SD/HD/FHD channels), so the quality picker rarely shows on this panel; test multi-quality behavior against the Mux test stream instead.
+- The primary test panel's streams are single-rendition (separate SD/HD/FHD channels), so the quality picker rarely shows on this panel; test multi-quality behavior against the Mux test stream instead.
 
 ## Running and driving the app
 

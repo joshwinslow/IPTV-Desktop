@@ -22,7 +22,26 @@ Out of scope by design: user accounts and global search.
 
 ---
 
-## Requirements
+## Download and install
+
+Grab the installer for your OS from the [latest release](https://github.com/joshwinslow/IPTV-Desktop/releases/latest). Windows, macOS and Linux (AppImage) builds are all tested and in daily use.
+
+| OS                         | File                               | Notes                                                                                                                                                                                                           |
+| -------------------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows                    | `iptv-desktop-<version>-setup.exe` | Run the installer.                                                                                                                                                                                              |
+| macOS                      | `iptv-desktop-<version>.dmg`       | Drag to Applications. The app is not yet signed with an Apple Developer ID, so macOS will refuse to open it at first. Run `xattr -dr com.apple.quarantine "/Applications/IPTV Desktop.app"` once, then open it. |
+| Linux (Debian/Ubuntu/Mint) | `iptv-desktop_<version>_amd64.deb` | `sudo apt install ./iptv-desktop_*.deb`. Adds a menu entry and installs `ffmpeg` as a recommended package. Least-tested artifact.                                                                               |
+| Linux (other distros)      | `iptv-desktop-<version>.AppImage`  | `chmod +x` it and run. Needs `libfuse2` on some distros.                                                                                                                                                        |
+
+Each release also lists a `SHA256SUMS` file for verifying downloads. Windows and AppImage builds update themselves; the macOS and `.deb` builds do not (download the new release).
+
+**Bring your own provider.** IPTV Desktop is only a player for Xtream Codes accounts. It ships no channels, playlists or streams, and you are responsible for the content you access through your provider.
+
+---
+
+## Building from source
+
+### Requirements
 
 - **Node.js 22+** (CI builds on 22; the `impeccable` tooling requires ≥ 22.12).
 - **npm 10+** — the lockfile is sensitive to npm major version; if `npm ci` fails in CI but works locally, regenerate the lockfile with CI's npm major.
@@ -277,3 +296,11 @@ Vite fully bundles the renderer, while `externalizeDepsPlugin` makes main/preloa
 ## Recommended IDE setup
 
 [VSCode](https://code.visualstudio.com/) with [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) and [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode).
+
+---
+
+## License and third-party notices
+
+IPTV Desktop is released under the [MIT License](LICENSE).
+
+Installers bundle a static build of [FFmpeg](https://ffmpeg.org) through the [`ffmpeg-static`](https://github.com/eugeneware/ffmpeg-static) package. That binary is licensed under the **GPL-3.0-or-later** (it includes libx264); the app runs it as a separate process and does not link against it. FFmpeg's source code is available from <https://ffmpeg.org/download.html>, and the exact build is documented at <https://github.com/eugeneware/ffmpeg-static>. On Linux the app prefers a system `ffmpeg` when one is installed.
