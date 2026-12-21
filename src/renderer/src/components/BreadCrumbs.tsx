@@ -28,15 +28,14 @@ type Props = {
 export default function BreadCrumbs({ crumbs, actions }: Props): React.JSX.Element {
   return (
     // Canonical breadcrumb strip spacing for every route — keep it here (not
-    // per-route) so the crumbs sit at the same spot on all pages. The
-    // min-h-9 constraint lives on the inner row (not this padded wrapper):
-    // put on the padded element, border-box sizing lets pt-4 alone satisfy
-    // the min-height, so it silently stops constraining anything once
-    // content pushes the box past 36px — the crumb text still re-centers a
-    // few px depending on whether the actions slot (FilterInput/EpgOptions,
-    // both h-9) is present.
+    // per-route) so the crumbs sit at the same spot on all pages. The inner
+    // row has a FIXED height (h-10), not a min-height: the sort pill in the
+    // actions slot is p-1 around a size-8 button at xl+ (= 40px), taller than
+    // the 36px filter box, so with min-h-9 the row grew to 40px on pages with
+    // that pill and the crumb text, centered in it, sat 2px lower than on
+    // pages without actions. h-10 fits the tallest action at every breakpoint.
     <div className="px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pt-4 mb-4 flex-shrink-0">
-      <div className="flex items-center justify-between gap-4 min-h-9">
+      <div className="flex items-center justify-between gap-4 h-10">
         <Breadcrumb>
           <BreadcrumbList className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant">
             {crumbs.map((crumb, index) => {

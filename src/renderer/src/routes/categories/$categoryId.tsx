@@ -1,5 +1,5 @@
 import { getAllCategories, getStreamsByCategory, type Stream } from '@renderer/api/xtream-service'
-import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import PageLayout from '@renderer/components/PageLayout'
 import EpgOptions from '@renderer/components/guide/EpgOptions'
 import PlayerGuideSplit from '@renderer/components/PlayerGuideSplit'
 import { createFileRoute } from '@tanstack/react-router'
@@ -13,20 +13,19 @@ const RouteComponent = (): React.JSX.Element => {
   const { streams, categoryName } = data
 
   return (
-    <div className="h-full flex flex-col">
-      <BreadCrumbs
-        crumbs={[
-          { label: 'Home', to: '/' },
-          { label: 'Live TV', to: '/categories', search: q ? { q } : undefined },
-          { label: categoryName }
-        ]}
-        actions={<EpgOptions />}
-      />
-
+    <PageLayout
+      body="fill"
+      crumbs={[
+        { label: 'Home', to: '/' },
+        { label: 'Live TV', to: '/categories', search: q ? { q } : undefined },
+        { label: categoryName }
+      ]}
+      actions={<EpgOptions />}
+    >
       <div className="flex-1 min-h-0">
         <PlayerGuideSplit streams={streams} initialStreamId={openStream ?? null} />
       </div>
-    </div>
+    </PageLayout>
   )
 }
 

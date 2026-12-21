@@ -1,8 +1,8 @@
-import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import PageLayout from '@renderer/components/PageLayout'
 import CategoryCard from '@renderer/components/CategoryCard'
 import ChannelListCard from '@renderer/components/ChannelListCard'
 import ChannelListNameDialog from '@renderer/components/ChannelListNameDialog'
-import { cardGridClass, pageBodyPaddingClass } from '@renderer/lib/uiClasses'
+import { cardGridClass } from '@renderer/lib/uiClasses'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Star } from 'lucide-react'
 import { useState } from 'react'
@@ -130,77 +130,73 @@ function HomePage(): React.JSX.Element {
   }
 
   return (
-    <div>
-      <BreadCrumbs crumbs={[{ label: 'Home' }]} />
-
-      <div className={pageBodyPaddingClass}>
-        {/* Nothing part-watched yet means no section at all — an empty
+    <PageLayout crumbs={[{ label: 'Home' }]}>
+      {/* Nothing part-watched yet means no section at all — an empty
             "Continue Watching" heading is worse than its absence. */}
-        {watchProgress.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
-              Continue Watching
-            </h2>
-            <div className={cardGridClass}>
-              {watchProgress.slice(0, 12).map((entry) => (
-                <ContinueWatchingCard key={`${entry.kind}:${entry.id}`} entry={entry} />
-              ))}
-            </div>
-          </div>
-        )}
-
+      {watchProgress.length > 0 && (
         <div className="mb-8">
           <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
-            Channels
+            Continue Watching
           </h2>
           <div className={cardGridClass}>
-            <ViewFavoritesCard to="/favorites" ariaLabel="View favorite channels" />
-            {favoriteStreams.map((favorite) => (
-              <FavoriteCard key={favorite.streamId} favorite={favorite} />
+            {watchProgress.slice(0, 12).map((entry) => (
+              <ContinueWatchingCard key={`${entry.kind}:${entry.id}`} entry={entry} />
             ))}
           </div>
         </div>
+      )}
 
-        <div className="mb-8">
-          <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
-            Categories
-          </h2>
+      <div className="mb-8">
+        <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
+          Channels
+        </h2>
+        <div className={cardGridClass}>
+          <ViewFavoritesCard to="/favorites" ariaLabel="View favorite channels" />
+          {favoriteStreams.map((favorite) => (
+            <FavoriteCard key={favorite.streamId} favorite={favorite} />
+          ))}
+        </div>
+      </div>
+
+      <div className="mb-8">
+        <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
+          Categories
+        </h2>
+        <div className={cardGridClass}>
+          <ViewFavoritesCard to="/favorites/categories" ariaLabel="View favorite categories" />
+          {favoriteCategories.map((favorite) => (
+            <CategoryCard
+              key={favorite.categoryId}
+              favorited
+              category={{
+                category_id: favorite.categoryId,
+                category_name: favorite.categoryName
+              }}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
+          Channel Lists
+        </h2>
+        {channelLists.length === 0 ? (
+          <p className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-muted-foreground">
+            Right-click a channel in the guide and choose “Add to Channel List” to create one.
+          </p>
+        ) : (
           <div className={cardGridClass}>
-            <ViewFavoritesCard to="/favorites/categories" ariaLabel="View favorite categories" />
-            {favoriteCategories.map((favorite) => (
-              <CategoryCard
-                key={favorite.categoryId}
-                favorited
-                category={{
-                  category_id: favorite.categoryId,
-                  category_name: favorite.categoryName
-                }}
+            {channelLists.map((list) => (
+              <ChannelListCard
+                key={list.id}
+                list={list}
+                onRename={setRenaming}
+                onDelete={handleDelete}
               />
             ))}
           </div>
-        </div>
-
-        <div>
-          <h2 className="text-[14px] md:text-[15px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] font-semibold text-foreground mb-3">
-            Channel Lists
-          </h2>
-          {channelLists.length === 0 ? (
-            <p className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-muted-foreground">
-              Right-click a channel in the guide and choose “Add to Channel List” to create one.
-            </p>
-          ) : (
-            <div className={cardGridClass}>
-              {channelLists.map((list) => (
-                <ChannelListCard
-                  key={list.id}
-                  list={list}
-                  onRename={setRenaming}
-                  onDelete={handleDelete}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       <ChannelListNameDialog
@@ -215,6 +211,6 @@ function HomePage(): React.JSX.Element {
           if (renaming) renameChannelList(renaming.id, name)
         }}
       />
-    </div>
+    </PageLayout>
   )
 }

@@ -7,7 +7,7 @@ import {
   type Episode,
   type SeriesSummary
 } from '@renderer/api/vod-service'
-import BreadCrumbs from '@renderer/components/BreadCrumbs'
+import PageLayout from '@renderer/components/PageLayout'
 import PosterGridPage from '@renderer/components/PosterGridPage'
 import SeasonEpisodeList from '@renderer/components/vod/SeasonEpisodeList'
 import VodDetail from '@renderer/components/vod/VodDetail'
@@ -74,57 +74,9 @@ function SeriesDetail({
 
   if (playingEpisode && streamUrl) {
     return (
-      <div className="h-full flex flex-col">
-        <BreadCrumbs
-          crumbs={[
-            { label: 'Home', to: '/' },
-            { label: 'Series', to: '/series' },
-            {
-              label: categoryName,
-              to: '/series/$categoryId',
-              params: { categoryId },
-              search: filterQuery ? { q: filterQuery } : undefined
-            },
-            { label: metadata.title },
-            { label: playingEpisode.title }
-          ]}
-        />
-        <div className="flex-1 min-h-0 px-6 md:px-7 lg:px-8 pb-6 md:pb-7 lg:pb-8">
-          <div className="h-full w-full overflow-hidden rounded-2xl">
-            <VodPlayer
-              src={streamUrl}
-              title={`${metadata.title} — ${playingEpisode.title}`}
-              durationSecs={playingEpisode.info?.duration_secs}
-              startAtSecs={episodeResume?.positionSecs}
-              // Container and codecs are per-episode, not per-series.
-              initialUseProxy={needsProxy(
-                playingEpisode.container_extension,
-                playingEpisode.info?.audio?.codec_name
-              )}
-              onClose={() => setPlayingEpisode(null)}
-              onProgress={(positionSecs, durationSecs) =>
-                recordProgress({
-                  kind: 'episode',
-                  id: playingEpisode.id,
-                  title: playingEpisode.title,
-                  posterUrl: playingEpisode.info?.movie_image ?? metadata.posterUrl,
-                  categoryId,
-                  positionSecs,
-                  durationSecs,
-                  seriesId: summary.series_id,
-                  seriesTitle: metadata.title
-                })
-              }
-            />
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="h-full flex flex-col">
-      <BreadCrumbs
+      <PageLayout
+        body="fill"
+        bodyClassName="px-6 md:px-7 lg:px-8 pb-6 md:pb-7 lg:pb-8"
         crumbs={[
           { label: 'Home', to: '/' },
           { label: 'Series', to: '/series' },
@@ -134,33 +86,77 @@ function SeriesDetail({
             params: { categoryId },
             search: filterQuery ? { q: filterQuery } : undefined
           },
-          { label: metadata.title }
+          { label: metadata.title },
+          { label: playingEpisode.title }
         ]}
-      />
-      <div className="flex-1 min-h-0 overflow-y-auto px-6 md:px-7 lg:px-8 xl:px-8 2xl:px-8 pb-6 md:pb-7 lg:pb-8 xl:pb-8 2xl:pb-8">
-        <VodDetail
-          metadata={metadata}
-          loading={isLoading}
-          back={{ label: `Back to ${categoryName}`, onClick: () => router.history.back() }}
-        >
-          {info ? (
-            <SeasonEpisodeList
-              series={info}
-              onPlay={setPlayingEpisode}
-              progressFor={(episode) => {
-                const entry = progressMap.get(progressKey('episode', episode.id))
-                if (!entry || entry.durationSecs <= 0) return undefined
-                return (entry.positionSecs / entry.durationSecs) * 100
-              }}
-            />
-          ) : (
-            <p className="text-[13px] md:text-[14px] text-on-surface-variant animate-pulse">
-              Loading episodes…
-            </p>
-          )}
-        </VodDetail>
-      </div>
-    </div>
+      >
+        <div className="flex-1 min-h-0 w-full overflow-hidden rounded-2xl">
+          <VodPlayer
+            src={streamUrl}
+            title={`${metadata.title} — ${playingEpisode.title}`}
+            durationSecs={playingEpisode.info?.duration_secs}
+            startAtSecs={episodeResume?.positionSecs}
+            // Container and codecs are per-episode, not per-series.
+            initialUseProxy={needsProxy(
+              playingEpisode.container_extension,
+              playingEpisode.info?.audio?.codec_name
+            )}
+            onClose={() => setPlayingEpisode(null)}
+            onProgress={(positionSecs, durationSecs) =>
+              recordProgress({
+                kind: 'episode',
+                id: playingEpisode.id,
+                title: playingEpisode.title,
+                posterUrl: playingEpisode.info?.movie_image ?? metadata.posterUrl,
+                categoryId,
+                positionSecs,
+                durationSecs,
+                seriesId: summary.series_id,
+                seriesTitle: metadata.title
+              })
+            }
+          />
+        </div>
+      </PageLayout>
+    )
+  }
+
+  return (
+    <PageLayout
+      crumbs={[
+        { label: 'Home', to: '/' },
+        { label: 'Series', to: '/series' },
+        {
+          label: categoryName,
+          to: '/series/$categoryId',
+          params: { categoryId },
+          search: filterQuery ? { q: filterQuery } : undefined
+        },
+        { label: metadata.title }
+      ]}
+    >
+      <VodDetail
+        metadata={metadata}
+        loading={isLoading}
+        back={{ label: `Back to ${categoryName}`, onClick: () => router.history.back() }}
+      >
+        {info ? (
+          <SeasonEpisodeList
+            series={info}
+            onPlay={setPlayingEpisode}
+            progressFor={(episode) => {
+              const entry = progressMap.get(progressKey('episode', episode.id))
+              if (!entry || entry.durationSecs <= 0) return undefined
+              return (entry.positionSecs / entry.durationSecs) * 100
+            }}
+          />
+        ) : (
+          <p className="text-[13px] md:text-[14px] text-on-surface-variant animate-pulse">
+            Loading episodes…
+          </p>
+        )}
+      </VodDetail>
+    </PageLayout>
   )
 }
 
