@@ -3,16 +3,24 @@ import { getSeriesCatalog, type SeriesSummary } from '@renderer/api/vod-service'
 import { LONG_TTL_MS } from '@renderer/api/xtream-client'
 import { type Category } from '@renderer/api/xtream-service'
 import { type RowItem } from '@renderer/components/vod/PosterRow'
+import TmdbBrowsePage from '@renderer/components/vod/TmdbBrowsePage'
 import VodBrowsePage, { VodBrowseSkeleton } from '@renderer/components/vod/VodBrowsePage'
+import VodTabs, { type VodTab } from '@renderer/components/vod/VodTabs'
+import { ensureTmdbStatus, isTmdbUsable, useTmdbStatus } from '@renderer/lib/tmdb'
 import { sampleRowsCached } from '@renderer/lib/vodRows'
 import { useWatchProgress } from '@renderer/lib/watchProgress'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 type LoaderResult = {
   categories: Category[]
   byCategory: ReadonlyMap<string, SeriesSummary[]>
+  titles: SeriesSummary[]
 }
+
+// The TMDB tab is the default once a key works, so only the provider tab is
+// spelled out in the URL.
+type SearchParams = { tab?: 'provider' }
 
 function toItem(series: SeriesSummary, categoryId: string): RowItem {
   const meta = fromSeriesSummary(series)
@@ -27,8 +35,12 @@ function toItem(series: SeriesSummary, categoryId: string): RowItem {
 }
 
 const RouteComponent = (): React.JSX.Element => {
-  const { categories, byCategory } = Route.useLoaderData()
+  const { categories, byCategory, titles } = Route.useLoaderData()
+  const { tab: tabParam } = Route.useSearch()
+  const navigate = useNavigate({ from: '/series/' })
   const watchProgress = useWatchProgress()
+  const tmdb = isTmdbUsable(useTmdbStatus())
+  const tab: VodTab = tmdb && tabParam !== 'provider' ? 'tmdb' : 'provider'
 
   const { samples: rows, totals, byId } = sampleRowsCached(byCategory, toItem, (s) => s.series_id)
 
@@ -58,10 +70,37 @@ const RouteComponent = (): React.JSX.Element => {
     return items
   }, [watchProgress, byId])
 
+  const crumbs = [{ label: 'Home', to: '/' }, { label: 'Series' }]
+  // No tab bar without a working key: just the provider page, as before.
+  const actions = tmdb && (
+    <VodTabs
+      value={tab}
+      onChange={(next) =>
+        void navigate({ search: next === 'provider' ? { tab: 'provider' } : {}, replace: true })
+      }
+    />
+  )
+
+  if (tab === 'tmdb') {
+    return (
+      <TmdbBrowsePage
+        kind="series"
+        crumbs={crumbs}
+        actions={actions}
+        titles={titles}
+        toItem={toItem}
+        continueWatching={continueWatching}
+        to="/series/$categoryId"
+        noun="series"
+      />
+    )
+  }
+
   return (
     <VodBrowsePage
       kind="series"
-      crumbs={[{ label: 'Home', to: '/' }, { label: 'Series' }]}
+      crumbs={crumbs}
+      actions={actions}
       categories={categories}
       rows={rows}
       totals={totals}
@@ -75,9 +114,16 @@ const RouteComponent = (): React.JSX.Element => {
 export const Route = createFileRoute('/series/')({
   component: RouteComponent,
   staleTime: LONG_TTL_MS,
+  validateSearch: (search: Record<string, unknown>): SearchParams => ({
+    tab: search.tab === 'provider' ? 'provider' : undefined
+  }),
   loader: async (): Promise<LoaderResult> => {
-    const { categories, groups } = await getSeriesCatalog()
-    return { categories, byCategory: groups }
+    // The key's status first, so the first render already knows its tab.
+    const [{ categories, groups, titles }] = await Promise.all([
+      getSeriesCatalog(),
+      ensureTmdbStatus()
+    ])
+    return { categories, byCategory: groups, titles }
   },
   pendingComponent: () => <VodBrowseSkeleton label="Loading series" />
 })

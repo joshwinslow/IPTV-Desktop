@@ -1,6 +1,6 @@
 # Plan: genre categories and TMDB categories for Movies and Series
 
-Status: in progress (Dec 2026). Steps 1–3 built; step 4 next.
+Status: in progress (Dec 2026). Steps 1–4 built; step 5 next.
 
 ## The problem
 
@@ -48,8 +48,10 @@ The Movies and Series browse pages get two tabs:
 
 Rules:
 
-- **The tab is in the URL** (`?tab=tmdb` / `?tab=provider` on `/movies` and
-  `/series`), so back and the breadcrumbs return to the tab you were on.
+- **The tab is in the URL**: the TMDB tab is the default, so only
+  `?tab=provider` is spelled out on `/movies` and `/series`. Back and the
+  breadcrumbs return to the tab you were on (a provider category's crumb
+  carries `?tab=provider`).
 - **Continue Watching** heads both tabs.
 - **No key, or a key TMDB rejects (401):** no tab bar, just the provider page.
   A network failure is not an invalid key: the TMDB tab keeps serving cached
@@ -133,7 +135,8 @@ categories the user can remove or reorder.
   Video, Hulu, BBC…). Picking a result previews how many library titles match
   ("12 in your library") before adding.
 - **Remove and reorder:** the row menu offers Move to Top and Remove (the
-  provider tab keeps Pin / Hide).
+  provider tab keeps Pin / Hide). Built in step 4, along with "Restore
+  defaults" when every category has been removed.
 - **Stored globally, not per source**: a category doesn't depend on the
   provider, only its matches do. Renderer-side store (localStorage), one list
   per kind, in display order.
@@ -162,8 +165,9 @@ The key never leaves main, so every TMDB request runs there.
 
 - **Matching** (pure): an index `tmdb_id → titles` per library response
   (`WeakMap`-memoized like `groupByCategory`), applied to a category's ordered
-  results. Several panel entries can share one `tmdb_id` (HD and 4K copies);
-  all of them match.
+  results. Several panel entries can share one `tmdb_id` (HD and 4K copies,
+  "ALT:" alternate cuts); the TMDB tab shows one per title, the first that
+  isn't an alternate cut. The provider tab still lists them all.
 - **Routes:** `/movies/$categoryId` and `/series/$categoryId` resolve
   `tmdb:…` ids by fetching the category (cached) and matching it, alongside
   `genre:…` and panel ids. Breadcrumbs, the A–Z grid, sort and filter work
@@ -197,10 +201,11 @@ A 10 from three votes lands near `C`; well-voted favorites rise to the top.
 2. ✅ **Key storage, Settings card, measurement.**
 3. ✅ **Main: TMDB client** (rate limit, 429/401 handling, cache), category fetch,
    search, genre-list IPC. Pure request planning and weighted rating with tests.
-4. **Renderer: the two tabs**, presets, TMDB rows, `tmdb:` route ids, matching,
-   weighted rating.
-5. **Category management:** add dialog with search and match preview, remove,
-   move to top.
+4. ✅ **Renderer: the two tabs**, presets, TMDB rows, `tmdb:` route ids,
+   matching, weighted rating; Move to Top, Remove, Restore defaults
+   (`lib/tmdbCategories.ts`, `api/tmdbMatch.ts`, `api/vodCategory.ts`,
+   `TmdbBrowsePage`, `VodTabs`).
+5. **Category management:** add dialog with search and match preview.
 6. **Later:** people (`/search/person`, `with_people`), pasted TMDB list
    URLs (`/list/{id}`; lists have no search), combined filters ("Sci-Fi +
    Horror", "A24 Horror", a language, a decade), streaming providers

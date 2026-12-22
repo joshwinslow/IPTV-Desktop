@@ -1,0 +1,224 @@
+import { tmdbCategoryQuery, tmdbGenresQuery } from '@renderer/api/tmdb-service'
+import { matchTmdbCached, tmdbIndex, type TmdbIdentified } from '@renderer/api/tmdbMatch'
+import { type Crumb } from '@renderer/components/BreadCrumbs'
+import PageLayout from '@renderer/components/PageLayout'
+import PosterRow, { type RowItem } from '@renderer/components/vod/PosterRow'
+import { type PosterRoute } from '@renderer/components/vod/PosterTile'
+import { PosterRowSkeleton } from '@renderer/components/vod/VodBrowsePage'
+import { queryClient } from '@renderer/lib/queryClient'
+import {
+  moveTmdbCategoryToTop,
+  removeTmdbCategory,
+  restoreTmdbPresets,
+  seedTmdbCategories,
+  useTmdbCategoryState
+} from '@renderer/lib/tmdbCategories'
+import { primaryCtaClass } from '@renderer/lib/uiClasses'
+import type { VodKind } from '@renderer/lib/vodCategoryPrefs'
+import { ROW_LIMIT } from '@renderer/lib/vodRows'
+import { cn } from '@/lib/utils'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { ArrowUpToLine, ListMinus } from 'lucide-react'
+import { useEffect, useState } from 'react'
+
+// The TMDB tab of Movies / Series (docs/plans/genres-and-ratings.md): one row
+// per TMDB category the user keeps, filled with the library titles that match
+// it by tmdb_id, in TMDB's order. Shown only with a key TMDB accepts; the
+// provider tab (VodBrowsePage) is untouched and always has every title.
+
+type Props<T> = {
+  kind: VodKind
+  crumbs: Crumb[]
+  actions?: React.ReactNode
+  /** The whole library, in panel order. */
+  titles: T[]
+  toItem: (title: T, categoryId: string) => RowItem
+  /** Adds what toItem can't know, e.g. a resume bar. */
+  decorate?: (item: RowItem) => RowItem
+  continueWatching: RowItem[]
+  to: PosterRoute
+  /** "movies" / "series", for the empty states. */
+  noun: string
+}
+
+export default function TmdbBrowsePage<T extends TmdbIdentified>({
+  kind,
+  crumbs,
+  actions,
+  titles,
+  toItem,
+  decorate,
+  continueWatching,
+  to,
+  noun
+}: Props<T>): React.JSX.Element {
+  const { seeded, categories } = useTmdbCategoryState(kind)
+
+  // Presets need TMDB's genre ids and names, so the first visit asks for them.
+  const genres = useQuery({ ...tmdbGenresQuery(kind), enabled: !seeded })
+  useEffect(() => {
+    if (!seeded && genres.data) seedTmdbCategories(kind, genres.data)
+  }, [kind, seeded, genres.data])
+
+  const results = useQueries({
+    queries: categories.map((c) => tmdbCategoryQuery({ kind, source: c.source }))
+  })
+  const index = tmdbIndex(titles)
+
+  const [restoring, setRestoring] = useState(false)
+  const restoreDefaults = (): void => {
+    setRestoring(true)
+    queryClient
+      .fetchQuery(tmdbGenresQuery(kind))
+      .then((list) => restoreTmdbPresets(kind, list))
+      .catch(() => {})
+      .finally(() => setRestoring(false))
+  }
+
+  const continueRow = continueWatching.length > 0 && (
+    <PosterRow heading="Continue Watching" items={continueWatching} to={to} />
+  )
+
+  if (!seeded) {
+    return (
+      <PageLayout crumbs={crumbs} actions={actions}>
+        {continueRow}
+        {genres.isError ? (
+          <Notice
+            title="Couldn’t reach TMDB"
+            detail="Check your connection. Your provider tab still has everything."
+            action={{ label: 'Try again', onClick: () => void genres.refetch() }}
+          />
+        ) : (
+          [0, 1, 2].map((row) => <PosterRowSkeleton key={row} />)
+        )}
+      </PageLayout>
+    )
+  }
+
+  if (categories.length === 0) {
+    return (
+      <PageLayout crumbs={crumbs} actions={actions}>
+        {continueRow}
+        <Notice
+          title="No TMDB categories"
+          detail="You’ve removed them all."
+          action={{
+            label: restoring ? 'Restoring…' : 'Restore defaults',
+            onClick: restoreDefaults,
+            disabled: restoring
+          }}
+        />
+      </PageLayout>
+    )
+  }
+
+  const states = categories.map((category, i) => {
+    const query = results[i]
+    if (query?.isPending) return { category, index: i, status: 'pending' as const }
+    if (!query?.data) return { category, index: i, status: 'failed' as const }
+    return {
+      category,
+      index: i,
+      status: 'done' as const,
+      match: matchTmdbCached(query.data, index)
+    }
+  })
+  const anyPending = states.some((s) => s.status === 'pending')
+  const failed = states.filter((s) => s.status === 'failed').length
+  const anyRow = states.some((s) => s.status === 'done' && s.match.titles.length > 0)
+
+  const rows = states.map((state) => {
+    const { category } = state
+    if (state.status === 'pending') {
+      return <PosterRowSkeleton key={category.id} heading={category.name} />
+    }
+    // No matches, no row: same rule as the provider tab's empty categories.
+    if (state.status === 'failed' || state.match.titles.length === 0) return null
+    const items = state.match.titles.slice(0, ROW_LIMIT).map((title) => {
+      const item = toItem(title, category.id)
+      return decorate ? decorate(item) : item
+    })
+    return (
+      <PosterRow
+        key={category.id}
+        heading={category.name}
+        categoryId={category.id}
+        total={state.match.titles.length}
+        items={items}
+        to={to}
+        actions={[
+          ...(state.index > 0
+            ? [
+                {
+                  label: 'Move to Top',
+                  icon: ArrowUpToLine,
+                  onSelect: () => moveTmdbCategoryToTop(kind, category.id)
+                }
+              ]
+            : []),
+          {
+            label: 'Remove',
+            icon: ListMinus,
+            onSelect: () => removeTmdbCategory(kind, category.id)
+          }
+        ]}
+      />
+    )
+  })
+
+  const retryFailed = (): void => {
+    results.forEach((query) => {
+      if (query.isError) void query.refetch()
+    })
+  }
+
+  return (
+    <PageLayout crumbs={crumbs} actions={actions}>
+      {continueRow}
+      {rows}
+      {!anyRow && !anyPending && (
+        <Notice
+          title={failed > 0 ? 'Couldn’t reach TMDB' : `No matching ${noun}`}
+          detail={
+            failed > 0
+              ? 'Check your connection. Your provider tab still has everything.'
+              : `None of these TMDB categories have ${noun} from this provider.`
+          }
+          action={failed > 0 ? { label: 'Try again', onClick: retryFailed } : undefined}
+        />
+      )}
+    </PageLayout>
+  )
+}
+
+function Notice({
+  title,
+  detail,
+  action
+}: {
+  title: string
+  detail: string
+  action?: { label: string; onClick: () => void; disabled?: boolean }
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
+      <p className="text-[14px] md:text-[15px] lg:text-[15px] xl:text-[16px] 2xl:text-[16px] font-semibold text-foreground">
+        {title}
+      </p>
+      <p className="text-[13px] md:text-[13px] lg:text-[14px] xl:text-[14px] 2xl:text-[15px] text-on-surface-variant">
+        {detail}
+      </p>
+      {action && (
+        <button
+          type="button"
+          onClick={action.onClick}
+          disabled={action.disabled}
+          className={cn('mt-2', primaryCtaClass, 'disabled:opacity-50')}
+        >
+          {action.label}
+        </button>
+      )}
+    </div>
+  )
+}

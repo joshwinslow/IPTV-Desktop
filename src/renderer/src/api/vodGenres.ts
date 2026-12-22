@@ -184,6 +184,8 @@ export type VodCatalog<T> = {
   groups: ReadonlyMap<string, T[]>
   /** Every id in `groups` → its display name. */
   names: ReadonlyMap<string, string>
+  /** The whole library, in panel order: TMDB categories match against it. */
+  titles: T[]
 }
 
 type CatalogTitle = Groupable & { genre?: string }
@@ -258,7 +260,7 @@ export function buildVodCatalog<T extends CatalogTitle>(
     .map(genreCategory)
   ordered.splice(afterLastGenre === -1 ? ordered.length : afterLastGenre, 0, ...unplaced)
 
-  const catalog: VodCatalog<T> = { categories: ordered, groups, names }
+  const catalog: VodCatalog<T> = { categories: ordered, groups, names, titles }
   catalogCache.set(titles, { signature, catalog })
   return catalog
 }

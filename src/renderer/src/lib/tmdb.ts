@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react'
+import { queryClient } from '@renderer/lib/queryClient'
 import type { TmdbKeyStatus, TmdbSaveResult } from '../../../shared/types'
 
 // The TMDB key's state as main reports it (the key itself never reaches the
-// renderer). One shared store, so the Settings card and, later, the
-// Movies/Series mode switch read the same answer.
+// renderer). One shared store, so the Settings card and the Movies/Series
+// TMDB tab read the same answer.
 
 export type { TmdbKeyStatus, TmdbSaveResult }
 
@@ -22,6 +23,25 @@ function refresh(): Promise<void> {
     .getTmdbStatus()
     .then(set)
     .catch(() => {})
+}
+
+/** Re-reads the status from main, e.g. after a TMDB request failed (a 401
+    there marks the key invalid, and the TMDB tab should then disappear). */
+export const refreshTmdbStatus = refresh
+
+/** The status, loading it first if needed. For route loaders, so the first
+    render already knows whether to show the TMDB tab. */
+export async function ensureTmdbStatus(): Promise<TmdbKeyStatus | null> {
+  if (!current) {
+    started = true
+    await refresh()
+  }
+  return current
+}
+
+/** A key TMDB hasn't rejected. Unreachable doesn't count against it. */
+export function isTmdbUsable(status: TmdbKeyStatus | null): boolean {
+  return !!status && status.hasKey && status.valid
 }
 
 function subscribe(listener: () => void): () => void {
@@ -50,5 +70,7 @@ export async function testTmdbKey(): Promise<void> {
 
 export async function clearTmdbKey(): Promise<void> {
   await window.api.clearTmdbKey()
+  // Main dropped its category cache with the key; drop the session's too.
+  queryClient.removeQueries({ queryKey: ['tmdb'] })
   await refresh()
 }

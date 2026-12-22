@@ -35,6 +35,8 @@ type Props = {
   to: PosterRoute
   /** "movies" / "series", for the empty states. */
   noun: string
+  /** Right side of the breadcrumb row: the TMDB / provider tab switch. */
+  actions?: React.ReactNode
 }
 
 export default function VodBrowsePage({
@@ -45,7 +47,8 @@ export default function VodBrowsePage({
   totals,
   continueWatching,
   to,
-  noun
+  noun,
+  actions
 }: Props): React.JSX.Element {
   const prefs = useCategoryPrefs(kind)
   const [hiddenOpen, setHiddenOpen] = useState(false)
@@ -84,7 +87,7 @@ export default function VodBrowsePage({
   const nothingToShow = ordered.length === 0 && continueWatching.length === 0
 
   return (
-    <PageLayout crumbs={crumbs}>
+    <PageLayout crumbs={crumbs} actions={actions}>
       {nothingToShow ? (
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
           <p className="text-[14px] md:text-[15px] lg:text-[15px] xl:text-[16px] 2xl:text-[16px] font-semibold text-foreground">
@@ -181,23 +184,37 @@ export function VodBrowseSkeleton({ label }: { label: string }): React.JSX.Eleme
       <div className="h-[52px] flex-shrink-0" />
       <div className={cn('flex-1 min-h-0 overflow-hidden', pageBodyPaddingClass)}>
         {[0, 1, 2].map((row) => (
+          <PosterRowSkeleton key={row} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** One placeholder row. With a heading, it stands in for a row still loading. */
+export function PosterRowSkeleton({ heading }: { heading?: string }): React.JSX.Element {
+  return (
+    <div
+      className="mb-6 md:mb-7 lg:mb-8 xl:mb-8 2xl:mb-9"
+      role={heading ? 'status' : undefined}
+      aria-label={heading ? `Loading ${heading}` : undefined}
+    >
+      {heading ? (
+        <p className="mb-1.5 md:mb-2 lg:mb-2 xl:mb-2.5 2xl:mb-2.5 flex items-center min-h-8 text-[15px] md:text-[16px] lg:text-[17px] xl:text-[18px] 2xl:text-[19px] font-semibold tracking-tight text-on-surface-variant">
+          {heading}
+        </p>
+      ) : (
+        <div className="mb-2.5 h-4 md:h-4 lg:h-5 xl:h-5 2xl:h-5 w-32 md:w-36 lg:w-40 xl:w-44 2xl:w-48 rounded-md bg-surface-container-high motion-safe:animate-pulse" />
+      )}
+      <div className="flex gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-4 overflow-hidden motion-safe:animate-pulse">
+        {Array.from({ length: 10 }, (_, i) => (
           <div
-            key={row}
-            className="mb-6 md:mb-7 lg:mb-8 xl:mb-8 2xl:mb-9 motion-safe:animate-pulse"
-          >
-            <div className="mb-2.5 h-4 md:h-4 lg:h-5 xl:h-5 2xl:h-5 w-32 md:w-36 lg:w-40 xl:w-44 2xl:w-48 rounded-md bg-surface-container-high" />
-            <div className="flex gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-4">
-              {Array.from({ length: 10 }, (_, i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    POSTER_WIDTH,
-                    'aspect-[2/3] flex-shrink-0 rounded-xl bg-surface-container'
-                  )}
-                />
-              ))}
-            </div>
-          </div>
+            key={i}
+            className={cn(
+              POSTER_WIDTH,
+              'aspect-[2/3] flex-shrink-0 rounded-xl bg-surface-container'
+            )}
+          />
         ))}
       </div>
     </div>

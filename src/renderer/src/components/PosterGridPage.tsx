@@ -42,6 +42,8 @@ type Props = {
   /** Filter text. Owned by the route (a `?q=` search param) so it survives navigation. */
   query: string
   onQueryChange: (query: string) => void
+  /** Replaces "No {noun} in this category." for an empty grid. */
+  emptyMessage?: string
 }
 
 // Mirrors COLUMN_STEPS below (content width ≈ viewport minus sidebar and
@@ -110,7 +112,8 @@ export default function PosterGridPage({
   kind,
   noun,
   query,
-  onQueryChange
+  onQueryChange,
+  emptyMessage
 }: Props): React.JSX.Element {
   const { mode: sortMode, reversed } = useVodSortState(kind)
   const sortLabel = VOD_SORT_OPTIONS.find((o) => o.value === sortMode)?.label ?? ''
@@ -215,7 +218,9 @@ export default function PosterGridPage({
     >
       {filtered.length === 0 ? (
         <p className="text-[13px] md:text-[14px] text-on-surface-variant">
-          {query.trim() ? `No ${noun} match “${query.trim()}”.` : `No ${noun} in this category.`}
+          {query.trim()
+            ? `No ${noun} match “${query.trim()}”.`
+            : (emptyMessage ?? `No ${noun} in this category.`)}
         </p>
       ) : (
         <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
