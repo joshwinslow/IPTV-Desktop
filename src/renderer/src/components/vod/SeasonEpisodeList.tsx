@@ -54,7 +54,7 @@ export default function SeasonEpisodeList({
                 className={cn(
                   'rounded-full px-3.5 py-1.5 md:px-4 md:py-2 lg:px-4 lg:py-2 xl:px-5 xl:py-2.5 2xl:px-5 2xl:py-2.5 text-[12px] md:text-[13px] lg:text-[14px] xl:text-[14px] 2xl:text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   active
-                    ? 'bg-primary/15 text-primary'
+                    ? 'bg-primary/15 text-primary-ink'
                     : 'glass-panel text-on-surface-variant hover:text-foreground'
                 )}
               >

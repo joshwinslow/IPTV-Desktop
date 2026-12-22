@@ -99,6 +99,7 @@ A near-monochrome neutral field (translucent whites/blacks layered as alpha, not
 
 ### Primary
 - **Apple System Blue** (`#007aff` light / `#0a84ff` dark): the only saturated color in the system. Accent, focus rings, primary buttons, active/selected states, sidebar active item. Every token has a dark-mode counterpart defined in `.dark` in `globals.css` — this file documents light-mode values as canonical; treat the dark values as the same role at adjusted lightness, not a separate palette.
+- **Primary Ink** (`#0040dd` light / `#409cff` dark, `text-primary-ink`): System Blue for *text* on a primary tint (`bg-primary/12`–`/20`): the sidebar's active row, the update row, Settings' selected option, the selected season pill. Plain System Blue on that tint is 3.3:1 and fails AA; these are Apple's own increased-contrast systemBlue values (6.2:1 light, 5.7:1 dark). It's the same hue, so the One Accent Rule holds. Icon-only chips may stay `text-primary` (3:1 non-text minimum).
 
 ### Neutral
 - **Paper Grey** (`#f0f2f7` bg / `#0d0e13` dark): app background, beneath the ambient gradient.
