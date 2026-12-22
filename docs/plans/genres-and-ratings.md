@@ -32,23 +32,26 @@ What each kind gives us today:
 Movies and series behave identically. Which mode applies depends only on
 whether the user has given the app a working TMDB API key.
 
-### TMDB mode: a valid key is set and the TMDB tables are loaded
+### TMDB mode: a valid key is set
 
-**TMDB is the only source** for categories and ratings:
+The library splits into two groups, shown as **two tabs** on the Movies and
+Series browse pages. Every title is in exactly one of them.
 
-- **Categories are TMDB genres only.** The operator's categories are not shown
-  at all, including the ones that aren't genres ("Netflix", "Anime Sub/Dub",
-  "Bollywood", "Replay | UFC", "2026 Releases"…). A title appears under every
-  genre TMDB gives it.
-- **Ratings are TMDB weighted ratings only** (Part 3). The panel's rating is
-  not used.
-- **Titles TMDB can't describe go in one "Other" category**, so nothing becomes
-  unreachable: no `tmdb_id`, an id TMDB doesn't know, or one whose TMDB lookup
-  hasn't completed yet (see backfill). On the active panel the no-`tmdb_id`
-  group is ~60 titles.
-- Panel genre fields and operator category names are **not** used to fill
-  gaps in this mode. That's the trade for one consistent source. The backfill
-  (Part 1) is what keeps the gaps small.
+- **"Genres" tab: titles TMDB covers** (their `tmdb_id` is in the crawl table).
+  TMDB is the only source here: categories are TMDB genres, a title appears
+  under every genre TMDB gives it, and ratings are TMDB weighted ratings
+  (Part 3). No operator categories appear on this tab.
+- **"More from your provider" tab: every other title**, browsed exactly as
+  today, by the operator's categories and sorted by panel rating, with the
+  covered titles filtered out. That's titles below the crawl's vote cutoff,
+  titles with no `tmdb_id` (~60 on the active panel), and ids TMDB doesn't
+  know. It's the current implementation, minus whatever moved to "Genres".
+- **No backfill for now** (option C, Part 1). The tabs are what make that
+  acceptable: titles the crawl misses keep their operator categories instead of
+  landing in one flat "Other" grid.
+- The two groups never mix in a list, so the two rating scales never meet:
+  "Genres" sorts by TMDB weighted rating, "More from your provider" by panel
+  rating.
 
 ### Fallback mode: no key, or the key doesn't work
 
@@ -80,9 +83,8 @@ has finished loading.
   stay in fallback mode, with the error shown on the Settings card only.
 - **The first crawl (~1 minute):** until the first table arrives, the Movies and
   Series pages show a "Building categories from TMDB…" state with progress,
-  rather than a library that's nearly all "Other". Titles that are still
-  awaiting the backfill sit in "Other" and move to their genres as lookups land
-  (see the batched change notification in Part 1).
+  rather than an empty "Genres" tab and an everything "More from your
+  provider" tab.
 - **Later launches:** a key that validated before, plus cached tables, means
   TMDB mode right away, with no wait. The key is re-validated in the
   background.
@@ -122,10 +124,9 @@ Lives in `src/main/tmdbService.ts`, next to `epgService.ts`, as CLAUDE.md
 already prescribes for a TMDB layer: key, disk cache and rate limiting stay in
 main. One implementation, parameterized by kind (`movie` | `tv`).
 
-TMDB mode needs data for (nearly) every title in the library, not just the
-well-known ones, so the service fills its table in two passes: a cheap
-**discover crawl** for the well-voted titles, then a per-title **backfill** for
-whatever library titles the crawl missed.
+The service fills its table with a cheap **discover crawl** of the well-voted
+titles. Library titles the crawl misses are shown on the "More from your
+provider" tab rather than looked up one by one (see "Coverage" below).
 
 ### Pass 1: discover crawl
 
@@ -147,55 +148,39 @@ whatever library titles the crawl missed.
 **Estimated cost (unverified until we have a key):** a few thousand requests
 per kind, about a minute each.
 
-### Pass 2: backfill (under discussion)
+### Coverage: titles the crawl misses (decided: option C)
 
-**Open question:** whether to build this, or something cheaper. It's decided
-after the measurement step. Options: (A) this per-title backfill; (B) a deeper
-crawl with a lower vote cutoff; (C) none, with uncovered titles in "Other";
-(D) for series, using the panel's `genre` field for uncovered titles (it's
-TMDB's genre names, scraped by the operator). The design below is option A.
+**No per-title backfill for now.** Titles the crawl doesn't reach go on the
+"More from your provider" tab, browsed by operator category. The options
+considered were:
 
-For every library `tmdb_id` the crawl didn't return, fetch `/movie/{id}` or
-`/tv/{id}` and store the same three fields. The renderer sends the set of
-library ids per kind to main (ids only, no credentials), and main fetches the
-missing ones.
+- (A) a per-title backfill (`/movie/{id}`, `/tv/{id}`, one request per uncovered
+  title; tens of thousands the first time on this panel)
+- (B) a deeper crawl with a lower vote cutoff (20 titles per request, but mostly
+  titles not in the library)
+- **(C) none: uncovered titles on the second tab (chosen)**
+- (D) for series, the panel's `genre` field for uncovered titles
 
-- Runs in the background after the crawl, throttled below the crawl's rate
-  (~10–20/s) so it never competes with browsing or playback.
-- **Cached permanently** per id: genres don't change, and vote counts are
-  refreshed by later crawls for the titles that matter. Later runs only fetch
-  ids the panel added since.
-- A `404` is cached as "unknown to TMDB", so it's not re-requested every run;
-  such titles go in "Other".
-- Titles waiting on the backfill sit in "Other" with the mean weighted rating
-  (Part 3) until their lookup lands. The first pass on a large library could
-  take an hour or more; the cache makes it a one-time cost.
-- The library's composition decides the real size: on the active panel, at
-  most ~110k movies and ~31k series *minus* the crawl's coverage. The
-  measurement step pins this down.
-
-**Possible later optimization:** if the measurement shows the crawl covers
-little of the library, crawling deeper (a lower cutoff) can be cheaper than
-the backfill, since it returns 20 titles per request instead of 1. That's
-decided from real numbers, not now.
+C costs nothing, and the second tab keeps those titles as browsable as they
+are today. The measurement step still reports coverage. If too much of the
+library ends up on the second tab, A or B can be added later: either one only
+moves titles from "More from your provider" to "Genres", so nothing else
+changes.
 
 ### Rate limiting
 
-A single token bucket shared by both kinds and both passes: ~30–35 requests/s
-for the crawl, lower for the backfill (TMDB's documented ceiling is "around
-40/s", per IP). At most ~10 connections at once. On `429`, honor
+A single token bucket shared by both kinds: ~30–35 requests/s (TMDB's
+documented ceiling is "around 40/s", per IP). At most ~10 connections at once. On `429`, honor
 `Retry-After`.
 
 ### Cache and refresh
 
 - Written to `userData/tmdb-movie.json` / `tmdb-tv.json` with
-  `writeFileAtomic`: the table, a crawl timestamp, the cutoff used, and the
-  backfill's "unknown to TMDB" set.
+  `writeFileAtomic`: the table, a crawl timestamp, and the cutoff used.
 - **The crawl refreshes weekly** in the background; vote counts and genres
   move slowly. Stale-on-error: a failed refresh keeps serving the last good
   table, the same rule as `epgService`.
-- One crawl and one backfill at a time per kind (in-flight dedup); app start
-  never blocks on either.
+- One crawl at a time per kind (in-flight dedup); app start never blocks on it.
 - Changing or removing the key clears the tables.
 
 ### ID namespaces
@@ -211,18 +196,16 @@ All channels registered through `ipcGuard`'s `handle`.
 
 - `tmdb:getTable(kind)` → the whole table for that kind. Roughly 1–2 MB per
   kind at this library's size, sent once and cached in the renderer.
-- `tmdb:requestBackfill(kind, ids)` → the library's `tmdb_id`s for that kind.
-- `tmdb:status` → `{ hasKey, keyValid, lastCrawl, crawling, backfillRemaining,
-  coverage }` for the Settings card and the mode switch.
-- A change notification when a table grows (crawl done, backfill progress in
-  batches), so the renderer re-groups without polling. Batched, e.g. at most
-  every 30s, so a long backfill doesn't re-group thousands of times.
+- `tmdb:status` → `{ hasKey, keyValid, lastCrawl, crawling, crawlProgress }`
+  for the Settings card, the mode switch and the "Building categories" state.
+- A change notification when a crawl finishes, so the renderer re-groups once
+  without polling.
 
 ### Settings card
 
 Paste key, Test (one `/3/authentication` request), Clear, crawl last updated,
-backfill progress ("12,400 of 58,000 titles"), "Refresh now", and the required
-attribution.
+coverage ("41,200 of 110,435 movies have TMDB genres"), "Refresh now", and the
+required attribution.
 
 ### First step once a key exists: measure
 
@@ -230,8 +213,8 @@ Before building the full service, run a throwaway script (a few dozen
 requests) to answer the open numbers, for both kinds:
 
 1. How many TMDB titles clear `vote_count ≥ 50`, i.e. the real crawl size?
-2. What share of *this* library's `tmdb_id`s does that cover, and so how big
-   is the backfill?
+2. What share of *this* library's `tmdb_id`s does that cover, i.e. how the
+   library splits between the two tabs?
 3. Do any years exceed 10,000 results at that cutoff (month slicing needed)?
 
 ---
@@ -244,7 +227,8 @@ A pure function `resolveGenres(title, kind, mode, tmdbTable,
 operatorCategoryName)` returns TMDB-style genre names:
 
 - **TMDB mode:** the title's `genre_ids` from the table, mapped to names. No
-  entry (or no `tmdb_id`) → the "Other" category.
+  entry (or no `tmdb_id`) → not a "Genres" title; it goes to the "More from
+  your provider" tab.
 - **Fallback mode:** the key-free chain (panel genre field → operator category
   name match → none).
 
@@ -267,15 +251,25 @@ Lives in a renderer module with no Electron or `window` dependency (testable).
 - `groupByGenre(titles, resolve) → Map<genreKey, T[]>` next to
   `groupByCategory` in `vodNormalize.ts`, memoized per response array + mode +
   table version (`WeakMap`). A title appears under every genre it resolves to.
-- **Genre categories get their own id namespace**, e.g. `genre:Drama` and
-  `genre:other`, so they can never collide with panel `category_id`s in routes
+- **Genre categories get their own id namespace**, e.g. `genre:Drama`, so they can never collide with panel `category_id`s in routes
   or in the `vodCategoryPrefs` stores (which key by string, so pin/hide work
   unchanged).
 
 ### Browse UI
 
-- **TMDB mode:** the rows page and category grids show only genre categories,
-  plus "Other" last. No operator categories.
+- **TMDB mode:** two tabs at the top of the Movies and Series browse pages.
+  - **"Genres"** (default): Continue Watching, then TMDB genre categories.
+  - **"More from your provider"**: today's operator-category rows, each
+    category filtered to titles not on the "Genres" tab. Categories left empty
+    by the filter drop out, the same as empty categories today.
+  - **Continue Watching appears on "Genres" only, but includes titles from both
+    groups**: what you're watching shouldn't depend on TMDB coverage.
+  - **The second tab hides itself when it would be empty** (every title
+    covered), so a fully covered library looks like a single genre view.
+  - **The tab lives in the URL** (`?tab=genres` / `?tab=provider` on `/movies`
+    and `/series`), so back and the breadcrumbs return to the tab you were on.
+  - **Pin/hide stay per tab:** genre ids on "Genres", the existing
+    operator-category prefs on "More from your provider".
 - **Fallback mode:** key-free genre categories in place of operator categories
   whose name is a genre, plus the operator categories that aren't genres.
   An operator category whose name doesn't match an alias is kept, so a wrong
@@ -309,12 +303,13 @@ be rebuilt this way; they exist only in the operator's data.
 - `C` = the mean `vote_average` across that kind's table
 
 A title with few votes is pulled toward the mean, so a 10 from three votes
-lands near `C` and well-voted favorites rise to the top. Titles with no TMDB
-entry (the "Other" group, including ones still awaiting backfill) get `C`.
+lands near `C` and well-voted favorites rise to the top.
 
 - Applies to the A–Z grid's Rating sort (`vodSort.ts`) and the row sampler's
   rating tie-break (`vodRows.ts`).
-- **Fallback mode** sorts by the panel rating, exactly as today.
+- **The "More from your provider" tab and fallback mode** sort by the panel
+  rating, exactly as today. Those lists hold no TMDB-covered titles, so the two
+  scales never mix.
 - The detail page can show the decimal TMDB rating and vote count in TMDB mode
   (optional, small).
 
@@ -327,27 +322,27 @@ entry (the "Other" group, including ones still awaiting backfill) get `C`.
    movies from the operator-name mapping. Shippable alone, and it builds the
    pipeline TMDB mode plugs into.
 2. **Key + Settings card + measurement script** (Part 1, first step).
-3. **TMDB service: crawl, cache, IPC** for both kinds (Part 1, pass 1).
-4. **Coverage for titles the crawl misses** (Part 1, pass 2): option A, B, C
-   and/or D, chosen from the measurement.
-5. **TMDB mode: the mode switch, TMDB-only categories with "Other", weighted
-   rating** (Parts 2–3).
+3. **TMDB service: crawl, cache, IPC** for both kinds (Part 1).
+4. **TMDB mode: the mode switch, the two tabs, weighted rating** (Parts 2–3).
+5. **Later, if coverage is too low:** a backfill or deeper crawl (option A/B).
 
 ## Testing
 
 Pure, Electron-free modules, per the repo's test convention:
 
-- `resolveGenres` in both modes, for both kinds, including the "Other" cases.
+- `resolveGenres` in both modes, for both kinds, including titles with no
+  table entry or no `tmdb_id`.
+- The tab split: every title in exactly one tab; operator categories on the
+  second tab filtered to uncovered titles, empty ones dropped.
 - Panel genre parsing (comma-only split, `&` names intact).
 - `groupByGenre` (multi-genre membership, memoization per mode/table version).
 - Operator-category ↔ genre alias matching (fallback mode).
 - Crawl slice planning (year → month split at the 10k cap).
-- Backfill id selection (library ids minus table minus known-404s).
 - Weighted rating, including no-entry titles.
 
 `tmdbService.ts` itself is tested with `vi.mock('electron')`, using a fake
-fetch that returns paged discover responses, per-id responses, a `404`, and a
-`429` with `Retry-After`.
+fetch that returns paged discover responses, a `401`, and a `429` with
+`Retry-After`.
 
 ## Docs
 
