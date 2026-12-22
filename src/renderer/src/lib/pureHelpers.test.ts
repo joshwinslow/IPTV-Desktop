@@ -109,6 +109,12 @@ describe('sortVodItems', () => {
     expect(sortVodItems(items, 'rating').map((x) => x.title)).toEqual(['a', 'b', 'c'])
     expect(items).toEqual(copy)
   })
+
+  it('reversed flips the primary key but keeps missing values last', () => {
+    expect(sortVodItems(items, 'title', true).map((x) => x.title)).toEqual(['c', 'b', 'a'])
+    expect(sortVodItems(items, 'newest', true).map((x) => x.title)).toEqual(['b', 'c', 'a'])
+    expect(sortVodItems(items, 'rating', true).map((x) => x.title)).toEqual(['b', 'a', 'c'])
+  })
 })
 
 describe('sortStreams', () => {
