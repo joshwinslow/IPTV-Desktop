@@ -39,7 +39,7 @@ export default function SegmentedControl<T extends string | number>({
             className={cn(
               'max-w-64 truncate rounded-full px-3 md:px-3 lg:px-3.5 xl:px-3.5 2xl:px-4 py-1 md:py-1 lg:py-1 xl:py-1.5 2xl:py-1.5 text-[12px] md:text-[12px] lg:text-[13px] xl:text-[13px] 2xl:text-[14px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               active
-                ? 'bg-primary text-primary-foreground'
+                ? 'bg-primary-fill text-primary-foreground'
                 : 'text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground'
             )}
           >

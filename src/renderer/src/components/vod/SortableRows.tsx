@@ -18,6 +18,7 @@ import {
   verticalListSortingStrategy
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { useReducedMotion } from '@renderer/lib/useReducedMotion'
 import { GripVertical } from 'lucide-react'
 
 // Drag-to-reorder for the Movies / Series browse rows (both tabs). The rows
@@ -90,9 +91,6 @@ export default function SortableRows({ entries, onMove, children }: Props): Reac
   )
 }
 
-const reducedMotion =
-  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
 /**
  * One draggable row. `children` receives the grip handle to place in the
  * row's heading; pass `draggable={false}` for a row that can be displaced but
@@ -109,6 +107,7 @@ export function SortableRow({
   draggable?: boolean
   children: (handle: React.ReactNode) => React.ReactNode
 }): React.JSX.Element {
+  const reducedMotion = useReducedMotion()
   const {
     attributes,
     listeners,
@@ -133,8 +132,8 @@ export function SortableRow({
       className={cn(
         // In the page's left padding, so the heading stays aligned with the
         // posters below it.
-        'absolute right-full top-1/2 -translate-y-1/2 mr-0.5 md:mr-0.5 lg:mr-1 xl:mr-1 2xl:mr-1.5',
-        'flex items-center justify-center rounded-md p-0.5 text-on-surface-variant touch-none',
+        'absolute right-full top-1/2 -translate-y-1/2 mr-0 md:mr-0 lg:mr-0.5 xl:mr-0.5 2xl:mr-1',
+        'flex items-center justify-center rounded-md p-1 text-on-surface-variant touch-none',
         'cursor-grab active:cursor-grabbing hover:text-foreground hover:bg-surface-container-high',
         'opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100 aria-pressed:opacity-100',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
@@ -155,7 +154,7 @@ export function SortableRow({
       {isDragging && (
         <div
           aria-hidden="true"
-          className="absolute -inset-x-3 md:-inset-x-3.5 lg:-inset-x-4 xl:-inset-x-4 2xl:-inset-x-4 -top-2 -bottom-3 -z-10 rounded-2xl glass-panel shadow-2xl"
+          className="absolute -inset-x-3 md:-inset-x-3.5 lg:-inset-x-4 xl:-inset-x-4 2xl:-inset-x-4 -top-2 -bottom-3 -z-10 rounded-2xl glass-panel shadow-[inset_0_1px_0_0_var(--glass-highlight),0_20px_48px_rgba(0,0,0,0.28)]"
         />
       )}
       {children(handle)}
