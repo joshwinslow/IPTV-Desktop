@@ -1,6 +1,6 @@
 # Plan: genre categories and TMDB categories for Movies and Series
 
-Status: in progress (Dec 2026). Steps 1–4 built; step 5 next.
+Status: in progress (Dec 2026). Steps 1–5 built; step 6 (later) open.
 
 ## The problem
 
@@ -205,7 +205,11 @@ A 10 from three votes lands near `C`; well-voted favorites rise to the top.
    matching, weighted rating; Move to Top, Remove, Restore defaults
    (`lib/tmdbCategories.ts`, `api/tmdbMatch.ts`, `api/vodCategory.ts`,
    `TmdbBrowsePage`, `VodTabs`).
-5. **Category management:** add dialog with search and match preview.
+5. ✅ **Category management:** add dialog (`AddTmdbCategoryDialog`): genres,
+   charts and 34 networks (ids checked against `/network/{id}`) as lists;
+   collections, keywords and studios by search; "N in your library" preview
+   (the category's real fetch, cached for its row); Add disabled at zero
+   matches.
 6. **Later:** people (`/search/person`, `with_people`), pasted TMDB list
    URLs (`/list/{id}`; lists have no search), combined filters ("Sci-Fi +
    Horror", "A24 Horror", a language, a decade), streaming providers

@@ -201,3 +201,51 @@ export function removeTmdbCategory(kind: TmdbKind, id: string): void {
 export function moveTmdbCategoryToTop(kind: TmdbKind, id: string): void {
   set(kind, { seeded: true, categories: movedToTop(get(kind).categories, id) })
 }
+
+/** Charts each kind offers, in menu order (main enforces the same limits). */
+export const KIND_CHARTS: Record<TmdbKind, TmdbChart[]> = {
+  movie: ['trending', 'popular', 'top_rated', 'now_playing'],
+  series: ['trending', 'popular', 'top_rated', 'on_the_air']
+}
+
+/**
+ * TV networks offered when adding a series category. TMDB has no network
+ * search, so this is a fixed list of the major ones; ids checked against
+ * `/network/{id}` (Dec 22 2026).
+ */
+export const TMDB_NETWORKS: readonly { id: number; name: string }[] = [
+  { id: 213, name: 'Netflix' },
+  { id: 49, name: 'HBO' },
+  { id: 3186, name: 'HBO Max' },
+  { id: 2739, name: 'Disney+' },
+  { id: 2552, name: 'Apple TV+' },
+  { id: 1024, name: 'Prime Video' },
+  { id: 453, name: 'Hulu' },
+  { id: 4330, name: 'Paramount+' },
+  { id: 3353, name: 'Peacock' },
+  { id: 1112, name: 'Crunchyroll' },
+  { id: 67, name: 'Showtime' },
+  { id: 318, name: 'Starz' },
+  { id: 174, name: 'AMC' },
+  { id: 88, name: 'FX' },
+  { id: 6, name: 'NBC' },
+  { id: 16, name: 'CBS' },
+  { id: 2, name: 'ABC' },
+  { id: 19, name: 'FOX' },
+  { id: 71, name: 'The CW' },
+  { id: 4, name: 'BBC One' },
+  { id: 332, name: 'BBC Two' },
+  { id: 26, name: 'Channel 4' },
+  { id: 9, name: 'ITV1' },
+  { id: 2697, name: 'Acorn TV' },
+  { id: 56, name: 'Cartoon Network' },
+  { id: 80, name: 'Adult Swim' },
+  { id: 13, name: 'Nickelodeon' },
+  { id: 54, name: 'Disney Channel' },
+  { id: 47, name: 'Comedy Central' },
+  { id: 77, name: 'Syfy' },
+  { id: 30, name: 'USA Network' },
+  { id: 64, name: 'Discovery' },
+  { id: 43, name: 'National Geographic' },
+  { id: 65, name: 'History' }
+]

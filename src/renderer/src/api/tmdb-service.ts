@@ -1,5 +1,12 @@
 import { queryOptions, type UseQueryOptions } from '@tanstack/react-query'
-import type { TmdbCategoryDef, TmdbGenre, TmdbKind, TmdbResult } from '../../../shared/types'
+import type {
+  TmdbCategoryDef,
+  TmdbGenre,
+  TmdbKind,
+  TmdbResult,
+  TmdbSearchResult,
+  TmdbSearchType
+} from '../../../shared/types'
 import { refreshTmdbStatus } from '@renderer/lib/tmdb'
 import { queryClient } from '@renderer/lib/queryClient'
 
@@ -49,4 +56,19 @@ export function tmdbGenresQuery(kind: TmdbKind): Options<TmdbGenre[], GenresKey>
 /** For route loaders: a category's results through the same query cache. */
 export function fetchTmdbCategory(def: TmdbCategoryDef): Promise<TmdbResult[]> {
   return queryClient.ensureQueryData(tmdbCategoryQuery(def))
+}
+
+type SearchKey = ['tmdb', 'search', TmdbSearchType, string]
+
+export function tmdbSearchQuery(
+  type: TmdbSearchType,
+  query: string
+): Options<TmdbSearchResult[], SearchKey> {
+  return queryOptions({
+    queryKey: ['tmdb', 'search', type, query] as SearchKey,
+    queryFn: (): Promise<TmdbSearchResult[]> =>
+      withStatusRefresh(window.api.searchTmdb(type, query)),
+    staleTime: STALE_MS,
+    retry: false
+  })
 }

@@ -2,6 +2,7 @@ import { tmdbCategoryQuery, tmdbGenresQuery } from '@renderer/api/tmdb-service'
 import { matchTmdbCached, tmdbIndex, type TmdbIdentified } from '@renderer/api/tmdbMatch'
 import { type Crumb } from '@renderer/components/BreadCrumbs'
 import PageLayout from '@renderer/components/PageLayout'
+import AddTmdbCategoryDialog from '@renderer/components/vod/AddTmdbCategoryDialog'
 import PosterRow, { type RowItem } from '@renderer/components/vod/PosterRow'
 import { type PosterRoute } from '@renderer/components/vod/PosterTile'
 import { PosterRowSkeleton } from '@renderer/components/vod/VodBrowsePage'
@@ -18,8 +19,8 @@ import type { VodKind } from '@renderer/lib/vodCategoryPrefs'
 import { ROW_LIMIT } from '@renderer/lib/vodRows'
 import { cn } from '@/lib/utils'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { ArrowUpToLine, ListMinus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowUpToLine, ListMinus, Plus } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 
 // The TMDB tab of Movies / Series (docs/plans/genres-and-ratings.md): one row
 // per TMDB category the user keeps, filled with the library titles that match
@@ -53,6 +54,32 @@ export default function TmdbBrowsePage<T extends TmdbIdentified>({
   noun
 }: Props<T>): React.JSX.Element {
   const { seeded, categories } = useTmdbCategoryState(kind)
+  const [adding, setAdding] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  // Added categories go to the top, so that's where to look.
+  const headerActions = (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => setAdding(true)}
+        disabled={!seeded}
+        className="inline-flex items-center gap-1.5 rounded-full glass-panel px-3 md:px-3 lg:px-3.5 xl:px-3.5 2xl:px-4 py-2 md:py-2 lg:py-2 xl:py-2.5 2xl:py-2.5 text-[12px] md:text-[12px] lg:text-[13px] xl:text-[13px] 2xl:text-[14px] font-semibold text-on-surface-variant transition-colors hover:text-foreground disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Plus aria-hidden="true" className="size-3.5 md:size-3.5 lg:size-4 xl:size-4 2xl:size-4" />
+        Add category
+      </button>
+      {actions}
+      <AddTmdbCategoryDialog
+        kind={kind}
+        open={adding}
+        onOpenChange={setAdding}
+        titles={titles}
+        existing={categories}
+        onAdded={() => scrollRef.current?.scrollTo({ top: 0 })}
+      />
+    </div>
+  )
 
   // Presets need TMDB's genre ids and names, so the first visit asks for them.
   const genres = useQuery({ ...tmdbGenresQuery(kind), enabled: !seeded })
@@ -81,7 +108,7 @@ export default function TmdbBrowsePage<T extends TmdbIdentified>({
 
   if (!seeded) {
     return (
-      <PageLayout crumbs={crumbs} actions={actions}>
+      <PageLayout crumbs={crumbs} actions={headerActions} scrollRef={scrollRef}>
         {continueRow}
         {genres.isError ? (
           <Notice
@@ -98,7 +125,7 @@ export default function TmdbBrowsePage<T extends TmdbIdentified>({
 
   if (categories.length === 0) {
     return (
-      <PageLayout crumbs={crumbs} actions={actions}>
+      <PageLayout crumbs={crumbs} actions={headerActions} scrollRef={scrollRef}>
         {continueRow}
         <Notice
           title="No TMDB categories"
@@ -174,7 +201,7 @@ export default function TmdbBrowsePage<T extends TmdbIdentified>({
   }
 
   return (
-    <PageLayout crumbs={crumbs} actions={actions}>
+    <PageLayout crumbs={crumbs} actions={headerActions} scrollRef={scrollRef}>
       {continueRow}
       {rows}
       {!anyRow && !anyPending && (
