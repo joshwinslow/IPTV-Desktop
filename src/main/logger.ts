@@ -29,7 +29,8 @@ function rotateIfNeeded(file: string): void {
 export function redact(message: string): string {
   return message
     .replace(/\/(live|movie|series)\/[^/\s]+\/[^/\s]+\//g, '/$1/***/***/')
-    .replace(/\b(username|password)=[^&\s"']*/gi, '$1=***')
+    .replace(/\b(username|password|api_key)=[^&\s"']*/gi, '$1=***')
+    .replace(/\bBearer\s+[\w.-]+/g, 'Bearer ***')
 }
 
 function writeLine(level: string, message: string): void {

@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import SourceEditorDialog from '@renderer/components/SourceEditorDialog'
+import TmdbSettingsCard from '@renderer/components/TmdbSettingsCard'
 import type { SourceFormValues } from '@renderer/components/SourceForm'
 import { getLiveBufferSeconds, setLiveBufferSeconds } from '@renderer/lib/playerSettings'
 import {
@@ -324,6 +325,8 @@ function SettingsPage(): React.JSX.Element {
               </p>
             </div>
           </div>
+
+          <TmdbSettingsCard />
 
           {/* About card */}
           <div className="mt-8 glass-panel rounded-2xl overflow-hidden">

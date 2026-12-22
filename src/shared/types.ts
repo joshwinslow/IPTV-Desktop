@@ -54,3 +54,17 @@ export type UpdateState =
   | { status: 'downloading'; version: string; percent: number }
   | { status: 'ready'; version: string }
   | { status: 'error'; message: string }
+
+// TMDB key state for the Settings card. The key itself never leaves main.
+export type TmdbKeyStatus =
+  | { hasKey: false }
+  | {
+      hasKey: true
+      /** TMDB accepted the key at the last check that reached it. */
+      valid: boolean
+      checkedAt?: number
+      /** The most recent check couldn't reach TMDB (says nothing about the key). */
+      unreachable: boolean
+    }
+
+export type TmdbSaveResult = { ok: true } | { ok: false; reason: 'invalid' | 'unreachable' }
