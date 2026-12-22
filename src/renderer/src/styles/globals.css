@@ -24,6 +24,10 @@
      rows, selected pills). Plain #007aff on that tint is 3.3:1; this is
      Apple's increased-contrast systemBlue (6.2:1, 5.2:1 at /20). */
   --primary-ink: #0040dd;
+  /* System Blue for a FILL under white text (buttons, the active segment).
+     White on #007aff is 4.0:1; this is 5.4:1. #007aff stays for links,
+     rings, tints and progress bars, which carry no text. */
+  --primary-fill: #0066d6;
   --secondary: rgba(10, 15, 35, 0.05);
   --secondary-foreground: #1d1d1f;
   --muted: rgba(10, 15, 35, 0.06);
@@ -63,6 +67,9 @@
      chrome panes reads as a tint, not legible ghosting */
   --glass-chrome-bg: rgba(248, 250, 255, 0.78);
   --glass-panel-bg: rgba(252, 253, 255, 0.62);
+  /* Dialogs: a thick material. At dialog size, panel alpha lets the page
+     behind read as blotches of colour (Tint-Not-Ghost Rule). */
+  --glass-sheet-bg: rgba(248, 249, 252, 0.92);
   --glass-border: rgba(255, 255, 255, 0.55);
   --glass-highlight: rgba(255, 255, 255, 0.65);
   --glass-shadow: 0 8px 32px rgba(15, 20, 40, 0.14);
@@ -84,6 +91,8 @@
   --primary: #0a84ff;
   --primary-foreground: #ffffff;
   --primary-ink: #409cff;
+  /* White on #0a84ff is 3.6:1; this is 4.7:1 and still bright on dark. */
+  --primary-fill: #0071e3;
   --secondary: rgba(255, 255, 255, 0.07);
   --secondary-foreground: #f2f3f7;
   --muted: rgba(255, 255, 255, 0.07);
@@ -118,6 +127,7 @@
 
   --glass-chrome-bg: rgba(16, 18, 26, 0.8);
   --glass-panel-bg: rgba(20, 22, 30, 0.55);
+  --glass-sheet-bg: rgba(28, 30, 38, 0.9);
   --glass-border: rgba(255, 255, 255, 0.12);
   --glass-highlight: rgba(255, 255, 255, 0.09);
   --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
@@ -138,6 +148,7 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-ink: var(--primary-ink);
+  --color-primary-fill: var(--primary-fill);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -238,6 +249,19 @@
     background: var(--glass-panel-bg);
     -webkit-backdrop-filter: blur(24px) saturate(180%);
     backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 0 var(--glass-highlight),
+      var(--glass-shadow);
+  }
+
+  /* Dialogs (ui/dialog.tsx): the thick material. Same border, highlight and
+     shadow as .glass-panel, near-opaque so a large surface stays one clean
+     plane; the overlay beneath it also blurs the page. */
+  .glass-sheet {
+    background: var(--glass-sheet-bg);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    backdrop-filter: blur(40px) saturate(180%);
     border: 1px solid var(--glass-border);
     box-shadow:
       inset 0 1px 0 0 var(--glass-highlight),

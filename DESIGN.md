@@ -3,6 +3,7 @@ name: IPTV Desktop
 description: An Apple Liquid Glass desktop IPTV client — translucent chrome over live video, not a flat admin-panel look.
 colors:
   primary: "#007aff"
+  primary-fill: "#0066d6"
   system-red: "#ff3b30"
   live-now-coral: "#ff453a"
   paper-bg: "#f0f2f7"
@@ -14,6 +15,7 @@ colors:
   surface-container-high: "rgba(10, 15, 35, 0.07)"
   glass-chrome-bg: "rgba(248, 250, 255, 0.78)"
   glass-panel-bg: "rgba(252, 253, 255, 0.62)"
+  glass-sheet-bg: "rgba(248, 249, 252, 0.92)"
   glass-border: "rgba(255, 255, 255, 0.55)"
   glass-highlight: "rgba(255, 255, 255, 0.65)"
   ambient-blue: "rgba(0, 122, 255, 0.1)"
@@ -157,7 +159,7 @@ The sidebar is a standalone floating panel inset from every window edge (macOS S
 Hybrid: flat, opaque-feeling color fields for base content, with glass surfaces doing all the depth work via blur + a thin light border + an inset top highlight + a soft ambient shadow — never a hard drop shadow. No Material-style tonal elevation ramp; depth comes from the glass material stack, not from stepped surface darkness/lightness alone (the `surface-container-*` steps exist for internal nesting inside a surface, not for signaling elevation of the surface itself).
 
 ### Shadow Vocabulary
-- **Glass Shadow** (`0 8px 32px rgba(15, 20, 40, 0.14)` light / `rgba(0, 0, 0, 0.45)` dark): the only shadow in the system, applied to every `.glass-panel` surface (sidebar, player bar, popovers) and to `.glass-card` grid tiles. Soft and diffuse, ambient rather than directional.
+- **Glass Shadow** (`0 8px 32px rgba(15, 20, 40, 0.14)` light / `rgba(0, 0, 0, 0.45)` dark): the only shadow in the system, applied to every `.glass-panel` surface (sidebar, player bar, popovers), to `.glass-sheet` dialogs, and to `.glass-card` grid tiles. Soft and diffuse, ambient rather than directional.
 - **Glass Highlight** (`inset 0 1px 0 0 rgba(255, 255, 255, 0.65)` light / `0.09` dark): a specular top-edge line on glass panels and horizontal glass bars, simulating a light catching a physical edge.
 
 ### Named Rules
@@ -196,7 +198,9 @@ Rounded corners throughout, scaling from a `0.75rem` (12px) base radius: `sm` 10
 ## Do's and Don'ts
 
 ### Do:
-- **Do** use `.glass-chrome` for app chrome (titlebar), `.glass-panel` for floating content surfaces (sidebar, player bar, popovers), and `.glass-card` for card-grid tiles — they're different surfaces for a reason, not interchangeable.
+- **Do** use `.glass-chrome` for app chrome (titlebar), `.glass-panel` for floating content surfaces (sidebar, player bar, popovers), `.glass-sheet` for dialogs, and `.glass-card` for card-grid tiles — they're different surfaces for a reason, not interchangeable.
+- **Do** give dialogs `.glass-sheet` (the thick material: `--glass-sheet-bg`, 92% light / 90% dark, 40px blur) over an overlay that dims *and* blurs the page (`bg-black/35 backdrop-blur-[6px]`, in `ui/dialog.tsx`). `.glass-panel`'s 55–62% alpha reads as a tint on a pill, but across a dialog-sized surface the page behind ghosts through as blotches of poster colour — the Tint-Not-Ghost Rule (seen Dec 2026 on the Add category and Add Source dialogs).
+- **Do** put white text only on `primary-fill` (`#0066d6` light / `#0071e3` dark: 5.4:1 / 4.7:1): buttons, the active segment, badges, the Play button. White on plain System Blue is 4.0:1 / 3.6:1 and fails WCAG AA at UI text sizes; `#007aff` stays for links, focus rings, tints and progress bars.
 - **Do** keep System Blue (`#007aff` / `#0a84ff`) as the only saturated accent; express emphasis through the neutral alpha-layer scale (`surface-container-*`) instead of introducing new hues.
 - **Do** apply the five-step responsive pattern (base + `md:`/`lg:`/`xl:`/`2xl:`) to icon size, text size, padding, and gap on every sized element.
 - **Do** use the soft glass shadow + inset top highlight combination for all elevated glass surfaces; keep it as the system's only depth language.

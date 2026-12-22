@@ -147,7 +147,7 @@ function MovieDetail({
             <button
               onClick={() => setPlayback({ startAt: resume?.positionSecs ?? 0 })}
               disabled={!canPlay}
-              className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 md:px-6 md:py-3 text-[14px] md:text-[15px] lg:text-[16px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex items-center gap-2 rounded-full bg-primary-fill px-5 py-2.5 md:px-6 md:py-3 text-[14px] md:text-[15px] lg:text-[16px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Play className="size-4 md:size-[18px] lg:size-5 fill-current" />
               {resume

@@ -43,27 +43,28 @@ import { useEffect, useRef, useState } from 'react'
 // TMDB accepts; the provider tab (VodBrowsePage) is untouched and always has
 // every title.
 
-// Per match and sort: the row's titles. Every match is one fetched category
+// Per match and sort: the row's items. Every match is one fetched category
 // (≤ 500 results), and memoizing skips re-sorting each one on every render.
-const rowCache = new WeakMap<object, { sort: VodSortState; titles: unknown[] }>()
+// An item depends only on its title and the row's category, both fixed for a
+// match, so the cached items stay right; `decorate` (resume bars) runs after.
+const rowCache = new WeakMap<object, { sort: VodSortState; items: RowItem[] }>()
 
-function rowTitles<T>(
+function rowItems<T>(
   match: TmdbMatch<T>,
   sort: VodSortState,
-  titleOf: (title: T) => { title: string; year?: number }
-): T[] {
+  toRowItem: (title: T) => RowItem
+): RowItem[] {
   const cached = rowCache.get(match)
-  if (cached && cached.sort === sort) return cached.titles as T[]
-  const keyed = match.titles.map((value) => ({
-    ...titleOf(value),
-    rating: match.ratings.get(value),
-    value
-  }))
-  const titles = sortVodItems(keyed, sort.mode, sort.reversed)
+  if (cached && cached.sort === sort) return cached.items
+  const keyed = match.titles.map((value) => {
+    const item = toRowItem(value)
+    return { title: item.title, year: item.year, rating: match.ratings.get(value), item }
+  })
+  const items = sortVodItems(keyed, sort.mode, sort.reversed)
     .slice(0, ROW_LIMIT)
-    .map((k) => k.value)
-  rowCache.set(match, { sort, titles })
-  return titles
+    .map((k) => k.item)
+  rowCache.set(match, { sort, items })
+  return items
 }
 
 type Props<T> = {
@@ -210,12 +211,8 @@ export default function TmdbBrowsePage<T extends TmdbIdentified>({
         </SortableRow>
       )
     }
-    const items = rowTitles(state.match, sort, (title) => toItem(title, category.id)).map(
-      (title) => {
-        const item = toItem(title, category.id)
-        return decorate ? decorate(item) : item
-      }
-    )
+    const sorted = rowItems(state.match, sort, (title) => toItem(title, category.id))
+    const items = decorate ? sorted.map(decorate) : sorted
     return (
       <SortableRow key={category.id} id={category.id} name={category.name}>
         {(handle) => (

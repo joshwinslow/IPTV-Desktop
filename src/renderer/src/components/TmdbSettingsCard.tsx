@@ -136,7 +136,9 @@ export default function TmdbSettingsCard(): React.JSX.Element {
                 {status.valid
                   ? `Working${status.checkedAt ? ` \u00b7 checked ${formatChecked(status.checkedAt)}` : ''}`
                   : 'TMDB rejected this key. Remove it and add a new one.'}
-                {status.unreachable && ' Couldn\u2019t reach TMDB on the last check.'}
+                {status.unreachable && (
+                  <span className="block">Couldn\u2019t reach TMDB on the last check.</span>
+                )}
               </p>
               {error && (
                 <p role="alert" className={cn(bodyTextClass, 'mt-1.5 text-destructive')}>
