@@ -1,9 +1,5 @@
 import { fromVodStream } from '@renderer/api/titleMetadata'
-import {
-  getVodCategories,
-  getVodStreamsByCategory,
-  type VodStream
-} from '@renderer/api/vod-service'
+import { getMovieCatalog, type VodStream } from '@renderer/api/vod-service'
 import { LONG_TTL_MS } from '@renderer/api/xtream-client'
 import { type Category } from '@renderer/api/xtream-service'
 import { type RowItem } from '@renderer/components/vod/PosterRow'
@@ -95,11 +91,8 @@ export const Route = createFileRoute('/movies/')({
   component: RouteComponent,
   staleTime: LONG_TTL_MS,
   loader: async (): Promise<LoaderResult> => {
-    const [categories, byCategory] = await Promise.all([
-      getVodCategories(),
-      getVodStreamsByCategory()
-    ])
-    return { categories, byCategory }
+    const { categories, groups } = await getMovieCatalog()
+    return { categories, byCategory: groups }
   },
   pendingComponent: () => <VodBrowseSkeleton label="Loading movies" />
 })

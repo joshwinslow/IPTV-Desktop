@@ -1,9 +1,5 @@
 import { fromSeriesSummary } from '@renderer/api/titleMetadata'
-import {
-  getSeriesByCategory,
-  getSeriesCategories,
-  type SeriesSummary
-} from '@renderer/api/vod-service'
+import { getSeriesCatalog, type SeriesSummary } from '@renderer/api/vod-service'
 import { LONG_TTL_MS } from '@renderer/api/xtream-client'
 import { type Category } from '@renderer/api/xtream-service'
 import { type RowItem } from '@renderer/components/vod/PosterRow'
@@ -80,11 +76,8 @@ export const Route = createFileRoute('/series/')({
   component: RouteComponent,
   staleTime: LONG_TTL_MS,
   loader: async (): Promise<LoaderResult> => {
-    const [categories, byCategory] = await Promise.all([
-      getSeriesCategories(),
-      getSeriesByCategory()
-    ])
-    return { categories, byCategory }
+    const { categories, groups } = await getSeriesCatalog()
+    return { categories, byCategory: groups }
   },
   pendingComponent: () => <VodBrowseSkeleton label="Loading series" />
 })

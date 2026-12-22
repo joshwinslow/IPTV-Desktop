@@ -1,11 +1,5 @@
 import { fromVodInfo, fromVodStream } from '@renderer/api/titleMetadata'
-import {
-  getMovieUrl,
-  getVodCategories,
-  getVodInfo,
-  getVodStreams,
-  type VodStream
-} from '@renderer/api/vod-service'
+import { getMovieCatalog, getMovieUrl, getVodInfo, type VodStream } from '@renderer/api/vod-service'
 import PageLayout from '@renderer/components/PageLayout'
 import PosterGridPage from '@renderer/components/PosterGridPage'
 import VodDetail from '@renderer/components/vod/VodDetail'
@@ -238,14 +232,13 @@ export const Route = createFileRoute('/movies/$categoryId')({
     q: typeof search.q === 'string' && search.q ? search.q : undefined
   }),
   loader: async ({ params }): Promise<LoaderResult> => {
-    const [movies, categories] = await Promise.all([
-      getVodStreams(params.categoryId),
-      getVodCategories()
-    ])
-    const categoryName =
-      categories.find((c) => c.category_id === params.categoryId)?.category_name ??
-      params.categoryId
-    return { movies, categoryId: params.categoryId, categoryName }
+    // A genre id (`genre:drama`) or a panel category id, resolved alike.
+    const { groups, names } = await getMovieCatalog()
+    return {
+      movies: groups.get(params.categoryId) ?? [],
+      categoryId: params.categoryId,
+      categoryName: names.get(params.categoryId) ?? params.categoryId
+    }
   },
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">

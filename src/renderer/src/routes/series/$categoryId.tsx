@@ -1,9 +1,8 @@
 import { fromSeriesInfo, fromSeriesSummary } from '@renderer/api/titleMetadata'
 import {
   getEpisodeUrl,
-  getSeriesCategories,
+  getSeriesCatalog,
   getSeriesInfo,
-  getSeriesList,
   type Episode,
   type SeriesSummary
 } from '@renderer/api/vod-service'
@@ -221,14 +220,13 @@ export const Route = createFileRoute('/series/$categoryId')({
     q: typeof search.q === 'string' && search.q ? search.q : undefined
   }),
   loader: async ({ params }): Promise<LoaderResult> => {
-    const [series, categories] = await Promise.all([
-      getSeriesList(params.categoryId),
-      getSeriesCategories()
-    ])
-    const categoryName =
-      categories.find((c) => c.category_id === params.categoryId)?.category_name ??
-      params.categoryId
-    return { series, categoryId: params.categoryId, categoryName }
+    // A genre id (`genre:drama`) or a panel category id, resolved alike.
+    const { groups, names } = await getSeriesCatalog()
+    return {
+      series: groups.get(params.categoryId) ?? [],
+      categoryId: params.categoryId,
+      categoryName: names.get(params.categoryId) ?? params.categoryId
+    }
   },
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">

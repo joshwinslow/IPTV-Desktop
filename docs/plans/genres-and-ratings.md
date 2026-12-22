@@ -1,6 +1,16 @@
 # Plan: genre categories and trustworthy ratings for Movies and Series
 
-Status: proposed (Dec 2026). Not started.
+Status: in progress (Dec 2026). Step 1 (fallback-mode genre categories) is
+built: `src/renderer/src/api/vodGenres.ts`. Two changes from the text below,
+made while building it:
+
+- A title's key-free genres are the **union** of its panel genre field and its
+  operator category's genre, not a first-match chain, so a series in the
+  operator's "Comedy" whose genre field says "Drama" stays in Comedy too.
+- Operator categories replaced by a genre still **resolve by id** (just not as
+  browse rows), so Continue Watching entries and links that point at them keep
+  opening. Genre rows take the place of the first operator category that stands
+  for them; genres only the genre field names go after the last placed genre.
 
 ## The problem
 
