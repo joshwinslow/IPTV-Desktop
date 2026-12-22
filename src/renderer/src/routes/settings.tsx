@@ -310,7 +310,7 @@ function SettingsPage(): React.JSX.Element {
                       className={cn(
                         'flex items-center gap-1.5 md:gap-2 lg:gap-2 xl:gap-2 2xl:gap-2 px-3 md:px-3.5 lg:px-4 xl:px-4 2xl:px-4 py-1.5 md:py-1.5 lg:py-2 xl:py-2 2xl:py-2 rounded-full text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] font-medium transition-colors',
                         themePreference === option.value
-                          ? 'text-primary bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
+                          ? 'text-primary-ink bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
                           : 'text-on-surface-variant hover:bg-surface-container-high'
                       )}
                     >

@@ -12,6 +12,7 @@ import type { RouterHistory } from '@tanstack/react-router'
 const INDEX_KEY = '__TSR_index'
 const hrefs: string[] = []
 let currentIndex = 0
+const listeners = new Set<() => void>()
 
 function indexOf(state: unknown): number | undefined {
   const index = (state as Record<string, unknown> | undefined)?.[INDEX_KEY]
@@ -26,6 +27,7 @@ export function initNavHistory(history: RouterHistory): void {
     if (pushed) hrefs.length = index
     hrefs[index] = history.location.href
     currentIndex = index
+    listeners.forEach((listener) => listener())
   }
   record(false)
   history.subscribe(({ action }) => record(action.type === 'PUSH'))
@@ -34,4 +36,31 @@ export function initNavHistory(history: RouterHistory): void {
 /** The previous entry's href, if it's known. */
 export function previousHref(): string | undefined {
   return currentIndex > 0 ? hrefs[currentIndex - 1] : undefined
+}
+
+/**
+ * Whether the toolbar's back/forward buttons have somewhere to go. Back is any
+ * earlier entry (index 0 is the launch page); forward is only known for
+ * entries visited since launch, which after a reload can under-report — the
+ * button then stays disabled rather than offering a no-op.
+ */
+export interface NavAvailability {
+  canGoBack: boolean
+  canGoForward: boolean
+}
+
+let snapshot: NavAvailability = { canGoBack: false, canGoForward: false }
+
+export function navAvailability(): NavAvailability {
+  const canGoBack = currentIndex > 0
+  const canGoForward = currentIndex < hrefs.length - 1
+  if (snapshot.canGoBack !== canGoBack || snapshot.canGoForward !== canGoForward) {
+    snapshot = { canGoBack, canGoForward }
+  }
+  return snapshot
+}
+
+export function subscribeNavHistory(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }

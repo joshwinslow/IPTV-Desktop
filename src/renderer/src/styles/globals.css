@@ -20,6 +20,10 @@
   --popover-foreground: #1d1d1f;
   --primary: #007aff;
   --primary-foreground: #ffffff;
+  /* System Blue for TEXT on a primary tint (bg-primary/12–20: active nav
+     rows, selected pills). Plain #007aff on that tint is 3.3:1; this is
+     Apple's increased-contrast systemBlue (6.2:1, 5.2:1 at /20). */
+  --primary-ink: #0040dd;
   --secondary: rgba(10, 15, 35, 0.05);
   --secondary-foreground: #1d1d1f;
   --muted: rgba(10, 15, 35, 0.06);
@@ -79,6 +83,7 @@
   --popover-foreground: #f2f3f7;
   --primary: #0a84ff;
   --primary-foreground: #ffffff;
+  --primary-ink: #409cff;
   --secondary: rgba(255, 255, 255, 0.07);
   --secondary-foreground: #f2f3f7;
   --muted: rgba(255, 255, 255, 0.07);
@@ -132,6 +137,7 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-ink: var(--primary-ink);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);

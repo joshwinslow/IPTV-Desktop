@@ -88,7 +88,7 @@ const railRowClass =
   'w-full flex items-center justify-center py-2 md:py-2.5 lg:py-2.5 xl:py-3 2xl:py-3 rounded-md transition-colors'
 
 const activeRowClass =
-  'text-primary bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
+  'text-primary-ink bg-primary/12 font-semibold shadow-[inset_0_1px_0_0_var(--glass-highlight)]'
 const idleRowClass = 'text-on-surface-variant hover:bg-surface-container-high'
 
 export default function AppSidebar({
@@ -464,7 +464,9 @@ function NavLink({
       aria-current={active ? 'page' : undefined}
       className={cn(collapsed ? railRowClass : rowClass, active ? activeRowClass : idleRowClass)}
     >
-      <span className={cn(active ? 'text-primary' : 'text-on-surface-variant')}>{item.icon}</span>
+      <span className={cn(active ? 'text-primary-ink' : 'text-on-surface-variant')}>
+        {item.icon}
+      </span>
       {!collapsed && <span className="flex-1">{item.label}</span>}
     </Link>
   )
@@ -494,7 +496,7 @@ function UpdateButton({
       aria-label={collapsed ? `Restart to update to version ${version}` : undefined}
       className={cn(
         collapsed ? railRowClass : rowClass,
-        'mb-1 text-primary bg-primary/12 hover:bg-primary/20 font-semibold'
+        'mb-1 text-primary-ink bg-primary/12 hover:bg-primary/20 font-semibold'
       )}
     >
       <RefreshCw className={iconClass} />
