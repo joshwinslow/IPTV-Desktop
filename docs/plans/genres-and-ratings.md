@@ -71,12 +71,27 @@ operator has.
 
 ### Switching between modes
 
-- Adding a key starts the crawl in the background. **The app stays in fallback
-  mode until the TMDB tables are ready**, then switches over in one step
-  (re-grouping once), never half-and-half.
-- An invalid key never enters TMDB mode. A key that later fails (revoked, TMDB
-  unreachable) keeps TMDB mode on the last good cached tables (stale-on-error);
-  with no cache, the app uses fallback mode.
+The mode is decided by **whether the key is valid**, not by whether TMDB data
+has finished loading.
+
+- **Validation:** saving a key (or pressing Test) calls `/3/authentication`, one
+  request that returns `success: true` for a valid key and `401` for an invalid
+  one. Valid → **switch to TMDB mode immediately** and start the crawl. Invalid →
+  stay in fallback mode, with the error shown on the Settings card only.
+- **The first crawl (~1 minute):** until the first table arrives, the Movies and
+  Series pages show a "Building categories from TMDB…" state with progress,
+  rather than a library that's nearly all "Other". Titles that are still
+  awaiting the backfill sit in "Other" and move to their genres as lookups land
+  (see the batched change notification in Part 1).
+- **Later launches:** a key that validated before, plus cached tables, means
+  TMDB mode right away, with no wait. The key is re-validated in the
+  background.
+- **Network failure is not an invalid key.** If TMDB is unreachable (timeout,
+  DNS, 5xx), the app stays in TMDB mode on the cached tables (stale-on-error).
+  Only a `401` from TMDB, at validation or on any later request, drops the app
+  to fallback mode and reports the key as invalid on the card. With no cache and
+  no network, the "Building categories" state says TMDB is unreachable and
+  offers to retry.
 - Removing the key returns to fallback mode and clears the tables.
 - Pin/hide preferences are kept separately per mode (genre ids live in their
   own namespace, see Part 2), so switching modes never loses either set.
@@ -132,7 +147,13 @@ whatever library titles the crawl missed.
 **Estimated cost (unverified until we have a key):** a few thousand requests
 per kind, about a minute each.
 
-### Pass 2: backfill (required for TMDB mode)
+### Pass 2: backfill (under discussion)
+
+**Open question:** whether to build this, or something cheaper. It's decided
+after the measurement step. Options: (A) this per-title backfill; (B) a deeper
+crawl with a lower vote cutoff; (C) none, with uncovered titles in "Other";
+(D) for series, using the panel's `genre` field for uncovered titles (it's
+TMDB's genre names, scraped by the operator). The design below is option A.
 
 For every library `tmdb_id` the crawl didn't return, fetch `/movie/{id}` or
 `/tv/{id}` and store the same three fields. The renderer sends the set of
@@ -199,7 +220,7 @@ All channels registered through `ipcGuard`'s `handle`.
 
 ### Settings card
 
-Paste key, Test (one `/configuration` request), Clear, crawl last updated,
+Paste key, Test (one `/3/authentication` request), Clear, crawl last updated,
 backfill progress ("12,400 of 58,000 titles"), "Refresh now", and the required
 attribution.
 
@@ -264,10 +285,15 @@ Lives in a renderer module with no Electron or `window` dependency (testable).
   instead of the panel's category list. Breadcrumbs, the A–Z grid, sort and
   filter work unchanged.
 
-**Possible later addition (TMDB mode):** rebuild some lost non-genre
-categories from TMDB data: original language (Korean, Hindi, Japanese
-animation) and streaming providers (Netflix, Prime; region-specific). Replays
-and sub-vs-dub can't be rebuilt; they exist only in the operator's data.
+**Later addition (TMDB mode): more categories, including user-defined ones.**
+TMDB mode drops the operator's non-genre categories (accepted). Later, we can
+add categories built from TMDB data, with the user choosing which to show.
+A category is a saved discover filter matched against the library: genre
+combinations ("Sci-Fi + Horror"), original language (Korean, Hindi, Japanese),
+decade, a rating floor, or streaming provider (Netflix, Prime; region-specific).
+Built-in presets can recreate the most useful lost operator categories; a
+category editor lets the user define their own. Replays and sub-vs-dub can't
+be rebuilt this way; they exist only in the operator's data.
 
 ---
 
@@ -302,8 +328,8 @@ entry (the "Other" group, including ones still awaiting backfill) get `C`.
    pipeline TMDB mode plugs into.
 2. **Key + Settings card + measurement script** (Part 1, first step).
 3. **TMDB service: crawl, cache, IPC** for both kinds (Part 1, pass 1).
-4. **Backfill** (Part 1, pass 2). Required before TMDB mode can ship, or "Other"
-   would hold most of the library.
+4. **Coverage for titles the crawl misses** (Part 1, pass 2): option A, B, C
+   and/or D, chosen from the measurement.
 5. **TMDB mode: the mode switch, TMDB-only categories with "Other", weighted
    rating** (Parts 2–3).
 
