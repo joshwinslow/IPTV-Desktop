@@ -104,7 +104,7 @@ export default function BreadCrumbs({ crumbs, actions }: Props): React.JSX.Eleme
 }
 
 const navButtonClass =
-  'flex items-center justify-center size-7 md:size-7 lg:size-8 xl:size-8 2xl:size-8 rounded-full text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-35'
+  'flex items-center justify-center size-7 md:size-7 lg:size-8 xl:size-8 2xl:size-8 rounded-full text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35'
 const navIconClass = 'size-4 md:size-4 lg:size-[18px] xl:size-5 2xl:size-5'
 
 /** Browser-style back/forward through the app's own history. */
