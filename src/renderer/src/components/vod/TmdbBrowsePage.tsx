@@ -1,5 +1,10 @@
 import { tmdbCategoryQuery, tmdbGenresQuery } from '@renderer/api/tmdb-service'
-import { matchTmdbCached, tmdbIndex, type TmdbIdentified } from '@renderer/api/tmdbMatch'
+import {
+  matchTmdbCached,
+  tmdbIndex,
+  type TmdbIdentified,
+  type TmdbMatch
+} from '@renderer/api/tmdbMatch'
 import { type Crumb } from '@renderer/components/BreadCrumbs'
 import PageLayout from '@renderer/components/PageLayout'
 import AddTmdbCategoryDialog from '@renderer/components/vod/AddTmdbCategoryDialog'
@@ -17,6 +22,12 @@ import {
 import { primaryCtaClass } from '@renderer/lib/uiClasses'
 import type { VodKind } from '@renderer/lib/vodCategoryPrefs'
 import { ROW_LIMIT } from '@renderer/lib/vodRows'
+import {
+  sortVodItems,
+  useVodSortState,
+  vodSortScope,
+  type VodSortState
+} from '@renderer/lib/vodSort'
 import { cn } from '@/lib/utils'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { ArrowUpToLine, ListMinus, Plus } from 'lucide-react'
@@ -24,8 +35,34 @@ import { useEffect, useRef, useState } from 'react'
 
 // The TMDB tab of Movies / Series (docs/plans/genres-and-ratings.md): one row
 // per TMDB category the user keeps, filled with the library titles that match
-// it by tmdb_id, in TMDB's order. Shown only with a key TMDB accepts; the
-// provider tab (VodBrowsePage) is untouched and always has every title.
+// it by tmdb_id. A row is the first ROW_LIMIT titles of its category's grid,
+// in the grid's sort (TMDB scope, highest weighted rating first by default), so
+// opening a category leads with what its row showed. Shown only with a key
+// TMDB accepts; the provider tab (VodBrowsePage) is untouched and always has
+// every title.
+
+// Per match and sort: the row's titles. Every match is one fetched category
+// (≤ 500 results), and memoizing skips re-sorting each one on every render.
+const rowCache = new WeakMap<object, { sort: VodSortState; titles: unknown[] }>()
+
+function rowTitles<T>(
+  match: TmdbMatch<T>,
+  sort: VodSortState,
+  titleOf: (title: T) => { title: string; year?: number }
+): T[] {
+  const cached = rowCache.get(match)
+  if (cached && cached.sort === sort) return cached.titles as T[]
+  const keyed = match.titles.map((value) => ({
+    ...titleOf(value),
+    rating: match.ratings.get(value),
+    value
+  }))
+  const titles = sortVodItems(keyed, sort.mode, sort.reversed)
+    .slice(0, ROW_LIMIT)
+    .map((k) => k.value)
+  rowCache.set(match, { sort, titles })
+  return titles
+}
 
 type Props<T> = {
   kind: VodKind
@@ -56,6 +93,7 @@ export default function TmdbBrowsePage<T extends TmdbIdentified>({
   const { seeded, categories } = useTmdbCategoryState(kind)
   const [adding, setAdding] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const sort = useVodSortState(vodSortScope(kind, true))
 
   // Added categories go to the top, so that's where to look.
   const headerActions = (
@@ -162,10 +200,12 @@ export default function TmdbBrowsePage<T extends TmdbIdentified>({
     }
     // No matches, no row: same rule as the provider tab's empty categories.
     if (state.status === 'failed' || state.match.titles.length === 0) return null
-    const items = state.match.titles.slice(0, ROW_LIMIT).map((title) => {
-      const item = toItem(title, category.id)
-      return decorate ? decorate(item) : item
-    })
+    const items = rowTitles(state.match, sort, (title) => toItem(title, category.id)).map(
+      (title) => {
+        const item = toItem(title, category.id)
+        return decorate ? decorate(item) : item
+      }
+    )
     return (
       <PosterRow
         key={category.id}

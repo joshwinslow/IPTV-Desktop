@@ -2,8 +2,11 @@ import { useSyncExternalStore } from 'react'
 import type { VodKind } from '@renderer/lib/vodCategoryPrefs'
 
 // Sort order for the Movies / Series A–Z category grids. One remembered choice
-// per kind — not per category, so it carries from one category to the next —
+// per scope — not per category, so it carries from one category to the next —
 // and not source-scoped, since it's a viewing preference, not panel data.
+// TMDB categories (`tmdb:` ids) keep their own choice per kind, defaulting to
+// highest rated (the weighted rating): they're curated lists, where the best
+// titles are the point, while provider categories default to A to Z.
 // Same localStorage + useSyncExternalStore pattern as guideSort.ts.
 //
 // Each mode has a natural direction (A to Z, newest first, highest rated
@@ -29,21 +32,37 @@ export const VOD_SORT_DIRECTION_LABELS: Record<VodSortMode, [string, string]> = 
   rating: ['Highest rated first', 'Lowest rated first']
 }
 
-const STORAGE_KEYS: Record<VodKind, string> = {
-  movie: 'iptv-desktop-vod-sort-movie',
-  series: 'iptv-desktop-vod-sort-series'
+/** Which remembered sort applies: a kind's provider grids, or its TMDB ones. */
+export type VodSortScope = VodKind | 'tmdb-movie' | 'tmdb-series'
+
+export function vodSortScope(kind: VodKind, tmdb: boolean): VodSortScope {
+  return tmdb ? (kind === 'movie' ? 'tmdb-movie' : 'tmdb-series') : kind
 }
 
-const DEFAULT_STATE: VodSortState = { mode: 'title', reversed: false }
+const STORAGE_KEYS: Record<VodSortScope, string> = {
+  movie: 'iptv-desktop-vod-sort-movie',
+  series: 'iptv-desktop-vod-sort-series',
+  'tmdb-movie': 'iptv-desktop-vod-sort-tmdb-movie',
+  'tmdb-series': 'iptv-desktop-vod-sort-tmdb-series'
+}
+
+const TITLE_DEFAULT: VodSortState = { mode: 'title', reversed: false }
+const RATING_DEFAULT: VodSortState = { mode: 'rating', reversed: false }
+const DEFAULT_STATES: Record<VodSortScope, VodSortState> = {
+  movie: TITLE_DEFAULT,
+  series: TITLE_DEFAULT,
+  'tmdb-movie': RATING_DEFAULT,
+  'tmdb-series': RATING_DEFAULT
+}
 
 function isMode(v: unknown): v is VodSortMode {
   return v === 'title' || v === 'newest' || v === 'rating'
 }
 
 // Older builds stored a bare mode string; newer ones store {mode, reversed}.
-function load(kind: VodKind): VodSortState {
-  const raw = localStorage.getItem(STORAGE_KEYS[kind])
-  if (!raw) return DEFAULT_STATE
+function load(scope: VodSortScope): VodSortState {
+  const raw = localStorage.getItem(STORAGE_KEYS[scope])
+  if (!raw) return DEFAULT_STATES[scope]
   if (isMode(raw)) return { mode: raw, reversed: false }
   try {
     const parsed = JSON.parse(raw) as { mode?: unknown; reversed?: unknown } | null
@@ -52,27 +71,32 @@ function load(kind: VodKind): VodSortState {
   } catch {
     // fall through to the default
   }
-  return DEFAULT_STATE
+  return DEFAULT_STATES[scope]
 }
 
-const state: Record<VodKind, VodSortState> = { movie: load('movie'), series: load('series') }
+const state: Record<VodSortScope, VodSortState> = {
+  movie: load('movie'),
+  series: load('series'),
+  'tmdb-movie': load('tmdb-movie'),
+  'tmdb-series': load('tmdb-series')
+}
 const listeners = new Set<() => void>()
 
-function setState(kind: VodKind, next: VodSortState): void {
-  const prev = state[kind]
+function setState(scope: VodSortScope, next: VodSortState): void {
+  const prev = state[scope]
   if (prev.mode === next.mode && prev.reversed === next.reversed) return
-  state[kind] = next
-  localStorage.setItem(STORAGE_KEYS[kind], JSON.stringify(next))
+  state[scope] = next
+  localStorage.setItem(STORAGE_KEYS[scope], JSON.stringify(next))
   listeners.forEach((listener) => listener())
 }
 
 /** Picking a mode always starts at its natural direction. */
-export function setVodSortMode(kind: VodKind, mode: VodSortMode): void {
-  setState(kind, { mode, reversed: false })
+export function setVodSortMode(scope: VodSortScope, mode: VodSortMode): void {
+  setState(scope, { mode, reversed: false })
 }
 
-export function toggleVodSortDirection(kind: VodKind): void {
-  setState(kind, { mode: state[kind].mode, reversed: !state[kind].reversed })
+export function toggleVodSortDirection(scope: VodSortScope): void {
+  setState(scope, { mode: state[scope].mode, reversed: !state[scope].reversed })
 }
 
 function subscribe(onStoreChange: () => void): () => void {
@@ -80,8 +104,12 @@ function subscribe(onStoreChange: () => void): () => void {
   return () => listeners.delete(onStoreChange)
 }
 
-export function useVodSortState(kind: VodKind): VodSortState {
-  return useSyncExternalStore(subscribe, () => state[kind])
+export function getVodSortState(scope: VodSortScope): VodSortState {
+  return state[scope]
+}
+
+export function useVodSortState(scope: VodSortScope): VodSortState {
+  return useSyncExternalStore(subscribe, () => state[scope])
 }
 
 type Sortable = { title: string; year?: number; rating?: number }

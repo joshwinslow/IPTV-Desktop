@@ -172,8 +172,10 @@ The key never leaves main, so every TMDB request runs there.
   `tmdb:…` ids by fetching the category (cached) and matching it, alongside
   `genre:…` and panel ids. Breadcrumbs, the A–Z grid, sort and filter work
   unchanged.
-- **Rows:** a TMDB category's row keeps TMDB's order (that order is the
-  curation), unlike provider rows' newest-first sample.
+- **Rows:** a TMDB category's row is the first 20 titles of its grid, in the
+  grid's sort (highest weighted rating first by default), so opening a
+  category leads with what its row showed. Provider rows keep their
+  newest-first sample.
 - `tmdb_id` is already declared on `VodStream` (step 1); series carry it too.
 
 ## Part 2: Ratings on the TMDB tab
@@ -190,8 +192,9 @@ A 10 from three votes lands near `C`; well-voted favorites rise to the top.
 
 - Applies to the A–Z grid's Rating sort on TMDB categories.
 - The provider tab keeps the panel rating, so the two scales never mix.
-- Open: whether TMDB grids should default to TMDB's own order ("Popular"),
-  which would be a new sort mode available only there.
+- Decided: TMDB grids default to Rating, highest first (no TMDB-order mode).
+  Their sort choice is remembered per kind, separately from provider grids,
+  which keep defaulting to A to Z.
 
 ---
 

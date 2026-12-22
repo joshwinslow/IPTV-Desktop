@@ -56,8 +56,8 @@ export type TmdbMatch<T> = {
 }
 
 /**
- * The library entries a category's results stand for, in TMDB's order (that
- * order is the curation): one poster per TMDB title, so copies and alternate
+ * The library entries a category's results stand for, in TMDB's order (rows
+ * and grids then apply their own sort): one poster per TMDB title, so copies and alternate
  * cuts don't fill a row twice (the provider tab still lists every entry).
  * Results the library doesn't have are dropped. The
  * weighted rating's mean is taken over the matched results: those are the

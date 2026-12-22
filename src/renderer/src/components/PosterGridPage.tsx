@@ -11,9 +11,11 @@ import {
   sortVodItems,
   toggleVodSortDirection,
   useVodSortState,
+  vodSortScope,
   VOD_SORT_DIRECTION_LABELS,
   VOD_SORT_OPTIONS
 } from '@renderer/lib/vodSort'
+import { isTmdbCategoryId } from '@renderer/lib/tmdbCategories'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
@@ -35,7 +37,10 @@ type Props = {
   items: PosterItem[]
   to: PosterRoute
   categoryId: string
-  /** Which remembered sort order applies — movies and series keep their own. */
+  /**
+   * Which remembered sort order applies — movies and series keep their own,
+   * and TMDB categories (by `categoryId`) a separate one, highest rated first.
+   */
   kind: VodKind
   /** Noun for the empty states, e.g. "movies" / "series". */
   noun: string
@@ -115,7 +120,8 @@ export default function PosterGridPage({
   onQueryChange,
   emptyMessage
 }: Props): React.JSX.Element {
-  const { mode: sortMode, reversed } = useVodSortState(kind)
+  const sortScope = vodSortScope(kind, isTmdbCategoryId(categoryId))
+  const { mode: sortMode, reversed } = useVodSortState(sortScope)
   const sortLabel = VOD_SORT_OPTIONS.find((o) => o.value === sortMode)?.label ?? ''
   const [naturalLabel, reversedLabel] = VOD_SORT_DIRECTION_LABELS[sortMode]
   const orderLabel = reversed ? reversedLabel : naturalLabel
@@ -195,7 +201,7 @@ export default function PosterGridPage({
               menuLabel={`Sort ${noun} by`}
               value={sortMode}
               options={VOD_SORT_OPTIONS}
-              onChange={(mode) => setVodSortMode(kind, mode)}
+              onChange={(mode) => setVodSortMode(sortScope, mode)}
             />
 
             <div className="w-px h-4 bg-outline-variant/60" />
@@ -203,7 +209,7 @@ export default function PosterGridPage({
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  onClick={() => toggleVodSortDirection(kind)}
+                  onClick={() => toggleVodSortDirection(sortScope)}
                   aria-label={`${orderLabel}. Switch to ${nextOrderLabel.toLowerCase()}`}
                   className={glassPillIconButtonClass}
                 >
