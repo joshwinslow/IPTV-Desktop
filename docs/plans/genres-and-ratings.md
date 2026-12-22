@@ -1,6 +1,6 @@
 # Plan: genre categories and TMDB categories for Movies and Series
 
-Status: in progress (Dec 2026). Steps 1–2 built; step 3 next.
+Status: in progress (Dec 2026). Steps 1–3 built; step 4 next.
 
 ## The problem
 
@@ -9,10 +9,10 @@ Two things about the VOD browse experience are limited by what the panel sends:
 1. **The Rating sort is dominated by noise.** Both bulk lists (`get_vod_streams`,
    `get_series`) carry `rating` as a whole number 1–10, which is TMDB's
    `vote_average` rounded, with no vote count. A title with one 10-star vote
-   ties with *The Godfather*. Measured on the active panel (110,435 movies,
+   ties with _The Godfather_. Measured on the active panel (110,435 movies,
    31,038 series): ~1,600 movies and ~630 series are a perfect 10, and sorting
-   the largest movie category by Rating opens with *Braindrainer* and
-   *Cannibal Rollerbabes*. No sort logic fixes this. The missing input is the
+   the largest movie category by Rating opens with _Braindrainer_ and
+   _Cannibal Rollerbabes_. No sort logic fixes this. The missing input is the
    vote count.
 2. **Categories are the operator's, one per title.** Each title has exactly
    one `category_id`, genre categories are badly unbalanced, and a multi-genre
@@ -83,29 +83,35 @@ A saved definition, per kind (`movie` | `series`):
 
 ```ts
 type TmdbCategory = {
-  id: string            // stable, e.g. 'tmdb:keyword:9663'; doubles as the route id
+  id: string // stable, e.g. 'tmdb:keyword:9663'; doubles as the route id
   kind: 'movie' | 'series'
   source:
     | { type: 'chart'; chart: 'trending' | 'popular' | 'top_rated' | 'now_playing' | 'on_the_air' }
     | { type: 'genre'; genreId: number }
-    | { type: 'collection'; collectionId: number }    // movies only
+    | { type: 'collection'; collectionId: number } // movies only
     | { type: 'keyword'; keywordId: number }
     | { type: 'company'; companyId: number }
-    | { type: 'network'; networkId: number }          // series only
-  name: string          // display name, from TMDB at add time
+    | { type: 'network'; networkId: number } // series only
+  name: string // display name, from TMDB at add time
 }
 ```
 
 How each source is fetched (pure request planning, unit-tested):
 
-| Source | Request | Cap |
-|---|---|---|
-| chart | `/trending/{movie,tv}/week`, `/{movie,tv}/popular`, `/top_rated`, `/movie/now_playing`, `/tv/on_the_air` | 25 pages (500 titles) |
-| genre, keyword, company, network | `/discover/{movie,tv}` with `with_genres` / `with_keywords` / `with_companies` / `with_networks`, `sort_by=popularity.desc`, `include_adult=false` | 50 pages (1,000 titles) |
-| collection | `/collection/{id}` (one request; its `parts`) | — |
+| Source                           | Request                                                                                                                                            | Cap                   |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| chart                            | `/trending/{movie,tv}/week`, `/{movie,tv}/popular`, `/top_rated`, `/movie/now_playing`, `/tv/on_the_air`                                           | 25 pages (500 titles) |
+| genre, keyword, company, network | `/discover/{movie,tv}` with `with_genres` / `with_keywords` / `with_companies` / `with_networks`, `sort_by=popularity.desc`, `include_adult=false` | 25 pages (500 titles) |
+| collection                       | `/collection/{id}` (one request; its `parts`)                                                                                                      | —                     |
 
-A big category ("Drama") therefore means "the 1,000 most popular Dramas,
+A big category ("Drama") therefore means "the 500 most popular Dramas,
 of which you have N", not every Drama: the provider tab covers the rest.
+Measured with the presets (Dec 22 2026): 60–85% of a list's titles are in
+this library (Action 730 of 874 at 50 pages), so 25 pages still fills a
+category with ~300–400 titles, at half the first-load cost (all presets at
+50 pages: ~1,900 requests, ~65 s). Popularity order shifts between page
+requests, so ~12% of a discover result repeats across pages (deduplicated;
+the titles it displaced are skipped). Harmless for a curated list.
 
 Each result keeps `{ id, vote_average, vote_count }` in TMDB order. Every
 discover and chart response already carries both vote fields, so weighted
@@ -141,12 +147,16 @@ The key never leaves main, so every TMDB request runs there.
   ceiling is "around 40/s" per IP), ≤ 10 concurrent, honors `429`
   `Retry-After`. A `401` marks the key invalid (status → the tab bar hides).
 - **IPC** (through `ipcGuard`'s `handle`):
-  - `tmdb:fetch-category(definition)` → ordered `{ id, vote_average, vote_count }[]`
-  - `tmdb:search(kind, type, query)` → `{ id, name, … }[]`
-  - `tmdb:genres(kind)` → genre list
+  - `tmdb:get-category(definition)` → ordered `{ id, voteAverage, voteCount }[]`
+  - `tmdb:search(type, query)` → `{ id, name, detail? }[]`
+  - `tmdb:get-genres(kind)` → genre list (cached a day in memory)
+- Built as `tmdbPlan.ts` (pure planning/parsing), `tmdbClient.ts` (pacing,
+  retries; fetch injected) and `tmdbService.ts` (key, cache, IPC).
 - **Cache:** results per category in `userData/tmdb-categories.json` via
-  `writeFileAtomic`, refreshed daily in the background, stale-on-error,
-  in-flight dedup per category. Removing the key clears it.
+  `writeFileAtomic`, served stale-while-revalidate (an entry older than a day
+  is returned at once and refreshed in the background), stale-on-error,
+  in-flight dedup per category, entries unused for 30 days pruned. Removing
+  the key clears it.
 
 ### Renderer
 
@@ -185,7 +195,7 @@ A 10 from three votes lands near `C`; well-voted favorites rise to the top.
 
 1. ✅ **Key-free genre categories** for both kinds (`vodGenres.ts`).
 2. ✅ **Key storage, Settings card, measurement.**
-3. **Main: TMDB client** (rate limit, 429/401 handling, cache), category fetch,
+3. ✅ **Main: TMDB client** (rate limit, 429/401 handling, cache), category fetch,
    search, genre-list IPC. Pure request planning and weighted rating with tests.
 4. **Renderer: the two tabs**, presets, TMDB rows, `tmdb:` route ids, matching,
    weighted rating.
@@ -225,11 +235,11 @@ Share of the library at or above a vote count (400-title samples, ±~4%), and
 what a discover crawl down to that count costs (20 results per page):
 
 | Votes ≥ | Movie pages | Movies covered | TV pages | Series covered |
-|---|---|---|---|---|
-| 50 | 1,943 | 19.5% | 400 | 20.5% |
-| 20 | 3,462 | 35.5% | 696 | 33.5% |
-| 10 | 5,471 | 51.8% | 1,053 | 47.5% |
-| 1 | 24,667 | 94.5% | 4,516 | 88.5% |
+| ------- | ----------- | -------------- | -------- | -------------- |
+| 50      | 1,943       | 19.5%          | 400      | 20.5%          |
+| 20      | 3,462       | 35.5%          | 696      | 33.5%          |
+| 10      | 5,471       | 51.8%          | 1,053    | 47.5%          |
+| 1       | 24,667      | 94.5%          | 4,516    | 88.5%          |
 
 At ≥ 1 vote, 13 movie years exceed discover's 10,000-result cap (largest
 15,755). TMDB's movie and TV genre lists match `vodGenres.ts`.

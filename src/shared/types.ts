@@ -68,3 +68,35 @@ export type TmdbKeyStatus =
     }
 
 export type TmdbSaveResult = { ok: true } | { ok: false; reason: 'invalid' | 'unreachable' }
+
+// ── TMDB categories (docs/plans/genres-and-ratings.md) ──────────────────────
+
+export type TmdbKind = 'movie' | 'series'
+
+export type TmdbChart = 'trending' | 'popular' | 'top_rated' | 'now_playing' | 'on_the_air'
+
+/** What a TMDB category is built from. Collections are movie-only, networks
+    series-only, now_playing movie-only and on_the_air series-only. */
+export type TmdbSource =
+  | { type: 'chart'; chart: TmdbChart }
+  | { type: 'genre'; genreId: number }
+  | { type: 'collection'; collectionId: number }
+  | { type: 'keyword'; keywordId: number }
+  | { type: 'company'; companyId: number }
+  | { type: 'network'; networkId: number }
+
+export type TmdbCategoryDef = { kind: TmdbKind; source: TmdbSource }
+
+/** One title of a category's TMDB results, in TMDB's order. */
+export type TmdbResult = { id: number; voteAverage: number; voteCount: number }
+
+export type TmdbSearchType = 'collection' | 'keyword' | 'company'
+
+export type TmdbSearchResult = {
+  id: number
+  name: string
+  /** A disambiguating hint, e.g. a company's country. */
+  detail?: string
+}
+
+export type TmdbGenre = { id: number; name: string }
