@@ -1,13 +1,17 @@
 import { type Crumb } from '@renderer/components/BreadCrumbs'
 import PageLayout from '@renderer/components/PageLayout'
 import FilterInput from '@renderer/components/FilterInput'
-import SortDropdown from '@renderer/components/SortDropdown'
+import SortDropdown, { glassPillIconButtonClass } from '@renderer/components/SortDropdown'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
+import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA } from 'lucide-react'
 import PosterTile, { type PosterRoute } from '@renderer/components/vod/PosterTile'
 import type { VodKind } from '@renderer/lib/vodCategoryPrefs'
 import {
   setVodSortMode,
   sortVodItems,
-  useVodSortMode,
+  toggleVodSortDirection,
+  useVodSortState,
+  VOD_SORT_DIRECTION_LABELS,
   VOD_SORT_OPTIONS
 } from '@renderer/lib/vodSort'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -108,12 +112,25 @@ export default function PosterGridPage({
   query,
   onQueryChange
 }: Props): React.JSX.Element {
-  const sortMode = useVodSortMode(kind)
+  const { mode: sortMode, reversed } = useVodSortState(kind)
   const sortLabel = VOD_SORT_OPTIONS.find((o) => o.value === sortMode)?.label ?? ''
+  const [naturalLabel, reversedLabel] = VOD_SORT_DIRECTION_LABELS[sortMode]
+  const orderLabel = reversed ? reversedLabel : naturalLabel
+  const nextOrderLabel = reversed ? naturalLabel : reversedLabel
+  // The icon shows the order currently applied: letters for Title, digits
+  // (high→low for natural year/rating) for the numeric modes.
+  const OrderIcon =
+    sortMode === 'title'
+      ? reversed
+        ? ArrowDownZA
+        : ArrowDownAZ
+      : reversed
+        ? ArrowDown01
+        : ArrowDown10
 
   // Sort the whole category once per mode, then filter the sorted list — so
   // typing in the filter box never re-sorts thousands of titles per keystroke.
-  const sorted = useMemo(() => sortVodItems(items, sortMode), [items, sortMode])
+  const sorted = useMemo(() => sortVodItems(items, sortMode, reversed), [items, sortMode, reversed])
   const filtered = useMemo(() => {
     const trimmed = query.trim().toLowerCase()
     return trimmed ? sorted.filter((i) => i.title.toLowerCase().includes(trimmed)) : sorted
@@ -122,7 +139,7 @@ export default function PosterGridPage({
   const scrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
-  }, [query, sortMode])
+  }, [query, sortMode, reversed])
 
   const columns = useColumns()
   const rowCount = Math.ceil(filtered.length / columns)
@@ -169,14 +186,29 @@ export default function PosterGridPage({
       actions={
         <div className="flex items-center gap-2">
           <FilterInput value={query} onChange={onQueryChange} placeholder="Search" />
-          <div className="flex items-center px-1 py-1 rounded-full glass-panel">
+          <div className="flex items-center gap-0.5 px-1 py-1 rounded-full glass-panel">
             <SortDropdown
-              ariaLabel={`Sort ${noun}: ${sortLabel}`}
+              ariaLabel={`Sort ${noun} by ${sortLabel}, ${orderLabel}`}
               menuLabel={`Sort ${noun} by`}
               value={sortMode}
               options={VOD_SORT_OPTIONS}
               onChange={(mode) => setVodSortMode(kind, mode)}
             />
+
+            <div className="w-px h-4 bg-outline-variant/60" />
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  onClick={() => toggleVodSortDirection(kind)}
+                  aria-label={`${orderLabel}. Switch to ${nextOrderLabel.toLowerCase()}`}
+                  className={glassPillIconButtonClass}
+                >
+                  <OrderIcon className="size-3.5 md:size-3.5 lg:size-4 xl:size-4 2xl:size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{orderLabel}</TooltipContent>
+            </Tooltip>
           </div>
         </div>
       }
