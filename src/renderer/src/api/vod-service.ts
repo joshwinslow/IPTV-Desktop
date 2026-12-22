@@ -8,7 +8,8 @@ import {
   xtreamList
 } from '@renderer/api/xtream-client'
 import type { Category } from '@renderer/api/xtream-service'
-import { DEFAULT_CONTAINER, groupByCategory, normalizeSeriesInfo } from '@renderer/api/vodNormalize'
+import { buildVodCatalog, type VodCatalog } from '@renderer/api/vodGenres'
+import { DEFAULT_CONTAINER, normalizeSeriesInfo } from '@renderer/api/vodNormalize'
 
 // VOD half of the Xtream API: movies (get_vod_*) and series (get_series*).
 // Two separate endpoint families that happen to browse alike — movies stream
@@ -41,6 +42,12 @@ export type VodStream = {
   custom_sid?: string
   direct_source?: string
   is_adult?: string
+  /** Sent by the panel on nearly every title (99.95% measured); the key to
+      TMDB data. */
+  tmdb_id?: string | number
+  /** Not in the bulk movie list on the panels measured (only in
+      `get_vod_info`); read if a panel does send it. */
+  genre?: string
 }
 
 /** ffprobe output the panel caches per title — the audio codec is what lets
@@ -103,12 +110,12 @@ export const getAllVodStreams = async (): Promise<VodStream[]> =>
     xtreamList<VodStream>(source, 'get_vod_streams')
   )
 
-/** category_id → titles, in panel order. */
-export const getVodStreamsByCategory = async (): Promise<ReadonlyMap<string, VodStream[]>> =>
-  groupByCategory(await getAllVodStreams())
-
-export const getVodStreams = async (categoryId: string): Promise<VodStream[]> =>
-  (await getVodStreamsByCategory()).get(categoryId) ?? []
+/** The browse categories (genres plus the operator's non-genre categories)
+    and every category id → titles, in panel order. See vodGenres.ts. */
+export const getMovieCatalog = async (): Promise<VodCatalog<VodStream>> => {
+  const [titles, categories] = await Promise.all([getAllVodStreams(), getVodCategories()])
+  return buildVodCatalog('movie', titles, categories)
+}
 
 export const getVodInfo = async (vodId: number): Promise<VodInfo> =>
   cachedFetch(`vod-info:${vodId}`, LONG_TTL_MS, async (source) => {
@@ -197,11 +204,10 @@ export const getAllSeries = async (): Promise<SeriesSummary[]> =>
     xtreamList<SeriesSummary>(source, 'get_series')
   )
 
-export const getSeriesByCategory = async (): Promise<ReadonlyMap<string, SeriesSummary[]>> =>
-  groupByCategory(await getAllSeries())
-
-export const getSeriesList = async (categoryId: string): Promise<SeriesSummary[]> =>
-  (await getSeriesByCategory()).get(categoryId) ?? []
+export const getSeriesCatalog = async (): Promise<VodCatalog<SeriesSummary>> => {
+  const [titles, categories] = await Promise.all([getAllSeries(), getSeriesCategories()])
+  return buildVodCatalog('series', titles, categories)
+}
 
 export const getSeriesInfo = async (seriesId: number): Promise<SeriesInfo> =>
   cachedFetch(`series-info:${seriesId}`, LONG_TTL_MS, async (source) => {

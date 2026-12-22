@@ -93,27 +93,32 @@ export function toNumber(value: unknown): number | undefined {
 
 // ── Grouping ──────────────────────────────────────────────────────────────
 
+export type Groupable = { category_id?: string; category_ids?: Array<string | number> }
+
+/** Every category a title belongs to. Newer panels list several in
+    `category_ids`; a title belongs to each of them, the same set a
+    per-category request would have returned. */
+export function titleCategoryIds(title: Groupable): string[] {
+  const ids = new Set<string>()
+  if (title.category_id) ids.add(String(title.category_id))
+  if (Array.isArray(title.category_ids)) {
+    for (const id of title.category_ids) ids.add(String(id))
+  }
+  return [...ids]
+}
+
 // Memoized per response array: the cache hands back the same array until it
 // refetches, so a 28k-title library is grouped once per fetch rather than on
 // every navigation.
 const groupedCache = new WeakMap<object, ReadonlyMap<string, unknown[]>>()
 
-export function groupByCategory<
-  T extends { category_id?: string; category_ids?: Array<string | number> }
->(titles: T[]): ReadonlyMap<string, T[]> {
+export function groupByCategory<T extends Groupable>(titles: T[]): ReadonlyMap<string, T[]> {
   const cached = groupedCache.get(titles)
   if (cached) return cached as ReadonlyMap<string, T[]>
 
   const groups = new Map<string, T[]>()
   for (const title of titles) {
-    // A title listed in several categories belongs to each of them — the same
-    // set a per-category request would have returned.
-    const ids = new Set<string>()
-    if (title.category_id) ids.add(String(title.category_id))
-    if (Array.isArray(title.category_ids)) {
-      for (const id of title.category_ids) ids.add(String(id))
-    }
-    for (const id of ids) {
+    for (const id of titleCategoryIds(title)) {
       let group = groups.get(id)
       if (!group) groups.set(id, (group = []))
       group.push(title)

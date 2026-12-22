@@ -21,6 +21,13 @@ describe('redact', () => {
     expect(redact("src='xmltv.php?Password=abc'")).toBe("src='xmltv.php?Password=***'")
   })
 
+  it('masks TMDB keys and bearer tokens', () => {
+    expect(redact('GET /3/discover/movie?api_key=abc123&page=2')).toBe(
+      'GET /3/discover/movie?api_key=***&page=2'
+    )
+    expect(redact('Authorization: Bearer eyJh.eyJz.sig-1')).toBe('Authorization: Bearer ***')
+  })
+
   it('leaves unrelated text alone', () => {
     expect(redact('Renderer process gone: crashed')).toBe('Renderer process gone: crashed')
   })

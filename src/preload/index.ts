@@ -3,6 +3,14 @@ import type {
   AppSettings,
   EpgProgram,
   EpgRequest,
+  TmdbCategoryDef,
+  TmdbGenre,
+  TmdbKeyStatus,
+  TmdbKind,
+  TmdbResult,
+  TmdbSaveResult,
+  TmdbSearchResult,
+  TmdbSearchType,
   UpdateState,
   XtreamSource
 } from '../shared/types'
@@ -37,7 +45,18 @@ const api = {
     ipcRenderer.on('updater:state', listener)
     return () => ipcRenderer.removeListener('updater:state', listener)
   },
-  openLogsFolder: (): Promise<void> => ipcRenderer.invoke('logs:open-folder')
+  openLogsFolder: (): Promise<void> => ipcRenderer.invoke('logs:open-folder'),
+  // The key only travels renderer → main; status comes back without it.
+  getTmdbStatus: (): Promise<TmdbKeyStatus> => ipcRenderer.invoke('tmdb:get-status'),
+  saveTmdbKey: (key: string): Promise<TmdbSaveResult> => ipcRenderer.invoke('tmdb:save-key', key),
+  testTmdbKey: (): Promise<TmdbKeyStatus> => ipcRenderer.invoke('tmdb:test-key'),
+  clearTmdbKey: (): Promise<void> => ipcRenderer.invoke('tmdb:clear-key'),
+  getTmdbCategory: (def: TmdbCategoryDef): Promise<TmdbResult[]> =>
+    ipcRenderer.invoke('tmdb:get-category', def),
+  getTmdbGenres: (kind: TmdbKind): Promise<TmdbGenre[]> =>
+    ipcRenderer.invoke('tmdb:get-genres', kind),
+  searchTmdb: (type: TmdbSearchType, query: string): Promise<TmdbSearchResult[]> =>
+    ipcRenderer.invoke('tmdb:search', type, query)
 }
 
 export type Api = typeof api

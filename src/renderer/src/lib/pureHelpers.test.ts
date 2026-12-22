@@ -14,9 +14,11 @@ vi.stubGlobal('localStorage', {
 })
 
 let sortVodItems: typeof import('./vodSort').sortVodItems
+let vodSort: typeof import('./vodSort')
 let sortStreams: typeof import('./guideSort').sortStreams
 beforeAll(async () => {
-  ;({ sortVodItems } = await import('./vodSort'))
+  vodSort = await import('./vodSort')
+  ;({ sortVodItems } = vodSort)
   ;({ sortStreams } = await import('./guideSort'))
 })
 
@@ -114,6 +116,26 @@ describe('sortVodItems', () => {
     expect(sortVodItems(items, 'title', true).map((x) => x.title)).toEqual(['c', 'b', 'a'])
     expect(sortVodItems(items, 'newest', true).map((x) => x.title)).toEqual(['b', 'c', 'a'])
     expect(sortVodItems(items, 'rating', true).map((x) => x.title)).toEqual(['b', 'a', 'c'])
+  })
+})
+
+describe('vodSort scopes', () => {
+  it('TMDB grids default to highest rated, provider grids to A to Z', () => {
+    expect(vodSort.getVodSortState(vodSort.vodSortScope('movie', true))).toEqual({
+      mode: 'rating',
+      reversed: false
+    })
+    expect(vodSort.getVodSortState(vodSort.vodSortScope('series', false))).toEqual({
+      mode: 'title',
+      reversed: false
+    })
+  })
+
+  it('remembers TMDB and provider choices separately', () => {
+    vodSort.setVodSortMode('tmdb-series', 'newest')
+    expect(vodSort.getVodSortState('tmdb-series').mode).toBe('newest')
+    expect(vodSort.getVodSortState('series').mode).toBe('title')
+    expect(storage.get('iptv-desktop-vod-sort-tmdb-series')).toContain('newest')
   })
 })
 

@@ -54,3 +54,49 @@ export type UpdateState =
   | { status: 'downloading'; version: string; percent: number }
   | { status: 'ready'; version: string }
   | { status: 'error'; message: string }
+
+// TMDB key state for the Settings card. The key itself never leaves main.
+export type TmdbKeyStatus =
+  | { hasKey: false }
+  | {
+      hasKey: true
+      /** TMDB accepted the key at the last check that reached it. */
+      valid: boolean
+      checkedAt?: number
+      /** The most recent check couldn't reach TMDB (says nothing about the key). */
+      unreachable: boolean
+    }
+
+export type TmdbSaveResult = { ok: true } | { ok: false; reason: 'invalid' | 'unreachable' }
+
+// ── TMDB categories (docs/plans/genres-and-ratings.md) ──────────────────────
+
+export type TmdbKind = 'movie' | 'series'
+
+export type TmdbChart = 'trending' | 'popular' | 'top_rated' | 'now_playing' | 'on_the_air'
+
+/** What a TMDB category is built from. Collections are movie-only, networks
+    series-only, now_playing movie-only and on_the_air series-only. */
+export type TmdbSource =
+  | { type: 'chart'; chart: TmdbChart }
+  | { type: 'genre'; genreId: number }
+  | { type: 'collection'; collectionId: number }
+  | { type: 'keyword'; keywordId: number }
+  | { type: 'company'; companyId: number }
+  | { type: 'network'; networkId: number }
+
+export type TmdbCategoryDef = { kind: TmdbKind; source: TmdbSource }
+
+/** One title of a category's TMDB results, in TMDB's order. */
+export type TmdbResult = { id: number; voteAverage: number; voteCount: number }
+
+export type TmdbSearchType = 'collection' | 'keyword' | 'company'
+
+export type TmdbSearchResult = {
+  id: number
+  name: string
+  /** A disambiguating hint, e.g. a company's country. */
+  detail?: string
+}
+
+export type TmdbGenre = { id: number; name: string }

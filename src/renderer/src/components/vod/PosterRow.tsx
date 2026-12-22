@@ -15,7 +15,7 @@ import {
 } from '@renderer/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { Link } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight, Ellipsis, Pin, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Ellipsis, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 /** A poster in a row. Carries its own category: Continue Watching mixes them. */
@@ -31,9 +31,10 @@ type Props = {
   total?: number
   items: RowItem[]
   to: PosterRoute
-  pinned?: boolean
-  /** Pin / hide. Offered from a hover "…" button and from right-click on the heading. */
+  /** Move to Top / hide / remove. Offered from a hover "…" button and from right-click on the heading. */
   actions?: RowAction[]
+  /** SortableRow's grip, placed in the left gutter beside the heading. */
+  dragHandle?: React.ReactNode
 }
 
 // The strip bleeds through the page's side padding to the window-content edge
@@ -52,8 +53,8 @@ export default function PosterRow({
   total,
   items,
   to,
-  pinned,
-  actions
+  actions,
+  dragHandle
 }: Props): React.JSX.Element {
   const headingId = useId()
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -126,7 +127,8 @@ export default function PosterRow({
       aria-labelledby={headingId}
       className="group/row mb-6 md:mb-7 lg:mb-8 xl:mb-8 2xl:mb-9"
     >
-      <div className="mb-1.5 md:mb-2 lg:mb-2 xl:mb-2.5 2xl:mb-2.5 flex items-center gap-2 md:gap-2 lg:gap-2.5 xl:gap-2.5 2xl:gap-3 min-h-8">
+      <div className="relative mb-1.5 md:mb-2 lg:mb-2 xl:mb-2.5 2xl:mb-2.5 flex items-center gap-2 md:gap-2 lg:gap-2.5 xl:gap-2.5 2xl:gap-3 min-h-8">
+        {dragHandle}
         {actions ? (
           <ContextMenu>
             <ContextMenuTrigger asChild>{headingText}</ContextMenuTrigger>
@@ -143,13 +145,6 @@ export default function PosterRow({
           headingText
         )}
 
-        {pinned && (
-          <Pin
-            role="img"
-            aria-label="Pinned"
-            className="size-3.5 md:size-3.5 lg:size-4 xl:size-4 2xl:size-[17px] flex-shrink-0 text-on-surface-variant"
-          />
-        )}
         {countLabel && (
           <span className="flex-shrink-0 text-[12px] md:text-[12px] lg:text-[13px] xl:text-[13px] 2xl:text-[14px] tabular-nums text-on-surface-variant">
             {countLabel}

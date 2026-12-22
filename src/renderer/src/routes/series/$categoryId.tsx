@@ -1,25 +1,42 @@
 import { fromSeriesInfo, fromSeriesSummary } from '@renderer/api/titleMetadata'
 import {
   getEpisodeUrl,
-  getSeriesCategories,
+  getSeriesCatalog,
   getSeriesInfo,
-  getSeriesList,
   type Episode,
   type SeriesSummary
 } from '@renderer/api/vod-service'
+import { tmdbIdOf, tmdbIndex, versionLabels } from '@renderer/api/tmdbMatch'
+import { resolveVodCategory } from '@renderer/api/vodCategory'
 import PageLayout from '@renderer/components/PageLayout'
+import SegmentedControl from '@renderer/components/SegmentedControl'
 import PosterGridPage from '@renderer/components/PosterGridPage'
 import SeasonEpisodeList from '@renderer/components/vod/SeasonEpisodeList'
 import VodDetail from '@renderer/components/vod/VodDetail'
 import VodPlayer from '@renderer/components/vod/VodPlayer'
 import { needsProxy } from '@renderer/lib/mediaProxy'
 import { useActiveSource } from '@renderer/lib/sources'
+import { isTmdbUsable, useTmdbStatus } from '@renderer/lib/tmdb'
+import { isTmdbCategoryId } from '@renderer/lib/tmdbCategories'
 import { progressKey, recordProgress, useWatchProgressMap } from '@renderer/lib/watchProgress'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 
-type LoaderResult = { series: SeriesSummary[]; categoryId: string; categoryName: string }
+type LoaderResult = {
+  series: SeriesSummary[]
+  categoryId: string
+  categoryName: string
+  /** TMDB categories: weighted ratings for the grid's Rating sort. */
+  ratings?: ReadonlyMap<SeriesSummary, number>
+  unavailable?: boolean
+  /** The whole library, for a `?open=` show that isn't (or is no longer) in
+      this category. A function, so the router doesn't diff 30k titles. */
+  findSeries: (id: number) => SeriesSummary | undefined
+  /** Every library entry of the same show (same tmdb_id): Sub and Dub
+      versions, typically. Just the show itself when it has no others. */
+  versionsOf: (series: SeriesSummary) => readonly SeriesSummary[]
+}
 // `q` is the grid's filter; it rides along into the detail view so the
 // category breadcrumb can restore it.
 type SearchParams = { open?: number; q?: string }
@@ -30,12 +47,18 @@ function SeriesDetail({
   summary,
   categoryId,
   categoryName,
-  filterQuery
+  filterQuery,
+  browseSearch,
+  versions,
+  onPickVersion
 }: {
   summary: SeriesSummary
   categoryId: string
   categoryName: string
   filterQuery?: string
+  browseSearch?: Record<string, unknown>
+  versions: readonly SeriesSummary[]
+  onPickVersion: (seriesId: number) => void
 }): React.JSX.Element {
   const router = useRouter()
   const [playingEpisode, setPlayingEpisode] = useState<Episode | null>(null)
@@ -79,7 +102,7 @@ function SeriesDetail({
         bodyClassName="px-6 md:px-7 lg:px-8 pb-6 md:pb-7 lg:pb-8"
         crumbs={[
           { label: 'Home', to: '/' },
-          { label: 'Series', to: '/series' },
+          { label: 'Series', to: '/series', search: browseSearch },
           {
             label: categoryName,
             to: '/series/$categoryId',
@@ -125,7 +148,7 @@ function SeriesDetail({
     <PageLayout
       crumbs={[
         { label: 'Home', to: '/' },
-        { label: 'Series', to: '/series' },
+        { label: 'Series', to: '/series', search: browseSearch },
         {
           label: categoryName,
           to: '/series/$categoryId',
@@ -139,6 +162,22 @@ function SeriesDetail({
         metadata={metadata}
         loading={isLoading}
         back={{ label: `Back to ${categoryName}`, onClick: () => router.history.back() }}
+        actions={
+          // One poster per show on the TMDB tab; the versions it stands for
+          // (Sub / Dub) are picked here. Each is its own panel series, with
+          // its own episodes and progress.
+          versions.length > 1 && (
+            <SegmentedControl
+              label="Version"
+              options={versions.map((v, i) => ({
+                value: v.series_id,
+                label: versionLabels(versions)[i]
+              }))}
+              value={summary.series_id}
+              onChange={onPickVersion}
+            />
+          )
+        }
       >
         {info ? (
           <SeasonEpisodeList
@@ -161,13 +200,21 @@ function SeriesDetail({
 }
 
 const RouteComponent = (): React.JSX.Element => {
-  const { series, categoryId, categoryName } = Route.useLoaderData()
+  const { series, categoryId, categoryName, ratings, unavailable, findSeries, versionsOf } =
+    Route.useLoaderData()
   const { open, q } = Route.useSearch()
   const navigate = useNavigate({ from: '/series/$categoryId' })
+  // The Series crumb returns to the tab this category belongs to.
+  const tmdb = isTmdbUsable(useTmdbStatus())
+  const browseSearch =
+    tmdb && !isTmdbCategoryId(categoryId) ? { tab: 'provider' as const } : undefined
 
   const selected = useMemo(
-    () => (open === undefined ? undefined : series.find((s) => s.series_id === open)),
-    [series, open]
+    () =>
+      open === undefined
+        ? undefined
+        : (series.find((s) => s.series_id === open) ?? findSeries(open)),
+    [series, open, findSeries]
   )
 
   if (selected) {
@@ -181,6 +228,13 @@ const RouteComponent = (): React.JSX.Element => {
         categoryId={categoryId}
         categoryName={categoryName}
         filterQuery={q}
+        browseSearch={browseSearch}
+        versions={versionsOf(selected)}
+        // Replace, not push: Back should leave the show, not step through
+        // the versions tried.
+        onPickVersion={(id) =>
+          void navigate({ search: (prev) => ({ ...prev, open: id }), replace: true })
+        }
       />
     )
   }
@@ -189,7 +243,7 @@ const RouteComponent = (): React.JSX.Element => {
     <PosterGridPage
       crumbs={[
         { label: 'Home', to: '/' },
-        { label: 'Series', to: '/series' },
+        { label: 'Series', to: '/series', search: browseSearch },
         { label: categoryName }
       ]}
       items={series.map((entry) => {
@@ -199,13 +253,14 @@ const RouteComponent = (): React.JSX.Element => {
           title: meta.title,
           posterUrl: meta.posterUrl,
           year: meta.year,
-          rating: meta.rating
+          rating: ratings ? ratings.get(entry) : meta.rating
         }
       })}
       to="/series/$categoryId"
       categoryId={categoryId}
       kind="series"
       noun="series"
+      emptyMessage={unavailable ? 'Couldn’t load this category from TMDB.' : undefined}
       query={q ?? ''}
       onQueryChange={(next) => void navigate({ search: { q: next || undefined }, replace: true })}
     />
@@ -221,14 +276,21 @@ export const Route = createFileRoute('/series/$categoryId')({
     q: typeof search.q === 'string' && search.q ? search.q : undefined
   }),
   loader: async ({ params }): Promise<LoaderResult> => {
-    const [series, categories] = await Promise.all([
-      getSeriesList(params.categoryId),
-      getSeriesCategories()
-    ])
-    const categoryName =
-      categories.find((c) => c.category_id === params.categoryId)?.category_name ??
-      params.categoryId
-    return { series, categoryId: params.categoryId, categoryName }
+    // A TMDB id (`tmdb:genre:18`), genre id (`genre:drama`) or panel id.
+    const catalog = await getSeriesCatalog()
+    const category = await resolveVodCategory('series', params.categoryId, catalog)
+    return {
+      series: category.titles,
+      categoryId: params.categoryId,
+      categoryName: category.name,
+      ratings: category.ratings,
+      unavailable: category.unavailable,
+      findSeries: (id) => catalog.titles.find((s) => s.series_id === id),
+      versionsOf: (show) => {
+        const id = tmdbIdOf(show)
+        return (id !== undefined && tmdbIndex(catalog.titles).get(id)) || [show]
+      }
+    }
   },
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">

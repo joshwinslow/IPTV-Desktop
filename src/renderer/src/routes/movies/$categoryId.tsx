@@ -1,11 +1,6 @@
 import { fromVodInfo, fromVodStream } from '@renderer/api/titleMetadata'
-import {
-  getMovieUrl,
-  getVodCategories,
-  getVodInfo,
-  getVodStreams,
-  type VodStream
-} from '@renderer/api/vod-service'
+import { getMovieCatalog, getMovieUrl, getVodInfo, type VodStream } from '@renderer/api/vod-service'
+import { resolveVodCategory } from '@renderer/api/vodCategory'
 import PageLayout from '@renderer/components/PageLayout'
 import PosterGridPage from '@renderer/components/PosterGridPage'
 import VodDetail from '@renderer/components/vod/VodDetail'
@@ -13,13 +8,25 @@ import VodPlayer from '@renderer/components/vod/VodPlayer'
 import { formatClock } from '@renderer/lib/duration'
 import { needsProxy } from '@renderer/lib/mediaProxy'
 import { useActiveSource } from '@renderer/lib/sources'
+import { isTmdbUsable, useTmdbStatus } from '@renderer/lib/tmdb'
+import { isTmdbCategoryId } from '@renderer/lib/tmdbCategories'
 import { progressKey, recordProgress, useWatchProgressMap } from '@renderer/lib/watchProgress'
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Play, RotateCcw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
-type LoaderResult = { movies: VodStream[]; categoryId: string; categoryName: string }
+type LoaderResult = {
+  movies: VodStream[]
+  categoryId: string
+  categoryName: string
+  /** TMDB categories: weighted ratings for the grid's Rating sort. */
+  ratings?: ReadonlyMap<VodStream, number>
+  unavailable?: boolean
+  /** The whole library, for a `?open=` title that isn't (or is no longer) in
+      this category. A function, so the router doesn't diff 100k titles. */
+  findMovie: (id: number) => VodStream | undefined
+}
 // `q` is the grid's filter; it rides along into the detail view so the
 // category breadcrumb can restore it.
 type SearchParams = { open?: number; q?: string }
@@ -30,12 +37,14 @@ function MovieDetail({
   movie,
   categoryId,
   categoryName,
-  filterQuery
+  filterQuery,
+  browseSearch
 }: {
   movie: VodStream
   categoryId: string
   categoryName: string
   filterQuery?: string
+  browseSearch?: Record<string, unknown>
 }): React.JSX.Element {
   const router = useRouter()
   // null = not playing; otherwise the second playback should start from.
@@ -80,7 +89,7 @@ function MovieDetail({
         bodyClassName="px-6 md:px-7 lg:px-8 pb-6 md:pb-7 lg:pb-8"
         crumbs={[
           { label: 'Home', to: '/' },
-          { label: 'Movies', to: '/movies' },
+          { label: 'Movies', to: '/movies', search: browseSearch },
           {
             label: categoryName,
             to: '/movies/$categoryId',
@@ -119,7 +128,7 @@ function MovieDetail({
     <PageLayout
       crumbs={[
         { label: 'Home', to: '/' },
-        { label: 'Movies', to: '/movies' },
+        { label: 'Movies', to: '/movies', search: browseSearch },
         {
           label: categoryName,
           to: '/movies/$categoryId',
@@ -165,14 +174,22 @@ function MovieDetail({
 }
 
 const RouteComponent = (): React.JSX.Element => {
-  const { movies, categoryId, categoryName } = Route.useLoaderData()
+  const { movies, categoryId, categoryName, ratings, unavailable, findMovie } =
+    Route.useLoaderData()
   const { open, q } = Route.useSearch()
   const navigate = useNavigate({ from: '/movies/$categoryId' })
   const progressMap = useWatchProgressMap()
+  // The Movies crumb returns to the tab this category belongs to.
+  const tmdb = isTmdbUsable(useTmdbStatus())
+  const browseSearch =
+    tmdb && !isTmdbCategoryId(categoryId) ? { tab: 'provider' as const } : undefined
 
   const selected = useMemo(
-    () => (open === undefined ? undefined : movies.find((m) => m.stream_id === open)),
-    [movies, open]
+    () =>
+      open === undefined
+        ? undefined
+        : (movies.find((m) => m.stream_id === open) ?? findMovie(open)),
+    [movies, open, findMovie]
   )
 
   const items = useMemo(
@@ -185,14 +202,14 @@ const RouteComponent = (): React.JSX.Element => {
           title: meta.title,
           posterUrl: meta.posterUrl,
           year: meta.year,
-          rating: meta.rating,
+          rating: ratings ? ratings.get(movie) : meta.rating,
           progressPct:
             progress && progress.durationSecs > 0
               ? Math.min(100, (progress.positionSecs / progress.durationSecs) * 100)
               : undefined
         }
       }),
-    [movies, progressMap]
+    [movies, progressMap, ratings]
   )
 
   if (selected) {
@@ -207,6 +224,7 @@ const RouteComponent = (): React.JSX.Element => {
         categoryId={categoryId}
         categoryName={categoryName}
         filterQuery={q}
+        browseSearch={browseSearch}
       />
     )
   }
@@ -215,7 +233,7 @@ const RouteComponent = (): React.JSX.Element => {
     <PosterGridPage
       crumbs={[
         { label: 'Home', to: '/' },
-        { label: 'Movies', to: '/movies' },
+        { label: 'Movies', to: '/movies', search: browseSearch },
         { label: categoryName }
       ]}
       items={items}
@@ -223,6 +241,7 @@ const RouteComponent = (): React.JSX.Element => {
       categoryId={categoryId}
       kind="movie"
       noun="movies"
+      emptyMessage={unavailable ? 'Couldn’t load this category from TMDB.' : undefined}
       query={q ?? ''}
       onQueryChange={(next) => void navigate({ search: { q: next || undefined }, replace: true })}
     />
@@ -238,14 +257,17 @@ export const Route = createFileRoute('/movies/$categoryId')({
     q: typeof search.q === 'string' && search.q ? search.q : undefined
   }),
   loader: async ({ params }): Promise<LoaderResult> => {
-    const [movies, categories] = await Promise.all([
-      getVodStreams(params.categoryId),
-      getVodCategories()
-    ])
-    const categoryName =
-      categories.find((c) => c.category_id === params.categoryId)?.category_name ??
-      params.categoryId
-    return { movies, categoryId: params.categoryId, categoryName }
+    // A TMDB id (`tmdb:genre:18`), genre id (`genre:drama`) or panel id.
+    const catalog = await getMovieCatalog()
+    const category = await resolveVodCategory('movie', params.categoryId, catalog)
+    return {
+      movies: category.titles,
+      categoryId: params.categoryId,
+      categoryName: category.name,
+      ratings: category.ratings,
+      unavailable: category.unavailable,
+      findMovie: (id) => catalog.titles.find((m) => m.stream_id === id)
+    }
   },
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">

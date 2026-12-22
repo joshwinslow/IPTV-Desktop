@@ -3,25 +3,30 @@ import { type Crumb } from '@renderer/components/BreadCrumbs'
 import PageLayout from '@renderer/components/PageLayout'
 import PosterRow, { type RowItem } from '@renderer/components/vod/PosterRow'
 import { type PosterRoute } from '@renderer/components/vod/PosterTile'
+import SortableRows, { SortableRow } from '@renderer/components/vod/SortableRows'
 import {
   hideCategory,
-  pinCategory,
+  moveCategory,
+  moveCategoryToTop,
+  orderedCategoryIds,
   resetCategory,
   unhideAllCategories,
+  useCategoryOrder,
   useCategoryPrefs,
   type VodKind
 } from '@renderer/lib/vodCategoryPrefs'
 import { pageBodyPaddingClass, primaryCtaClass } from '@renderer/lib/uiClasses'
 import { POSTER_WIDTH } from '@renderer/lib/vodRows'
 import { cn } from '@/lib/utils'
-import { ChevronDown, Eye, EyeOff, Pin, PinOff } from 'lucide-react'
+import { ArrowUpToLine, ChevronDown, Eye, EyeOff } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 // The Movies / Series landing page: a stack of horizontal poster rows, one per
 // category (Netflix / Hulu shape), instead of Live TV's category-card grid.
 // Live TV keeps its grid because a live category leads to a guide; a VOD
 // category leads to more posters, so showing some of them up front is the
-// whole point. A row heading opens the category's full A–Z grid.
+// whole point. A row heading opens the category's full A–Z grid. Rows are
+// dragged into the user's own order (SortableRows), saved per source.
 
 type Props = {
   kind: VodKind
@@ -35,6 +40,8 @@ type Props = {
   to: PosterRoute
   /** "movies" / "series", for the empty states. */
   noun: string
+  /** Right side of the breadcrumb row: the TMDB / provider tab switch. */
+  actions?: React.ReactNode
 }
 
 export default function VodBrowsePage({
@@ -45,46 +52,39 @@ export default function VodBrowsePage({
   totals,
   continueWatching,
   to,
-  noun
+  noun,
+  actions
 }: Props): React.JSX.Element {
   const prefs = useCategoryPrefs(kind)
+  const savedOrder = useCategoryOrder(kind)
   const [hiddenOpen, setHiddenOpen] = useState(false)
 
-  const { ordered, hidden, pinnedIds } = useMemo(() => {
+  const { order, ordered, hidden } = useMemo(() => {
+    // The order covers every category, empty ones included, so a category
+    // that's empty for a while keeps its place.
+    const order = orderedCategoryIds(
+      categories.map((c) => c.category_id),
+      savedOrder,
+      prefs
+    )
+    const byId = new Map(categories.map((c) => [c.category_id, c]))
+    const hiddenIds = new Set(prefs.filter((p) => p.mode === 'hidden').map((p) => p.categoryId))
     // Categories with no titles never get a row: an empty strip under a
     // heading reads as a failed load, not as "nothing here".
-    const byId = new Map(
-      categories.filter((c) => (totals.get(c.category_id) ?? 0) > 0).map((c) => [c.category_id, c])
-    )
-    const pinnedIds = new Set<string>()
-    const hiddenIds = new Set<string>()
-    const pinned: Category[] = []
-    for (const pref of prefs) {
-      const category = byId.get(pref.categoryId)
-      // A pref for a category the panel no longer serves is just skipped —
-      // it's harmless, and the category may come back.
-      if (!category) continue
-      if (pref.mode === 'pinned') {
-        pinnedIds.add(pref.categoryId)
-        pinned.push(category)
-      } else {
-        hiddenIds.add(pref.categoryId)
-      }
-    }
-    const rest = [...byId.values()].filter(
-      (c) => !pinnedIds.has(c.category_id) && !hiddenIds.has(c.category_id)
-    )
+    const shown = order
+      .map((id) => byId.get(id))
+      .filter((c): c is Category => c !== undefined && (totals.get(c.category_id) ?? 0) > 0)
     return {
-      ordered: [...pinned, ...rest],
-      hidden: [...byId.values()].filter((c) => hiddenIds.has(c.category_id)),
-      pinnedIds
+      order,
+      ordered: shown.filter((c) => !hiddenIds.has(c.category_id)),
+      hidden: shown.filter((c) => hiddenIds.has(c.category_id))
     }
-  }, [categories, totals, prefs])
+  }, [categories, totals, prefs, savedOrder])
 
   const nothingToShow = ordered.length === 0 && continueWatching.length === 0
 
   return (
-    <PageLayout crumbs={crumbs}>
+    <PageLayout crumbs={crumbs} actions={actions}>
       {nothingToShow ? (
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
           <p className="text-[14px] md:text-[15px] lg:text-[15px] xl:text-[16px] 2xl:text-[16px] font-semibold text-foreground">
@@ -106,27 +106,40 @@ export default function VodBrowsePage({
             <PosterRow heading="Continue Watching" items={continueWatching} to={to} />
           )}
 
-          {ordered.map((category) => {
-            const id = category.category_id
-            const pinned = pinnedIds.has(id)
-            return (
-              <PosterRow
-                key={id}
-                heading={category.category_name}
-                categoryId={id}
-                total={totals.get(id)}
-                items={rows.get(id) ?? []}
-                to={to}
-                pinned={pinned}
-                actions={[
-                  pinned
-                    ? { label: 'Unpin', icon: PinOff, onSelect: () => resetCategory(kind, id) }
-                    : { label: 'Pin to Top', icon: Pin, onSelect: () => pinCategory(kind, id) },
-                  { label: 'Hide', icon: EyeOff, onSelect: () => hideCategory(kind, id) }
-                ]}
-              />
-            )
-          })}
+          <SortableRows
+            entries={ordered.map((c) => ({ id: c.category_id, name: c.category_name }))}
+            onMove={(activeId, overId) => moveCategory(kind, order, activeId, overId)}
+          >
+            {ordered.map((category, i) => {
+              const id = category.category_id
+              return (
+                <SortableRow key={id} id={id} name={category.category_name}>
+                  {(handle) => (
+                    <PosterRow
+                      heading={category.category_name}
+                      categoryId={id}
+                      total={totals.get(id)}
+                      items={rows.get(id) ?? []}
+                      to={to}
+                      dragHandle={handle}
+                      actions={[
+                        ...(i > 0
+                          ? [
+                              {
+                                label: 'Move to Top',
+                                icon: ArrowUpToLine,
+                                onSelect: () => moveCategoryToTop(kind, order, id)
+                              }
+                            ]
+                          : []),
+                        { label: 'Hide', icon: EyeOff, onSelect: () => hideCategory(kind, id) }
+                      ]}
+                    />
+                  )}
+                </SortableRow>
+              )
+            })}
+          </SortableRows>
         </>
       )}
 
@@ -181,23 +194,37 @@ export function VodBrowseSkeleton({ label }: { label: string }): React.JSX.Eleme
       <div className="h-[52px] flex-shrink-0" />
       <div className={cn('flex-1 min-h-0 overflow-hidden', pageBodyPaddingClass)}>
         {[0, 1, 2].map((row) => (
+          <PosterRowSkeleton key={row} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** One placeholder row. With a heading, it stands in for a row still loading. */
+export function PosterRowSkeleton({ heading }: { heading?: string }): React.JSX.Element {
+  return (
+    <div
+      className="mb-6 md:mb-7 lg:mb-8 xl:mb-8 2xl:mb-9"
+      role={heading ? 'status' : undefined}
+      aria-label={heading ? `Loading ${heading}` : undefined}
+    >
+      {heading ? (
+        <p className="mb-1.5 md:mb-2 lg:mb-2 xl:mb-2.5 2xl:mb-2.5 flex items-center min-h-8 text-[15px] md:text-[16px] lg:text-[17px] xl:text-[18px] 2xl:text-[19px] font-semibold tracking-tight text-on-surface-variant">
+          {heading}
+        </p>
+      ) : (
+        <div className="mb-2.5 h-4 md:h-4 lg:h-5 xl:h-5 2xl:h-5 w-32 md:w-36 lg:w-40 xl:w-44 2xl:w-48 rounded-md bg-surface-container-high motion-safe:animate-pulse" />
+      )}
+      <div className="flex gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-4 overflow-hidden motion-safe:animate-pulse">
+        {Array.from({ length: 10 }, (_, i) => (
           <div
-            key={row}
-            className="mb-6 md:mb-7 lg:mb-8 xl:mb-8 2xl:mb-9 motion-safe:animate-pulse"
-          >
-            <div className="mb-2.5 h-4 md:h-4 lg:h-5 xl:h-5 2xl:h-5 w-32 md:w-36 lg:w-40 xl:w-44 2xl:w-48 rounded-md bg-surface-container-high" />
-            <div className="flex gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-4">
-              {Array.from({ length: 10 }, (_, i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    POSTER_WIDTH,
-                    'aspect-[2/3] flex-shrink-0 rounded-xl bg-surface-container'
-                  )}
-                />
-              ))}
-            </div>
-          </div>
+            key={i}
+            className={cn(
+              POSTER_WIDTH,
+              'aspect-[2/3] flex-shrink-0 rounded-xl bg-surface-container'
+            )}
+          />
         ))}
       </div>
     </div>
