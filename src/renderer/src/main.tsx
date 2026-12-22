@@ -10,6 +10,7 @@ import { queryClient } from './lib/queryClient'
 import ErrorBoundary from './components/ErrorBoundary'
 import RouteErrorFallback from './components/RouteErrorFallback'
 import { initGestureNavigation } from './lib/gestureNavigation'
+import { initNavHistory } from './lib/navHistory'
 // Applies the persisted theme class at module load, before the first render,
 // so the app never flashes the wrong theme on launch.
 import './lib/theme'
@@ -18,6 +19,12 @@ const router = createRouter({
   routeTree,
   context: {},
   scrollRestoration: true,
+  // A new navigation otherwise copies the previous page's scroll offsets onto
+  // any element at the same DOM position, and every route's PageLayout body is
+  // at the same position, so clicking into a category opened it part-way down.
+  // Listed here, the body starts at the top on a push and is still restored on
+  // back/forward.
+  scrollToTopSelectors: ['[data-page-body]'],
   defaultStructuralSharing: true,
   // Preloads a route's chunk + loader on link hover/focus instead of waiting
   // for the click — the biggest route chunk (PlayerGuideSplit, ~1.2MB, hls.js)
@@ -47,6 +54,8 @@ window.addEventListener('unhandledrejection', (event) => reportError(event.reaso
 
 // Trackpad swipe / mouse-button back-forward navigation.
 initGestureNavigation(router.history)
+// Lets a breadcrumb to the previous page go back rather than push (BreadCrumbs.tsx).
+initNavHistory(router.history)
 
 // Register the router instance for type safety
 declare module '@tanstack/react-router' {

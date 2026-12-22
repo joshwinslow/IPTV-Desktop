@@ -6,7 +6,8 @@ import {
   BreadcrumbPage,
   BreadcrumbList
 } from '@/components/ui/breadcrumb'
-import { Link } from '@tanstack/react-router'
+import { Link, useRouter } from '@tanstack/react-router'
+import { previousHref } from '@renderer/lib/navHistory'
 import { Fragment } from 'react/jsx-runtime'
 
 export interface Crumb {
@@ -26,6 +27,26 @@ type Props = {
 }
 
 export default function BreadCrumbs({ crumbs, actions }: Props): React.JSX.Element {
+  const router = useRouter()
+
+  // A crumb leading to the page the user just came from goes back instead of
+  // pushing, so that page reopens where it was scrolled to (a push starts at
+  // the top — see scrollToTopSelectors in main.tsx). Modified clicks are left
+  // to the Link, which ignores them.
+  const goBackIfPrevious = (event: React.MouseEvent, crumb: Crumb): void => {
+    if (event.metaKey || event.altKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+      return
+    }
+    const target = router.buildLocation({
+      to: crumb.to,
+      params: crumb.params,
+      search: crumb.search
+    } as Parameters<typeof router.buildLocation>[0]).href
+    if (target !== previousHref()) return
+    event.preventDefault()
+    router.history.back()
+  }
+
   return (
     // Canonical breadcrumb strip spacing for every route — keep it here (not
     // per-route) so the crumbs sit at the same spot on all pages. The inner
@@ -49,7 +70,12 @@ export default function BreadCrumbs({ crumbs, actions }: Props): React.JSX.Eleme
                       </BreadcrumbPage>
                     ) : crumb.to ? (
                       <BreadcrumbLink asChild>
-                        <Link to={crumb.to} params={crumb.params} search={crumb.search}>
+                        <Link
+                          to={crumb.to}
+                          params={crumb.params}
+                          search={crumb.search}
+                          onClick={(event) => goBackIfPrevious(event, crumb)}
+                        >
                           {crumb.label}
                         </Link>
                       </BreadcrumbLink>

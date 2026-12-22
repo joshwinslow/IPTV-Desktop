@@ -42,6 +42,8 @@ export default function PageLayout({
       {body === 'scroll' ? (
         <div
           ref={scrollRef}
+          // Matched by the router's scrollToTopSelectors (main.tsx).
+          data-page-body
           // Stable gutter: a classic scrollbar appearing on one page must not
           // narrow the content area and shift it relative to the others.
           className={cn(
