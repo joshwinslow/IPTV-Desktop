@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { movedTo } from '@renderer/lib/categoryOrder'
 import type {
   TmdbCategoryDef,
   TmdbChart,
@@ -200,6 +201,12 @@ export function removeTmdbCategory(kind: TmdbKind, id: string): void {
 
 export function moveTmdbCategoryToTop(kind: TmdbKind, id: string): void {
   set(kind, { seeded: true, categories: movedToTop(get(kind).categories, id) })
+}
+
+/** A drag that ended with `activeId` over `overId`. */
+export function moveTmdbCategory(kind: TmdbKind, activeId: string, overId: string): void {
+  const categories = movedTo(get(kind).categories, (c) => c.id, activeId, overId)
+  set(kind, { seeded: true, categories })
 }
 
 /** Charts each kind offers, in menu order (main enforces the same limits). */

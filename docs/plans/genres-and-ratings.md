@@ -135,8 +135,10 @@ categories the user can remove or reorder.
   Video, Hulu, BBC…). Picking a result previews how many library titles match
   ("12 in your library") before adding.
 - **Remove and reorder:** the row menu offers Move to Top and Remove (the
-  provider tab keeps Pin / Hide). Built in step 4, along with "Restore
-  defaults" when every category has been removed.
+  provider tab: Move to Top and Hide). Built in step 4, along with "Restore
+  defaults" when every category has been removed. Rows on both tabs are also
+  dragged into any order by a grip beside the heading (dnd-kit, auto-scroll,
+  keyboard too); on the provider tab that order replaced Pin to Top.
 - **Stored globally, not per source**: a category doesn't depend on the
   provider, only its matches do. Renderer-side store (localStorage), one list
   per kind, in display order.

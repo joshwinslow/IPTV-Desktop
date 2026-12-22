@@ -3,25 +3,30 @@ import { type Crumb } from '@renderer/components/BreadCrumbs'
 import PageLayout from '@renderer/components/PageLayout'
 import PosterRow, { type RowItem } from '@renderer/components/vod/PosterRow'
 import { type PosterRoute } from '@renderer/components/vod/PosterTile'
+import SortableRows, { SortableRow } from '@renderer/components/vod/SortableRows'
 import {
   hideCategory,
-  pinCategory,
+  moveCategory,
+  moveCategoryToTop,
+  orderedCategoryIds,
   resetCategory,
   unhideAllCategories,
+  useCategoryOrder,
   useCategoryPrefs,
   type VodKind
 } from '@renderer/lib/vodCategoryPrefs'
 import { pageBodyPaddingClass, primaryCtaClass } from '@renderer/lib/uiClasses'
 import { POSTER_WIDTH } from '@renderer/lib/vodRows'
 import { cn } from '@/lib/utils'
-import { ChevronDown, Eye, EyeOff, Pin, PinOff } from 'lucide-react'
+import { ArrowUpToLine, ChevronDown, Eye, EyeOff } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 // The Movies / Series landing page: a stack of horizontal poster rows, one per
 // category (Netflix / Hulu shape), instead of Live TV's category-card grid.
 // Live TV keeps its grid because a live category leads to a guide; a VOD
 // category leads to more posters, so showing some of them up front is the
-// whole point. A row heading opens the category's full A–Z grid.
+// whole point. A row heading opens the category's full A–Z grid. Rows are
+// dragged into the user's own order (SortableRows), saved per source.
 
 type Props = {
   kind: VodKind
@@ -51,38 +56,30 @@ export default function VodBrowsePage({
   actions
 }: Props): React.JSX.Element {
   const prefs = useCategoryPrefs(kind)
+  const savedOrder = useCategoryOrder(kind)
   const [hiddenOpen, setHiddenOpen] = useState(false)
 
-  const { ordered, hidden, pinnedIds } = useMemo(() => {
+  const { order, ordered, hidden } = useMemo(() => {
+    // The order covers every category, empty ones included, so a category
+    // that's empty for a while keeps its place.
+    const order = orderedCategoryIds(
+      categories.map((c) => c.category_id),
+      savedOrder,
+      prefs
+    )
+    const byId = new Map(categories.map((c) => [c.category_id, c]))
+    const hiddenIds = new Set(prefs.filter((p) => p.mode === 'hidden').map((p) => p.categoryId))
     // Categories with no titles never get a row: an empty strip under a
     // heading reads as a failed load, not as "nothing here".
-    const byId = new Map(
-      categories.filter((c) => (totals.get(c.category_id) ?? 0) > 0).map((c) => [c.category_id, c])
-    )
-    const pinnedIds = new Set<string>()
-    const hiddenIds = new Set<string>()
-    const pinned: Category[] = []
-    for (const pref of prefs) {
-      const category = byId.get(pref.categoryId)
-      // A pref for a category the panel no longer serves is just skipped —
-      // it's harmless, and the category may come back.
-      if (!category) continue
-      if (pref.mode === 'pinned') {
-        pinnedIds.add(pref.categoryId)
-        pinned.push(category)
-      } else {
-        hiddenIds.add(pref.categoryId)
-      }
-    }
-    const rest = [...byId.values()].filter(
-      (c) => !pinnedIds.has(c.category_id) && !hiddenIds.has(c.category_id)
-    )
+    const shown = order
+      .map((id) => byId.get(id))
+      .filter((c): c is Category => c !== undefined && (totals.get(c.category_id) ?? 0) > 0)
     return {
-      ordered: [...pinned, ...rest],
-      hidden: [...byId.values()].filter((c) => hiddenIds.has(c.category_id)),
-      pinnedIds
+      order,
+      ordered: shown.filter((c) => !hiddenIds.has(c.category_id)),
+      hidden: shown.filter((c) => hiddenIds.has(c.category_id))
     }
-  }, [categories, totals, prefs])
+  }, [categories, totals, prefs, savedOrder])
 
   const nothingToShow = ordered.length === 0 && continueWatching.length === 0
 
@@ -109,27 +106,40 @@ export default function VodBrowsePage({
             <PosterRow heading="Continue Watching" items={continueWatching} to={to} />
           )}
 
-          {ordered.map((category) => {
-            const id = category.category_id
-            const pinned = pinnedIds.has(id)
-            return (
-              <PosterRow
-                key={id}
-                heading={category.category_name}
-                categoryId={id}
-                total={totals.get(id)}
-                items={rows.get(id) ?? []}
-                to={to}
-                pinned={pinned}
-                actions={[
-                  pinned
-                    ? { label: 'Unpin', icon: PinOff, onSelect: () => resetCategory(kind, id) }
-                    : { label: 'Pin to Top', icon: Pin, onSelect: () => pinCategory(kind, id) },
-                  { label: 'Hide', icon: EyeOff, onSelect: () => hideCategory(kind, id) }
-                ]}
-              />
-            )
-          })}
+          <SortableRows
+            entries={ordered.map((c) => ({ id: c.category_id, name: c.category_name }))}
+            onMove={(activeId, overId) => moveCategory(kind, order, activeId, overId)}
+          >
+            {ordered.map((category, i) => {
+              const id = category.category_id
+              return (
+                <SortableRow key={id} id={id} name={category.category_name}>
+                  {(handle) => (
+                    <PosterRow
+                      heading={category.category_name}
+                      categoryId={id}
+                      total={totals.get(id)}
+                      items={rows.get(id) ?? []}
+                      to={to}
+                      dragHandle={handle}
+                      actions={[
+                        ...(i > 0
+                          ? [
+                              {
+                                label: 'Move to Top',
+                                icon: ArrowUpToLine,
+                                onSelect: () => moveCategoryToTop(kind, order, id)
+                              }
+                            ]
+                          : []),
+                        { label: 'Hide', icon: EyeOff, onSelect: () => hideCategory(kind, id) }
+                      ]}
+                    />
+                  )}
+                </SortableRow>
+              )
+            })}
+          </SortableRows>
         </>
       )}
 

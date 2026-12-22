@@ -10,9 +10,11 @@ import PageLayout from '@renderer/components/PageLayout'
 import AddTmdbCategoryDialog from '@renderer/components/vod/AddTmdbCategoryDialog'
 import PosterRow, { type RowItem } from '@renderer/components/vod/PosterRow'
 import { type PosterRoute } from '@renderer/components/vod/PosterTile'
+import SortableRows, { SortableRow } from '@renderer/components/vod/SortableRows'
 import { PosterRowSkeleton } from '@renderer/components/vod/VodBrowsePage'
 import { queryClient } from '@renderer/lib/queryClient'
 import {
+  moveTmdbCategory,
   moveTmdbCategoryToTop,
   removeTmdbCategory,
   restoreTmdbPresets,
@@ -193,13 +195,21 @@ export default function TmdbBrowsePage<T extends TmdbIdentified>({
   const failed = states.filter((s) => s.status === 'failed').length
   const anyRow = states.some((s) => s.status === 'done' && s.match.titles.length > 0)
 
-  const rows = states.map((state) => {
+  // No matches, no row: same rule as the provider tab's empty categories. A
+  // row still loading holds its place (and can be displaced) but can't be
+  // picked up until it has posters.
+  const visible = states.filter(
+    (s) => s.status === 'pending' || (s.status === 'done' && s.match.titles.length > 0)
+  )
+  const rows = visible.map((state) => {
     const { category } = state
-    if (state.status === 'pending') {
-      return <PosterRowSkeleton key={category.id} heading={category.name} />
+    if (state.status !== 'done') {
+      return (
+        <SortableRow key={category.id} id={category.id} name={category.name} draggable={false}>
+          {() => <PosterRowSkeleton heading={category.name} />}
+        </SortableRow>
+      )
     }
-    // No matches, no row: same rule as the provider tab's empty categories.
-    if (state.status === 'failed' || state.match.titles.length === 0) return null
     const items = rowTitles(state.match, sort, (title) => toItem(title, category.id)).map(
       (title) => {
         const item = toItem(title, category.id)
@@ -207,30 +217,34 @@ export default function TmdbBrowsePage<T extends TmdbIdentified>({
       }
     )
     return (
-      <PosterRow
-        key={category.id}
-        heading={category.name}
-        categoryId={category.id}
-        total={state.match.titles.length}
-        items={items}
-        to={to}
-        actions={[
-          ...(state.index > 0
-            ? [
-                {
-                  label: 'Move to Top',
-                  icon: ArrowUpToLine,
-                  onSelect: () => moveTmdbCategoryToTop(kind, category.id)
-                }
-              ]
-            : []),
-          {
-            label: 'Remove',
-            icon: ListMinus,
-            onSelect: () => removeTmdbCategory(kind, category.id)
-          }
-        ]}
-      />
+      <SortableRow key={category.id} id={category.id} name={category.name}>
+        {(handle) => (
+          <PosterRow
+            heading={category.name}
+            categoryId={category.id}
+            total={state.match.titles.length}
+            items={items}
+            to={to}
+            dragHandle={handle}
+            actions={[
+              ...(state.index > 0
+                ? [
+                    {
+                      label: 'Move to Top',
+                      icon: ArrowUpToLine,
+                      onSelect: () => moveTmdbCategoryToTop(kind, category.id)
+                    }
+                  ]
+                : []),
+              {
+                label: 'Remove',
+                icon: ListMinus,
+                onSelect: () => removeTmdbCategory(kind, category.id)
+              }
+            ]}
+          />
+        )}
+      </SortableRow>
     )
   })
 
@@ -243,7 +257,12 @@ export default function TmdbBrowsePage<T extends TmdbIdentified>({
   return (
     <PageLayout crumbs={crumbs} actions={headerActions} scrollRef={scrollRef}>
       {continueRow}
-      {rows}
+      <SortableRows
+        entries={visible.map((s) => ({ id: s.category.id, name: s.category.name }))}
+        onMove={(activeId, overId) => moveTmdbCategory(kind, activeId, overId)}
+      >
+        {rows}
+      </SortableRows>
       {!anyRow && !anyPending && (
         <Notice
           title={failed > 0 ? 'Couldn’t reach TMDB' : `No matching ${noun}`}
