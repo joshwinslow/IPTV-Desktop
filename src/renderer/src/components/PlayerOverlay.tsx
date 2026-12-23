@@ -40,8 +40,7 @@ export function PlayerErrorOverlay({
 }: ErrorOverlayProps): React.JSX.Element {
   return (
     <div
-      role="status"
-      aria-live="polite"
+      role="alert"
       className="absolute inset-0 flex flex-col items-center justify-center gap-3 md:gap-3 lg:gap-3.5 xl:gap-4 2xl:gap-4 bg-black/80 px-8 text-center"
     >
       <p className={MESSAGE_TEXT}>{message}</p>

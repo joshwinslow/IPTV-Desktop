@@ -192,6 +192,12 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Keyboard focus: a solid ring, not the faint 50% UA outline. Components
+     that draw their own ring use focus-visible:outline-none, which wins. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   body {
     @apply bg-background text-foreground;
     font-family:

@@ -29,13 +29,13 @@ export default function FilterInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className="h-full w-full bg-transparent pl-8 pr-7 text-[12px] md:text-[13px] text-foreground placeholder:text-on-surface-variant outline-none"
+        className="h-full w-full bg-transparent pl-8 pr-9 text-[12px] md:text-[13px] text-foreground placeholder:text-on-surface-variant outline-none"
       />
       {value && (
         <button
           onClick={() => onChange('')}
           aria-label="Clear filter"
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center w-5 h-5 rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
+          className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center size-7 rounded-full text-on-surface-variant hover:bg-surface-container-highest hover:text-foreground transition-colors"
         >
           <X className="size-3" />
         </button>

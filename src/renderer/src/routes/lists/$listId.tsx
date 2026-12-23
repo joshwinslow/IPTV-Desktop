@@ -63,7 +63,9 @@ export const Route = createFileRoute('/lists/$listId')({
     resolveSavedStreams(getChannelLists().find((l) => l.id === params.listId)?.channels ?? []),
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">
-      <p className="text-[14px] text-on-surface-variant animate-pulse">Loading channel list…</p>
+      <p className="text-[14px] text-on-surface-variant motion-safe:animate-pulse">
+        Loading channel list…
+      </p>
     </div>
   )
 })

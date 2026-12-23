@@ -142,9 +142,9 @@ function SettingsPage(): React.JSX.Element {
       <div>
         <div className="max-w-2xl mx-auto">
           <div className="mb-10">
-            <h1 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
+            <h2 className="text-[20px] md:text-[22px] lg:text-[24px] xl:text-[26px] 2xl:text-[28px] font-semibold leading-8 tracking-tight text-foreground mb-2">
               Application Settings
-            </h1>
+            </h2>
             <p className="text-[13px] md:text-[14px] lg:text-[14px] xl:text-[15px] 2xl:text-[15px] text-on-surface-variant">
               Manage your connection sources and application preferences.
             </p>
@@ -181,7 +181,7 @@ function SettingsPage(): React.JSX.Element {
                         <Badge className="flex-shrink-0">Active</Badge>
                       )}
                     </div>
-                    <p className="mt-0.5 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant truncate">
+                    <p className="mt-0.5 text-[12px] md:text-[12px] lg:text-[13px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant truncate">
                       {source.baseUrl} · {source.username}
                     </p>
                   </div>
@@ -244,7 +244,7 @@ function SettingsPage(): React.JSX.Element {
               <div className="flex items-center justify-between">
                 <label
                   htmlFor="live_buffer"
-                  className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
+                  className="block text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] font-bold tracking-[0.05em] uppercase text-on-surface-variant"
                 >
                   Live Buffer
                 </label>
@@ -266,7 +266,7 @@ function SettingsPage(): React.JSX.Element {
                 }}
                 className="mt-3 w-full accent-primary cursor-pointer"
               />
-              <div className="mt-1 flex justify-between text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] text-on-surface-variant">
+              <div className="mt-1 flex justify-between text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] text-on-surface-variant">
                 <span>5s</span>
                 <span>60s</span>
               </div>
@@ -293,7 +293,7 @@ function SettingsPage(): React.JSX.Element {
 
             <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8">
               <div className="flex items-center justify-between gap-4">
-                <span className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
+                <span className="block text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
                   Theme
                 </span>
                 <div
@@ -301,12 +301,32 @@ function SettingsPage(): React.JSX.Element {
                   aria-label="Theme"
                   className="flex gap-1 p-1 rounded-full border border-outline-variant"
                 >
-                  {THEME_OPTIONS.map((option) => (
+                  {THEME_OPTIONS.map((option, index) => (
                     <button
                       key={option.value}
                       role="radio"
                       aria-checked={themePreference === option.value}
+                      tabIndex={themePreference === option.value ? 0 : -1}
                       onClick={() => setThemePreference(option.value)}
+                      onKeyDown={(e) => {
+                        const step =
+                          e.key === 'ArrowRight' || e.key === 'ArrowDown'
+                            ? 1
+                            : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+                              ? -1
+                              : 0
+                        if (!step) return
+                        e.preventDefault()
+                        const next =
+                          THEME_OPTIONS[
+                            (index + step + THEME_OPTIONS.length) % THEME_OPTIONS.length
+                          ]
+                        setThemePreference(next.value)
+                        ;(
+                          e.currentTarget.parentElement?.children[THEME_OPTIONS.indexOf(next)] as
+                            HTMLElement | undefined
+                        )?.focus()
+                      }}
                       className={cn(
                         'flex items-center gap-1.5 md:gap-2 lg:gap-2 xl:gap-2 2xl:gap-2 px-3 md:px-3.5 lg:px-4 xl:px-4 2xl:px-4 py-1.5 md:py-1.5 lg:py-2 xl:py-2 2xl:py-2 rounded-full text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] font-medium transition-colors',
                         themePreference === option.value
@@ -341,7 +361,7 @@ function SettingsPage(): React.JSX.Element {
 
             <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8">
               <div className="flex items-center justify-between gap-4">
-                <span className="block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
+                <span className="block text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] font-bold tracking-[0.05em] uppercase text-on-surface-variant">
                   Version
                 </span>
                 <span className="text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] font-semibold text-foreground tabular-nums select-text">
@@ -465,7 +485,11 @@ function SettingsPage(): React.JSX.Element {
               can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>
-          {deleteError && <p className="text-[12px] text-destructive">{deleteError}</p>}
+          {deleteError && (
+            <p role="alert" className="text-[12px] text-destructive">
+              {deleteError}
+            </p>
+          )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDeleteTarget(null)} disabled={deleting}>
               Cancel

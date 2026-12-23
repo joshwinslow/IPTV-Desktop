@@ -12,7 +12,7 @@ export type SourceFormValues = {
 const EMPTY_VALUES: SourceFormValues = { name: '', baseUrl: '', username: '', password: '' }
 
 const labelClass =
-  'block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant'
+  'block text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] font-bold tracking-[0.05em] uppercase text-on-surface-variant'
 
 type Props = {
   /** Rendered at the top of the form, e.g. a DialogHeader/DialogTitle. */
@@ -108,6 +108,7 @@ export default function SourceForm({
             if (errors.baseUrl) setErrors((prev) => ({ ...prev, baseUrl: '' }))
           }}
           placeholder="https://provider.example.com/api/v1"
+          aria-required
           aria-invalid={!!errors.baseUrl}
           aria-describedby={errors.baseUrl ? 'source_url_error' : undefined}
         />
@@ -131,6 +132,7 @@ export default function SourceForm({
               if (errors.username) setErrors((prev) => ({ ...prev, username: '' }))
             }}
             placeholder="johndoe_123"
+            aria-required
             aria-invalid={!!errors.username}
             aria-describedby={errors.username ? 'source_username_error' : undefined}
           />
@@ -154,6 +156,7 @@ export default function SourceForm({
               if (errors.password) setErrors((prev) => ({ ...prev, password: '' }))
             }}
             placeholder="••••••••"
+            aria-required
             aria-invalid={!!errors.password}
             aria-describedby={errors.password ? 'source_password_error' : undefined}
           />

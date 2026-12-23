@@ -31,7 +31,7 @@ const RouteComponent = (): React.JSX.Element => {
         <EmptyState
           icon={Star}
           title="No favorites yet"
-          body="Right-click a channel in the guide and choose “Add to Favorites” to see it here."
+          body="Click the star beside a channel in the guide, or right-click it and choose “Add to Favorites”, to see it here."
           cta={{ to: '/categories', label: 'Browse Live TV' }}
         />
       ) : (
@@ -57,7 +57,9 @@ export const Route = createFileRoute('/favorites/')({
   loader: (): Promise<Stream[]> => resolveSavedStreams(getFavoriteStreams()),
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">
-      <p className="text-[14px] text-on-surface-variant animate-pulse">Loading favorites…</p>
+      <p className="text-[14px] text-on-surface-variant motion-safe:animate-pulse">
+        Loading favorites…
+      </p>
     </div>
   )
 })

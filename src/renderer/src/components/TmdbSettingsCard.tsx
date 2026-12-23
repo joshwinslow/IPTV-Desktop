@@ -13,7 +13,7 @@ import { useState } from 'react'
 const KEY_PAGE_URL = 'https://www.themoviedb.org/settings/api'
 
 const labelClass =
-  'block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant'
+  'block text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] font-bold tracking-[0.05em] uppercase text-on-surface-variant'
 const bodyTextClass =
   'text-[12px] md:text-[13px] lg:text-[13px] xl:text-[14px] 2xl:text-[14px] text-on-surface-variant'
 
@@ -75,7 +75,7 @@ export default function TmdbSettingsCard(): React.JSX.Element {
 
       <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8">
         {status === null ? (
-          <p className={cn(bodyTextClass, 'animate-pulse')}>Loading&hellip;</p>
+          <p className={cn(bodyTextClass, 'motion-safe:animate-pulse')}>Loading&hellip;</p>
         ) : !status.hasKey ? (
           <form onSubmit={save}>
             <label htmlFor="tmdb_key" className={labelClass}>
@@ -117,7 +117,7 @@ export default function TmdbSettingsCard(): React.JSX.Element {
                   href={KEY_PAGE_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                  className="font-medium text-primary-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                 >
                   themoviedb.org
                 </a>{' '}
@@ -137,7 +137,7 @@ export default function TmdbSettingsCard(): React.JSX.Element {
                   ? `Working${status.checkedAt ? ` \u00b7 checked ${formatChecked(status.checkedAt)}` : ''}`
                   : 'TMDB rejected this key. Remove it and add a new one.'}
                 {status.unreachable && (
-                  <span className="block">Couldn\u2019t reach TMDB on the last check.</span>
+                  <span className="block">Couldn’t reach TMDB on the last check.</span>
                 )}
               </p>
               {error && (
@@ -174,7 +174,7 @@ export default function TmdbSettingsCard(): React.JSX.Element {
             alt="TMDB"
             className="h-3 md:h-3 lg:h-3.5 xl:h-3.5 2xl:h-4 w-auto flex-shrink-0"
           />
-          <p className="text-[11px] md:text-[12px] lg:text-[12px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant">
+          <p className="text-[12px] md:text-[12px] lg:text-[13px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant">
             This product uses the TMDB API but is not endorsed or certified by TMDB.
           </p>
         </div>

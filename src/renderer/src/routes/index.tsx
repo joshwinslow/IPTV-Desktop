@@ -32,7 +32,7 @@ function ViewFavoritesCard({
     <Link
       to={to}
       aria-label={ariaLabel}
-      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
+      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card motion-safe:hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
     >
       <div className="size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-primary/15 flex items-center justify-center flex-shrink-0">
         <Star className="size-4 md:size-[18px] lg:size-[18px] xl:size-5 2xl:size-5 text-primary fill-primary/40" />
@@ -49,7 +49,7 @@ function FavoriteCard({ favorite }: { favorite: FavoriteStream }): React.JSX.Ele
     <Link
       to="/favorites"
       search={{ openStream: favorite.streamId }}
-      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
+      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card motion-safe:hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
     >
       {favorite.streamIcon ? (
         <img
@@ -61,7 +61,7 @@ function FavoriteCard({ favorite }: { favorite: FavoriteStream }): React.JSX.Ele
           }}
         />
       ) : (
-        <div className="size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold text-muted-foreground uppercase">
+        <div className="size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] font-bold text-muted-foreground uppercase">
           {favorite.streamName.slice(0, 3)}
         </div>
       )}
@@ -84,7 +84,7 @@ function ContinueWatchingCard({ entry }: { entry: WatchProgress }): React.JSX.El
       to={entry.kind === 'movie' ? '/movies/$categoryId' : '/series/$categoryId'}
       params={{ categoryId: entry.categoryId }}
       search={{ open: entry.kind === 'movie' ? Number(entry.id) : entry.seriesId }}
-      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
+      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-panel motion-safe:hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
     >
       {entry.posterUrl ? (
         <img
@@ -109,7 +109,7 @@ function ContinueWatchingCard({ entry }: { entry: WatchProgress }): React.JSX.El
         <div className="mt-1 h-[3px] rounded-full bg-foreground/15 overflow-hidden">
           <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
         </div>
-        <span className="mt-0.5 block text-[10px] md:text-[11px] text-on-surface-variant">
+        <span className="mt-0.5 block text-[12px] text-on-surface-variant">
           {formatClock(entry.positionSecs, entry.durationSecs)} of {formatClock(entry.durationSecs)}
         </span>
       </div>

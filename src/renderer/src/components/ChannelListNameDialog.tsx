@@ -77,6 +77,7 @@ function NameForm({
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder="List name"
+        aria-label="List name"
         onKeyDown={(e) => {
           if (e.key === 'Enter') submit()
         }}

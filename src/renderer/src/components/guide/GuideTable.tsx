@@ -76,7 +76,7 @@ function HeaderCell({
       onClick={() => sortMode && setGuideSortColumn(sortMode)}
       aria-label={sortMode !== undefined ? ariaLabel : undefined}
       className={[
-        'flex items-center gap-1 h-full flex-shrink-0 px-2 text-[11px] font-bold tracking-[0.05em] uppercase transition-colors',
+        'flex items-center gap-1 h-full flex-shrink-0 px-2 text-[12px] font-bold tracking-[0.05em] uppercase transition-colors',
         sortMode !== undefined ? 'cursor-pointer hover:text-foreground' : 'cursor-default',
         isActive ? 'text-foreground' : 'text-on-surface-variant'
       ].join(' ')}
@@ -223,7 +223,7 @@ const TimelineRow = React.memo(function TimelineRow({
         className="flex items-center border-b border-outline-variant px-3"
         style={{ height: ROW_HEIGHT, width: totalWidth }}
       >
-        <div className="h-2.5 w-40 rounded bg-muted animate-pulse" />
+        <div className="h-2.5 w-40 rounded bg-muted motion-safe:animate-pulse" />
       </div>
     )
   }
@@ -496,6 +496,21 @@ const GuideTable: React.FC<GuideTableProps> = ({ streams, setStream, channelList
                 {topSpacerHeight > 0 && <div style={{ height: topSpacerHeight }} />}
                 {visibleStreams.map((stream) => {
                   const favorited = favoriteIds.has(stream.stream_id)
+                  const channelPrograms = programsByChannel[stream.epg_channel_id]
+                  const nowProgram = channelPrograms?.find(
+                    (p) => p.start_timestamp <= nowTs && nowTs < p.stop_timestamp
+                  )
+                  const nextProgram = channelPrograms?.find((p) => p.start_timestamp >= nowTs)
+                  // The timeline cells are pointer-only, so keyboard and screen-reader
+                  // users get what's on from the channel button's accessible name.
+                  const airing = [
+                    nowProgram &&
+                      `Now: ${nowProgram.title}, until ${buildShortDate(nowProgram.stop_timestamp)}`,
+                    nextProgram &&
+                      `Next: ${nextProgram.title}, at ${buildShortDate(nextProgram.start_timestamp)}`
+                  ]
+                    .filter(Boolean)
+                    .join('. ')
                   return (
                     <ChannelContextMenu
                       key={stream.stream_id}
@@ -506,52 +521,45 @@ const GuideTable: React.FC<GuideTableProps> = ({ streams, setStream, channelList
                       onRequestNewList={setNewListEntry}
                     >
                       <div
-                        role="button"
-                        tabIndex={0}
-                        aria-haspopup="menu"
-                        className="flex items-center border-b border-outline-variant cursor-pointer hover:bg-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                        className="flex items-center border-b border-outline-variant hover:bg-surface-container-low focus-within:bg-surface-container-low"
                         style={{ height: ROW_HEIGHT }}
-                        onClick={() => setStream(stream.stream_id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            setStream(stream.stream_id)
-                          }
-                        }}
                       >
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
+                          onClick={() =>
                             toggleFavoriteStream({
                               streamId: stream.stream_id,
                               streamName: stream.name,
                               streamIcon: stream.stream_icon,
                               categoryId: stream.category_id
                             })
-                          }}
+                          }
                           aria-label={favorited ? 'Remove from Favorites' : 'Add to Favorites'}
-                          className="flex items-center justify-center h-full flex-shrink-0"
+                          className="flex items-center justify-center h-full flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                           style={{ width: FAV_COL_WIDTH }}
                         >
                           <Star
                             className={
                               favorited
                                 ? 'size-3.5 fill-yellow-400 text-yellow-400'
-                                : 'size-3.5 text-on-surface-variant/40'
+                                : 'size-3.5 text-on-surface-variant/60'
                             }
                             aria-hidden="true"
                           />
                         </button>
-                        <div
-                          className="flex items-center h-full flex-shrink-0 px-2 min-w-0"
+                        <button
+                          type="button"
+                          aria-haspopup="menu"
+                          aria-label={airing ? `${stream.name}. ${airing}` : undefined}
+                          onClick={() => setStream(stream.stream_id)}
+                          className="flex items-center h-full flex-shrink-0 px-2 min-w-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                           style={{ width: nameColWidth }}
                           title={stream.name}
                         >
                           <span className="truncate text-[13px] font-medium text-foreground">
                             {stream.name}
                           </span>
-                        </div>
+                        </button>
                       </div>
                     </ChannelContextMenu>
                   )
