@@ -61,7 +61,7 @@ function FavoriteCard({ favorite }: { favorite: FavoriteStream }): React.JSX.Ele
           }}
         />
       ) : (
-        <div className="size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold text-muted-foreground uppercase">
+        <div className="size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] font-bold text-muted-foreground uppercase">
           {favorite.streamName.slice(0, 3)}
         </div>
       )}
@@ -109,7 +109,7 @@ function ContinueWatchingCard({ entry }: { entry: WatchProgress }): React.JSX.El
         <div className="mt-1 h-[3px] rounded-full bg-foreground/15 overflow-hidden">
           <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
         </div>
-        <span className="mt-0.5 block text-[10px] md:text-[11px] text-on-surface-variant">
+        <span className="mt-0.5 block text-[12px] text-on-surface-variant">
           {formatClock(entry.positionSecs, entry.durationSecs)} of {formatClock(entry.durationSecs)}
         </span>
       </div>

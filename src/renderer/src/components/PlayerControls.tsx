@@ -164,6 +164,7 @@ export default function PlayerControls({
   // fullscreen element.
   const [menuOpen, setMenuOpenState] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
 
   const setMenuOpen = useCallback(
     (open: boolean) => {
@@ -178,8 +179,18 @@ export default function PlayerControls({
     const onPointerDown = (e: PointerEvent): void => {
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
     }
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setMenuOpen(false)
+      menuButtonRef.current?.focus()
+    }
     document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
   }, [menuOpen, setMenuOpen])
 
   const hasPicker = !!hls && (levels.length > 1 || audioTracks.length > 1)
@@ -343,7 +354,7 @@ export default function PlayerControls({
       <div className="flex-1 min-w-0">
         {timeline && (
           <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
-            <span className="flex-shrink-0 tabular-nums text-[11px] md:text-[12px] lg:text-[12px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant">
+            <span className="flex-shrink-0 tabular-nums text-[12px] md:text-[12px] lg:text-[13px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant">
               {formatClock(displayPosition, timeline.duration)}
             </span>
 
@@ -380,7 +391,7 @@ export default function PlayerControls({
               />
             </div>
 
-            <span className="flex-shrink-0 tabular-nums text-[11px] md:text-[12px] lg:text-[12px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant">
+            <span className="flex-shrink-0 tabular-nums text-[12px] md:text-[12px] lg:text-[13px] xl:text-[13px] 2xl:text-[13px] text-on-surface-variant">
               {seekable
                 ? `-${formatClock(timeline.duration - displayPosition, timeline.duration)}`
                 : '--:--'}
@@ -424,7 +435,7 @@ export default function PlayerControls({
           slider's expand/collapse can't flicker at a shared button edge */}
       <div className="flex items-center gap-1 flex-shrink-0">
         {!timeline && (
-          <span className="flex items-center gap-1.5 px-2 text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.08em] text-foreground/90 select-none">
+          <span className="flex items-center gap-1.5 px-2 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] font-bold tracking-[0.08em] text-foreground/90 select-none">
             <span
               className={`size-1.5 md:size-[7px] lg:size-2 xl:size-[9px] 2xl:size-2.5 rounded-full bg-now-line animate-pulse ${visible ? '' : '[animation-play-state:paused]'}`}
             />
@@ -439,6 +450,7 @@ export default function PlayerControls({
           // is rendered inline instead of portaled).
           <div className="group/dolby relative flex items-center">
             <span
+              role="img"
               tabIndex={0}
               className="p-2 text-on-surface-variant rounded-full outline-none"
               aria-label="Dolby audio, converted to stereo for playback"
@@ -455,18 +467,27 @@ export default function PlayerControls({
         {hasPicker && (
           <div ref={menuRef} className="relative">
             <button
+              ref={menuButtonRef}
               onClick={() => setMenuOpen(!menuOpen)}
               className={iconButton}
               aria-label="Playback settings"
+              aria-haspopup="menu"
               aria-expanded={menuOpen}
             >
               <SlidersHorizontal className="size-[18px] md:size-[19px] lg:size-5 xl:size-[22px] 2xl:size-6" />
             </button>
             {menuOpen && (
-              <div className="absolute bottom-full right-0 mb-3 w-56 max-h-72 overflow-y-auto rounded-2xl glass-panel p-2 z-30">
+              <div
+                role="menu"
+                aria-label="Playback settings"
+                className="absolute bottom-full right-0 mb-3 w-56 max-h-72 overflow-y-auto rounded-2xl glass-panel p-2 z-30"
+              >
                 {levels.length > 1 && (
                   <>
-                    <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-on-surface-variant select-none">
+                    <div
+                      role="presentation"
+                      className="px-2.5 pt-1 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-on-surface-variant select-none"
+                    >
                       Quality
                     </div>
                     <MenuItem
@@ -503,7 +524,10 @@ export default function PlayerControls({
                 )}
                 {audioTracks.length > 1 && (
                   <>
-                    <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-[0.08em] text-on-surface-variant select-none">
+                    <div
+                      role="presentation"
+                      className="px-2.5 pt-1 pb-1 text-[11px] font-bold uppercase tracking-[0.08em] text-on-surface-variant select-none"
+                    >
                       Audio
                     </div>
                     {audioTracks.map((track, i) => (
@@ -589,12 +613,14 @@ function MenuItem({
 }): React.JSX.Element {
   return (
     <button
+      role="menuitemradio"
+      aria-checked={selected}
       onClick={onClick}
       className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[13px] text-left text-foreground hover:bg-surface-container-high transition-colors"
     >
       <span className="truncate">
         {label}
-        {note && <span className="ml-1.5 text-[11px] text-on-surface-variant">({note})</span>}
+        {note && <span className="ml-1.5 text-[12px] text-on-surface-variant">({note})</span>}
       </span>
       {selected && <Check className="size-[14px] flex-shrink-0 text-primary" />}
     </button>

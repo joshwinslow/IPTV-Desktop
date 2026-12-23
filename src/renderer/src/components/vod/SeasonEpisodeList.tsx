@@ -116,7 +116,7 @@ export default function SeasonEpisodeList({
                       {episode.title}
                     </span>
                     {runtime && (
-                      <span className="ml-auto flex-shrink-0 text-[11px] md:text-[12px] text-on-surface-variant">
+                      <span className="ml-auto flex-shrink-0 text-[12px] text-on-surface-variant">
                         {runtime}
                       </span>
                     )}

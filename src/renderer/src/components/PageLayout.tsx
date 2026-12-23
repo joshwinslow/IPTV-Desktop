@@ -1,7 +1,7 @@
 import BreadCrumbs, { type Crumb } from '@renderer/components/BreadCrumbs'
 import { pageBodyPaddingClass } from '@renderer/lib/uiClasses'
 import { cn } from '@renderer/lib/utils'
-import type { Ref } from 'react'
+import { useEffect, type Ref } from 'react'
 
 type Props = {
   crumbs: Crumb[]
@@ -36,8 +36,16 @@ export default function PageLayout({
   scrollRef,
   children
 }: Props): React.JSX.Element {
+  // The current page is the last crumb: it names the window and gives screen
+  // readers the page's h1 (most pages have no visible top-level heading).
+  const pageTitle = crumbs[crumbs.length - 1]?.label
+  useEffect(() => {
+    if (pageTitle) document.title = `${pageTitle} – IPTV Desktop`
+  }, [pageTitle])
+
   return (
     <div className="h-full flex flex-col">
+      {pageTitle && <h1 className="sr-only">{pageTitle}</h1>}
       <BreadCrumbs crumbs={crumbs} actions={actions} />
       {body === 'scroll' ? (
         <div

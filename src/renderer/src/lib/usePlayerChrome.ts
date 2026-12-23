@@ -43,6 +43,9 @@ export function usePlayerChrome({ video, playing, error, hideDelayMs }: Options)
   // The bar's quality/audio menu holds the controls visible while open —
   // reading a menu involves no mouse movement, which would otherwise fade it.
   const [menuOpen, setMenuOpen] = useState(false)
+  // Keyboard focus on one of the bar's own controls also holds it up: a Tab
+  // stop that fades out from under the user is unreachable.
+  const [focusInside, setFocusInside] = useState(false)
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const scheduleHide = useCallback(() => {
@@ -54,6 +57,29 @@ export function usePlayerChrome({ video, playing, error, hideDelayMs }: Options)
     setControlsVisible(true)
     scheduleHide()
   }, [scheduleHide])
+
+  // Keyboard users never move the pointer: wake on key presses and on focus
+  // arriving at a control, and hold while focus stays on one.
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const onFocusIn = (e: FocusEvent): void => {
+      if (e.target === el) return
+      setFocusInside(true)
+      wake()
+    }
+    const onFocusOut = (e: FocusEvent): void => {
+      if (!el.contains(e.relatedTarget as Node | null)) setFocusInside(false)
+    }
+    el.addEventListener('focusin', onFocusIn)
+    el.addEventListener('focusout', onFocusOut)
+    el.addEventListener('keydown', wake)
+    return () => {
+      el.removeEventListener('focusin', onFocusIn)
+      el.removeEventListener('focusout', onFocusOut)
+      el.removeEventListener('keydown', wake)
+    }
+  }, [wake])
 
   // Only manages the fade-out timer here — forcing controls visible while
   // paused/errored/menu-open is handled at render time below (see
@@ -116,7 +142,8 @@ export function usePlayerChrome({ video, playing, error, hideDelayMs }: Options)
 
   // Forced visible whenever paused/errored/menu-open, regardless of the raw
   // fade-timer state — see the effect above.
-  const effectivelyVisible = controlsVisible || !playing || error !== null || menuOpen
+  const effectivelyVisible =
+    controlsVisible || !playing || error !== null || menuOpen || focusInside
 
   return {
     containerRef,

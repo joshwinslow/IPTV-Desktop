@@ -70,7 +70,7 @@ export default function BreadCrumbs({ crumbs, actions }: Props): React.JSX.Eleme
                   <Fragment key={`${crumb.label}-${index}`}>
                     <BreadcrumbItem>
                       {isLast ? (
-                        <BreadcrumbPage className="text-primary font-semibold">
+                        <BreadcrumbPage className="text-primary-ink font-semibold">
                           {crumb.label}
                         </BreadcrumbPage>
                       ) : crumb.to ? (

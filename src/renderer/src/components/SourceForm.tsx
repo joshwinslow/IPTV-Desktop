@@ -12,7 +12,7 @@ export type SourceFormValues = {
 const EMPTY_VALUES: SourceFormValues = { name: '', baseUrl: '', username: '', password: '' }
 
 const labelClass =
-  'block text-[10px] md:text-[11px] lg:text-[11px] xl:text-[12px] 2xl:text-[12px] font-bold tracking-[0.05em] uppercase text-on-surface-variant'
+  'block text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] font-bold tracking-[0.05em] uppercase text-on-surface-variant'
 
 type Props = {
   /** Rendered at the top of the form, e.g. a DialogHeader/DialogTitle. */

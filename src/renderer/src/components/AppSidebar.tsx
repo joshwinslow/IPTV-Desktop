@@ -332,7 +332,7 @@ export default function AppSidebar({
             </button>
             {listsOpen &&
               (channelLists.length === 0 ? (
-                <p className="px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 py-1.5 pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[12px] leading-snug text-muted-foreground">
+                <p className="px-2.5 md:px-3 lg:px-3 xl:px-3.5 2xl:px-3.5 py-1.5 pl-10 md:pl-11 lg:pl-11 xl:pl-12 2xl:pl-12 text-[12px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[12px] leading-snug text-muted-foreground">
                   Right-click a channel in the guide to create one
                 </p>
               ) : (
