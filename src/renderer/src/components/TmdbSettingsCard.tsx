@@ -75,7 +75,7 @@ export default function TmdbSettingsCard(): React.JSX.Element {
 
       <div className="p-6 md:p-7 lg:p-8 xl:p-8 2xl:p-8">
         {status === null ? (
-          <p className={cn(bodyTextClass, 'animate-pulse')}>Loading&hellip;</p>
+          <p className={cn(bodyTextClass, 'motion-safe:animate-pulse')}>Loading&hellip;</p>
         ) : !status.hasKey ? (
           <form onSubmit={save}>
             <label htmlFor="tmdb_key" className={labelClass}>

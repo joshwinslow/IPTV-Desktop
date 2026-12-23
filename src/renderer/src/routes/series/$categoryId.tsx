@@ -190,7 +190,7 @@ function SeriesDetail({
             }}
           />
         ) : (
-          <p className="text-[13px] md:text-[14px] text-on-surface-variant animate-pulse">
+          <p className="text-[13px] md:text-[14px] text-on-surface-variant motion-safe:animate-pulse">
             Loading episodes…
           </p>
         )}
@@ -294,7 +294,9 @@ export const Route = createFileRoute('/series/$categoryId')({
   },
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">
-      <p className="text-[14px] text-on-surface-variant animate-pulse">Loading series…</p>
+      <p className="text-[14px] text-on-surface-variant motion-safe:animate-pulse">
+        Loading series…
+      </p>
     </div>
   )
 })

@@ -485,7 +485,11 @@ function SettingsPage(): React.JSX.Element {
               can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>
-          {deleteError && <p className="text-[12px] text-destructive">{deleteError}</p>}
+          {deleteError && (
+            <p role="alert" className="text-[12px] text-destructive">
+              {deleteError}
+            </p>
+          )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDeleteTarget(null)} disabled={deleting}>
               Cancel

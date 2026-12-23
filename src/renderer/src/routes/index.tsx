@@ -32,7 +32,7 @@ function ViewFavoritesCard({
     <Link
       to={to}
       aria-label={ariaLabel}
-      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
+      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card motion-safe:hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
     >
       <div className="size-8 md:size-9 lg:size-9 xl:size-10 2xl:size-10 rounded-lg bg-primary/15 flex items-center justify-center flex-shrink-0">
         <Star className="size-4 md:size-[18px] lg:size-[18px] xl:size-5 2xl:size-5 text-primary fill-primary/40" />
@@ -49,7 +49,7 @@ function FavoriteCard({ favorite }: { favorite: FavoriteStream }): React.JSX.Ele
     <Link
       to="/favorites"
       search={{ openStream: favorite.streamId }}
-      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
+      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-card motion-safe:hover:-translate-y-0.5 transition-transform duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
     >
       {favorite.streamIcon ? (
         <img
@@ -84,7 +84,7 @@ function ContinueWatchingCard({ entry }: { entry: WatchProgress }): React.JSX.El
       to={entry.kind === 'movie' ? '/movies/$categoryId' : '/series/$categoryId'}
       params={{ categoryId: entry.categoryId }}
       search={{ open: entry.kind === 'movie' ? Number(entry.id) : entry.seriesId }}
-      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-panel hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
+      className="group flex items-center gap-2.5 md:gap-3 lg:gap-3 xl:gap-3.5 2xl:gap-3.5 rounded-2xl glass-panel motion-safe:hover:-translate-y-0.5 transition-all duration-300 cursor-pointer p-2 md:p-2.5 lg:p-2.5 xl:p-3 2xl:p-3"
     >
       {entry.posterUrl ? (
         <img

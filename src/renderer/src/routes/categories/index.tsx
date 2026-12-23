@@ -31,7 +31,9 @@ export const Route = createFileRoute('/categories/')({
   loader: async (): Promise<Category[]> => getAllCategories(),
   pendingComponent: () => (
     <div className="flex items-center justify-center h-full p-12">
-      <p className="text-[14px] text-on-surface-variant animate-pulse">Loading categories…</p>
+      <p className="text-[14px] text-on-surface-variant motion-safe:animate-pulse">
+        Loading categories…
+      </p>
     </div>
   )
 })

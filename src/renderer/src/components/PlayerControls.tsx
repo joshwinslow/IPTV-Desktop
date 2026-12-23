@@ -437,7 +437,7 @@ export default function PlayerControls({
         {!timeline && (
           <span className="flex items-center gap-1.5 px-2 text-[11px] md:text-[12px] lg:text-[12px] xl:text-[12px] 2xl:text-[13px] font-bold tracking-[0.08em] text-foreground/90 select-none">
             <span
-              className={`size-1.5 md:size-[7px] lg:size-2 xl:size-[9px] 2xl:size-2.5 rounded-full bg-now-line animate-pulse ${visible ? '' : '[animation-play-state:paused]'}`}
+              className={`size-1.5 md:size-[7px] lg:size-2 xl:size-[9px] 2xl:size-2.5 rounded-full bg-now-line motion-safe:animate-pulse ${visible ? '' : '[animation-play-state:paused]'}`}
             />
             LIVE
           </span>

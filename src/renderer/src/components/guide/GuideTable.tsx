@@ -223,7 +223,7 @@ const TimelineRow = React.memo(function TimelineRow({
         className="flex items-center border-b border-outline-variant px-3"
         style={{ height: ROW_HEIGHT, width: totalWidth }}
       >
-        <div className="h-2.5 w-40 rounded bg-muted animate-pulse" />
+        <div className="h-2.5 w-40 rounded bg-muted motion-safe:animate-pulse" />
       </div>
     )
   }

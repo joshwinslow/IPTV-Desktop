@@ -34,6 +34,13 @@ type SearchParams = { openStream?: number; q?: string }
 
 export const Route = createFileRoute('/categories/$categoryId')({
   component: RouteComponent,
+  pendingComponent: () => (
+    <div className="flex items-center justify-center h-full p-12">
+      <p className="text-[14px] text-on-surface-variant motion-safe:animate-pulse">
+        Loading channels…
+      </p>
+    </div>
+  ),
   validateSearch: (search: Record<string, unknown>): SearchParams => ({
     openStream:
       search.openStream === undefined ? undefined : Number(search.openStream as string | number),
